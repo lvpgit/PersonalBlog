@@ -1,0 +1,31 @@
+spring:
+  config:
+    import: optional:file:./.env[.properties]
+  datasource:
+    url: jdbc:mysql://127.0.0.1:${MYSQL_PORT}/${MYSQL_DATABASE}?connectionTimeZone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+  sql.init.mode: always
+  mvc.problemdetails.enabled: true
+  servlet.multipart:
+    max-file-size: 5MB
+    max-request-size: 6MB
+
+server:
+  address: 127.0.0.1
+  port: 18086
+  servlet.session:
+    timeout: 8h
+    cookie:
+      name: PERSONAL_BLOG_SESSION
+      http-only: true
+      same-site: lax
+
+mybatis-plus:
+  global-config.banner: false
+
+blog:
+  admin-name: ${BLOG_ADMIN_USERNAME}
+  admin-password: ${BLOG_ADMIN_PASSWORD}
+  seed-samples: ${BLOG_SEED_SAMPLES:false}
+  uploads: ${BLOG_UPLOADS:.data/uploads}

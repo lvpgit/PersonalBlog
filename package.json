@@ -1,0 +1,31 @@
+{
+  "name": "personal-blog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "backend": "node scripts/init-env.mjs && docker compose up -d --wait mysql && mvn -f backend/pom.xml -q package && java -jar backend/target/blog.jar",
+    "dev": "nuxt dev --host 127.0.0.1 --port 3000",
+    "build": "nuxt build",
+    "preview": "node scripts/preview.mjs",
+    "typecheck": "nuxt typecheck",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "highlight.js": "^11.11.1",
+    "@lucide/vue": "^1.0.0",
+    "markdown-it": "^14.1.1",
+    "nuxt": "4.4.8",
+    "vue": "^3.5.35",
+    "vue-router": "^5.1.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/noto-serif-sc": "5.3.2",
+    "@playwright/test": "^1.58.0",
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3.1.0"
+  }
+}

@@ -1,0 +1,10 @@
+server.port: 18087
+spring.datasource:
+  url: jdbc:h2:mem:blog;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;IGNORECASE=TRUE
+  username: sa
+  password:
+blog:
+  seed-samples: true
+  admin-name: author
+  admin-password: ${BLOG_TEST_PASSWORD:${random.uuid}}
+  uploads: target/test-uploads

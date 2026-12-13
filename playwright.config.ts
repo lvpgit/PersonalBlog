@@ -1,0 +1,33 @@
+import { defineConfig } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+const baseURL = 'http://127.0.0.1:3197'
+process.env.BLOG_TEST_PASSWORD ||= randomUUID()
+
+export default defineConfig({
+  testDir: 'tests',
+  testMatch: '**/*.spec.ts',
+  timeout: 40_000,
+  reporter: 'list',
+  use: {
+    baseURL,
+    channel: process.env.PLAYWRIGHT_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined),
+    viewport: { width: 1366, height: 820 },
+    reducedMotion: 'reduce',
+    screenshot: 'only-on-failure',
+  },
+  workers: 1,
+  webServer: [
+    {
+      command: 'mvn -f backend/pom.xml -q spring-boot:test-run',
+      env: { SPRING_PROFILES_ACTIVE: 'test', SERVER_PORT: '18087', BLOG_TEST_PASSWORD: process.env.BLOG_TEST_PASSWORD },
+      url: 'http://127.0.0.1:18087/api/portfolio',
+      timeout: 120_000,
+    },
+    {
+      command: 'node scripts/preview.mjs',
+      env: { PORT: '3197', NUXT_API_BASE: 'http://127.0.0.1:18087' },
+      url: baseURL + '/admin/login',
+    },
+  ],
+})
