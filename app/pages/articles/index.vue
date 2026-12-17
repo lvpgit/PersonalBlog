@@ -2,7 +2,6 @@
 import { X } from '@lucide/vue'
 import type { ArticlePage } from '~/utils/notebook'
 
-useHead({ title: '文章' })
 const route = useRoute()
 watch(() => route.query, () => window.scrollTo(0, 0))
 const filters = [
@@ -23,6 +22,15 @@ const query = computed(() => {
   }
 })
 const { data: feed, error } = await useFetch<ArticlePage>(usePublicApi('feed'), { key: 'public:feed', query })
+usePublicHead(() => {
+  const page = filtered.value ? 1 : feed.value?.page || 1
+  return {
+    path: page > 1 ? '/articles?page=' + page : '/articles',
+    title: page > 1 ? '文章 · 第 ' + page + ' 页' : '文章',
+    description: '浏览技术笔记与项目记录，按标签筛选或搜索文章。',
+    noindex: Boolean(filtered.value || error.value),
+  }
+})
 </script>
 
 <template>

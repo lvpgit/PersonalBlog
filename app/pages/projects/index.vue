@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
 
-useHead({ title: '项目' })
+const description = '做过的项目，以及从第一行代码开始的开发记录。'
+usePublicHead(() => ({ path: '/projects', title: '项目', description }))
 const { data: counts, error } = await useFetch<Record<string, number>>(usePublicApi('feed/projects'), {
   key: 'public:project-counts',
 })
@@ -11,7 +12,7 @@ const { projects, featured } = usePortfolio()
 
 <template>
   <div class="inner">
-    <PageHeading title="项目" :description="projects.length ? '做过的项目，以及从第一行代码开始的开发记录。' : ''" />
+    <PageHeading title="项目" :description="projects.length ? description : ''" />
     <NuxtLink v-for="p in projects" :key="p.id" class="work" :to="'/projects/' + p.id">
       <ProjectArt :project="p.id" :cover="p.cover" />
       <div>

@@ -67,13 +67,14 @@ watch(chapters, markChapter, { flush: 'post' })
       </div>
       <div v-if="chapters.length && stack" class="small-stack">{{ stack }}</div>
     </template>
-    <template v-if="project.searchDemo || project.snippet || project.repo || project.demo" #links>
+    <template v-if="project.searchDemo || project.snippet || project.repo || project.demo || $slots.default" #links>
       <a v-if="project.searchDemo" class="bright" href="#try"><Search :size="18" />试试检索 <ArrowDown :size="16" /></a>
       <a v-if="project.repo" class="text-link" :href="project.repo" target="_blank" rel="noopener noreferrer">查看源码 <ArrowUpRight :size="16" /></a>
       <a v-if="project.demo" class="text-link" :href="project.demo" target="_blank" rel="noopener noreferrer">在线演示 <ArrowUpRight :size="16" /></a>
       <button v-if="project.snippet || project.searchDemo" @click="showCode = true">
         <CodeXml :size="19" />{{ project.snippet ? '查看代码片段' : '查看示例代码' }}
       </button>
+      <slot />
     </template>
 
     <ProjectLead v-if="lead" :article="lead" class="highlight" />

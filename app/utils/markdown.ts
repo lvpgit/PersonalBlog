@@ -90,9 +90,22 @@ export function renderMarkdown(body: string) {
   const env = {}
   const tokens = md.parse(body, env)
   const headings: Chapter[] = []
+  let excerpt = ''
+  let cover: { src: string, alt: string } | undefined
   let section = 0
   let subsection = 0
   tokens.forEach((token, index) => {
+    // 复用本次解析，忽略代码示例、外链图片及 Markdown 标记。
+    if (token.type === 'inline' && token.children) {
+      if (!cover) {
+        const image = token.children.find(t => t.type === 'image' && /^\/api\/media\/[a-f0-9-]{36}\.(jpg|png|gif)$/.test(t.attrGet('src') || ''))
+        if (image) cover = { src: image.attrGet('src')!, alt: image.content }
+      }
+      if (!excerpt && tokens[index - 1]?.type === 'paragraph_open') {
+        const text = token.children.map(t => t.type === 'image' ? '' : t.type.endsWith('break') ? ' ' : t.content).join('')
+        excerpt = text.replace(/\s+/g, ' ').trim().slice(0, 160)
+      }
+    }
     if (token.type !== 'heading_open' || (token.tag !== 'h2' && token.tag !== 'h3')) return
     const level = token.tag === 'h2' ? 2 : 3
     // 保留原有的二级标题锚点，插入三级标题不会让旧链接错位。
@@ -105,5 +118,5 @@ export function renderMarkdown(body: string) {
     const title = tokens[index + 1]?.children?.map(child => child.content).join('').trim()
     headings.push({ id, level, title: title || '未命名章节' })
   })
-  return { html: md.renderer.render(tokens, md.options, env), headings }
+  return { html: md.renderer.render(tokens, md.options, env), headings, excerpt, cover }
 }

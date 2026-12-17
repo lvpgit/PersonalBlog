@@ -196,6 +196,8 @@ test('a long phone outline opens at the current section and closes when reading 
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await page.goto('/articles')
   await page.goto(url)
+  await expect(page.getByRole('button', { name: /继续上次阅读/ })).toBeVisible()
+  await expect(page.locator('#reading-actions')).toHaveCSS('height', '44px')
   await page.getByRole('button', { name: /继续上次阅读/ }).click()
   await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(1)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))

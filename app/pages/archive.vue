@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import type { ArticleArchive } from '~/utils/notebook'
 
-useHead({ title: '归档' })
 const route = useRoute()
 const year = computed(() => /^\d{4}$/.test(String(route.query.year)) ? Number(route.query.year) : undefined)
 const { data: archive, error } = await useFetch<ArticleArchive>(usePublicApi('feed/archive'), {
   key: 'public:archive', query: { year },
 })
 const total = computed(() => archive.value?.years.reduce((sum, row) => sum + row.total, 0) ?? 0)
+usePublicHead(() => {
+  const selected = year.value === archive.value?.year ? year.value : undefined
+  return {
+    path: selected ? '/archive?year=' + selected : '/archive',
+    title: selected ? selected + ' 年归档' : '归档',
+    description: '按年份翻阅已发布的技术笔记与项目记录。',
+    noindex: Boolean(error.value),
+  }
+})
 </script>
 
 <template>

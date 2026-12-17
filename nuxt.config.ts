@@ -2,7 +2,10 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
   telemetry: false,
-  runtimeConfig: { apiBase: 'http://127.0.0.1:18086' },
+  runtimeConfig: {
+    apiBase: 'http://127.0.0.1:18086',
+    public: { siteUrl: '', indexable: false },
+  },
   css: [
     '@fontsource-variable/noto-serif-sc/index.css',
     '@fontsource-variable/noto-sans-sc/index.css',

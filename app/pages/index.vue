@@ -2,6 +2,7 @@
 import { ArrowRight, ArrowUpRight, Star } from '@lucide/vue'
 
 const { site, selected } = usePortfolio()
+usePublicHead(() => ({ path: '/' }))
 const { data: highlights, error } = await useRecentArticles(true)
 if (error.value) throw error.value
 const heading = computed(() => {

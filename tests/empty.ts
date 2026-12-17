@@ -10,6 +10,8 @@ test('an empty blog serves site details without a sample identity or author link
     expect(response?.status()).toBe(200)
     expect(await response!.text()).not.toMatch(/林舟|示例资料|示例大学|hello@example|Needle|写作台|href="\/admin/)
     await expect(page.locator('.search-button')).toBeEnabled()
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow')
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', page.url())
     await expect(page.locator('.sample, .contacts, .panels, .history, .tools, a[href^="/admin"]')).toHaveCount(0)
     if (path === '/' || path === '/about') {
       await expect(page.locator('h1')).toHaveText(data.site.name)
@@ -44,7 +46,12 @@ test('only public sections appear as the first project, article and profile are 
   }
 
   const guest = await browser.newPage({ baseURL })
-  const project = { id: 'notebook', name: '纸上笔记', stack: ['Go', 'SQLite'], hidden: false }
+  const upload = await page.request.post('/api/admin/images', {
+    headers: { 'X-CSRF-TOKEN': csrfToken },
+    multipart: { file: { name: 'cover.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64') } },
+  })
+  const { url: cover } = await upload.json()
+  const project = { id: 'notebook', name: '纸上笔记', stack: ['Go', 'SQLite'], hidden: false, cover }
   const { revision } = await (await page.request.get('/api/admin/portfolio')).json()
   const created = await put('projects', { revision, project, featured: false })
   await guest.goto('/')
@@ -54,7 +61,14 @@ test('only public sections appear as the first project, article and profile are 
   await expect(guest.locator('.meta')).toContainText('Go · SQLite')
   await expect(guest.locator('#log')).toHaveCount(0)
 
-  await put('projects', { revision: created.revision, featured: false, project: { ...project, hidden: true } })
+  const record = { id: 'index', project: project.id, title: '读懂 Map<K, V> & "索引"', body: '先看 **索引**，再看 `Map`。' }
+  await put('articles', { article: record, publish: true })
+  await guest.goto('/articles/index')
+  await expect(guest.locator('meta[property="og:image"]')).toHaveAttribute('content', new URL(cover, guest.url()).href)
+  await expect(guest.locator('meta[property="og:title"]')).toHaveAttribute('content', record.title)
+  await expect(guest.locator('meta[name=description]')).toHaveAttribute('content', '先看 索引，再看 Map。')
+
+  await put('projects', { revision: created.revision, featured: false, project: { ...project, hidden: true }, publishedCount: 1 })
   const article = { id: 'notes', title: '第一篇手记', body: '独立文章' }
   await put('articles', { article, publish: true })
   await guest.goto('/')
@@ -63,6 +77,8 @@ test('only public sections appear as the first project, article and profile are 
   await expect(guest.locator('main')).not.toContainText(project.name)
   await guest.locator('.entry').click()
   await expect(guest.locator('article h1')).toHaveText(article.title)
+  await expect(guest.locator('meta[name=description]')).toHaveAttribute('content', article.body)
+  await expect(guest.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow')
   await expect(guest.locator('.reading footer')).toHaveCount(0)
 
   for (const id of ['a', 'b', 'c']) {

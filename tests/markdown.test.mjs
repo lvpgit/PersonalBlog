@@ -30,6 +30,23 @@ test('image zoom preserves escaped descriptions and leaves linked images clickab
   assert.match(html, /<a href="https:\/\/example.com"><img src="repo.png" alt="仓库"><\/a>/)
 })
 
+test('sharing uses readable prose and the first uploaded image, ignoring fenced examples and external images', () => {
+  const path = '/api/media/75c0cba1-6dbb-4d3f-ac78-f85e9663ca2f.png'
+  const { cover, excerpt } = renderMarkdown([
+    '## 标题', '~~~md\n![示例](' + path + ')\n~~~', '![外链](https://example.org/img.png)',
+    '用 **倒排索引** 做 [搜索](https://example.org)。\n试试 `Map`。', '![结构图](' + path + ')', '第二段',
+  ].join('\n\n'))
+  assert.equal(excerpt, '用 倒排索引 做 搜索。 试试 Map。')
+  assert.deepEqual(cover, { src: path, alt: '结构图' })
+})
+
+test('a code-only post has no automated excerpt and private or untrusted paths cannot supply a cover', () => {
+  const { excerpt, cover } = renderMarkdown('~~~sh\nsample\n~~~\n\n![图](/api/admin/project)\n![图](//example.org/pixel.gif)')
+  assert.equal(excerpt, '')
+  assert.equal(cover, undefined)
+  assert.equal(renderMarkdown('长'.repeat(200)).excerpt.length, 160)
+})
+
 test('inline formatting preserves selected text and can be toggled off', () => {
   const first = formatMarkdown('中文示例', 2, 4, 'bold')
   assert.equal(first.body, '中文**示例**')

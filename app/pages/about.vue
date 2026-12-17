@@ -5,7 +5,11 @@ const { profile, identity, isSample, selected, groups } = useResume()
 const about = computed(() => profile.value ? '关于我' : '关于本站')
 const { data: posts, error } = await useRecentArticles()
 if (error.value) throw error.value
-useHead(() => ({ title: !profile.value || isSample.value ? about.value : '关于' + profile.value.name }))
+usePublicHead(() => ({
+  path: '/about',
+  title: !profile.value || isSample.value ? about.value : '关于' + profile.value.name,
+  description: isSample.value ? undefined : profile.value?.intro || profile.value?.role,
+}))
 </script>
 
 <template>

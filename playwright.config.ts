@@ -27,7 +27,11 @@ export default defineConfig({
     },
     {
       command: 'node scripts/preview.mjs',
-      env: { PORT: '3197', NUXT_API_BASE: 'http://127.0.0.1:18087' },
+      env: {
+        PORT: '3197', NUXT_API_BASE: 'http://127.0.0.1:18087',
+        NUXT_PUBLIC_SITE_URL: empty ? '' : 'https://blog.example',
+        NUXT_PUBLIC_INDEXABLE: String(!empty),
+      },
       url: baseURL + '/admin/login',
     },
   ],

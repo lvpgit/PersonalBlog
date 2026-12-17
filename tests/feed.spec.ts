@@ -23,6 +23,8 @@ test('a filtered page survives reload and back navigation, and search reaches ol
     expect((await request.get('/api/feed?type=invalid')).status()).toBe(400)
     expect(await (await request.get('/api/articles?q=' + encodeURIComponent(tag))).json()).toHaveLength(12)
 
+    await page.goto('/articles?page=2&from=home')
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://blog.example/articles?page=2')
     const links = page.locator('.post-link')
     const pager = page.getByRole('navigation', { name: '文章分页' })
     await page.goto(path)

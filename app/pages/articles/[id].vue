@@ -25,7 +25,19 @@ const adjacent = computed(() => [
 ].filter(link => link.article))
 const direction = computed(() => adjacent.value.find(link => link.article?.id === lead.value?.id)?.label)
 const links = computed(() => adjacent.value.filter(link => link.article?.id !== lead.value?.id))
-useHead(() => ({ title: post.value?.title ?? '文章' }))
+const shareUrl = usePublicHead(() => {
+  const article = post.value
+  if (!article) return
+  const { cover, excerpt } = content.value
+  return {
+    path: '/articles/' + article.id,
+    title: article.title,
+    description: article.summary.trim() || excerpt || article.title,
+    published: article.date,
+    image: cover?.src || project.value?.cover,
+    imageAlt: cover ? cover.alt : project.value && project.value.name + ' 项目封面',
+  }
+})
 
 const router = useRouter()
 const back = ref({ to: '/articles', label: '全部文章' })
@@ -45,7 +57,8 @@ onMounted(() => {
 <template>
   <div v-if="post" class="inner reading" :class="{ focused }" :style="{ '--text-offset': size + 'px' }">
     <div id="reading-actions">
-      <NuxtLink class="back" :to="back.to"><ArrowLeft :size="17" /> {{ back.label }}</NuxtLink>
+      <NuxtLink class="back" :to="back.to" :title="back.label"><ArrowLeft :size="17" /><span>{{ back.label }}</span></NuxtLink>
+      <ShareActions :url="shareUrl" :title="post.title" />
     </div>
     <ArticleBody :post="post" :html="content.html" :representative="post.projectLead?.id === post.id">
       <ReadingGuide v-model:focus="focused" v-model:size="size" :chapters="content.headings" :post-id="post.id" />
@@ -79,8 +92,8 @@ onMounted(() => {
   column-gap: var(--gap); align-items: start;
 }
 .reader-guide { grid-column: 2; grid-row: 1 / 4; }
-#reading-actions { display: flex; align-items: center; justify-content: space-between; max-width: var(--reading-width); margin-bottom: 16px; }
-.back { min-height: 44px; margin: 0; }
+#reading-actions { display: flex; align-items: center; gap: 16px; max-width: var(--reading-width); margin-bottom: 16px; }
+.back { min-height: 44px; margin: 0 auto 0 0; }
 /* 仅为章节留出跳转间距，避免聚焦顶部悬停按钮时浏览器滚动整页。 */
 :global(html:has(.reading)) { scroll-padding-top: 0; }
 .reading :deep(.prose [id]) { scroll-margin-top: 32px; }
@@ -96,6 +109,19 @@ footer { max-width: var(--reading-width); margin-top: 28px; border-top: 1px soli
   #reading-actions { margin-bottom: 8px; }
   .reading.focused { padding-top: 0; }
   .reading :deep(.prose [id]) { scroll-margin-top: 84px; }
+}
+/* 续读按钮在滚动后消失，工具栏换行会改变文章高度和已保存的阅读位置。 */
+@media (max-width: 540px) {
+  #reading-actions { gap: 4px; }
+  #reading-actions:has(.resume) .back { min-width: 38px; justify-content: flex-start; }
+  #reading-actions:has(.resume) .back span, #reading-actions:has(.resume) :deep(.share-actions span) {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  #reading-actions:has(.resume) :deep(.share-actions) { gap: 0; }
+  #reading-actions:has(.resume) :deep(.share-actions button) { width: 40px; justify-content: center; }
+}
+@media (max-width: 340px) {
+  #reading-actions :deep(.resume svg) { display: none; }
 }
 nav { display: flex; gap: 28px; justify-content: space-between; }
 .related { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }

@@ -1,0 +1,59 @@
+import defaultImage from '~/assets/project-orbit.webp'
+
+interface PublicPage {
+  path: string
+  title?: string
+  description?: string
+  image?: string
+  imageAlt?: string
+  published?: string
+  noindex?: boolean
+}
+
+// 只接受当前公开页面的数据。管理端复用首页和关于页做预览时，不生成分享信息。
+export function usePublicHead(read: () => PublicPage | null | undefined) {
+  const { site } = usePortfolio()
+  const { siteUrl, indexable } = useRuntimeConfig().public
+  const preview = useRoute().path.startsWith('/admin')
+  const base = URL.canParse(siteUrl) && /^https?:\/\//.test(siteUrl) ? new URL(siteUrl).origin : ''
+  const origin = base || useRequestURL().origin
+  const page = computed(read)
+  const url = computed(() => page.value ? origin + page.value.path : '')
+
+  useHead(() => {
+    if (preview) return {}
+    const current = page.value
+    if (!current) return { title: '页面不存在' }
+
+    const { name, headline } = site.value
+    const title = current.title || name + ' · ' + headline
+    const description = current.description?.trim() || site.value.description || headline
+    const image = new URL(current.image || defaultImage, origin).href
+    const alt = current.image ? current.imageAlt || title : '蓝色环面与橙色轨迹'
+    const published = current.published
+    const allowIndex = !import.meta.dev && base && indexable === true && !current.noindex
+    return {
+      title: current.title,
+      link: [{ rel: 'canonical', href: url.value }],
+      meta: [
+        { name: 'robots', content: allowIndex ? 'index, follow' : 'noindex, nofollow' },
+        { name: 'description', content: description },
+        { property: 'og:site_name', content: name },
+        { property: 'og:locale', content: 'zh_CN' },
+        { property: 'og:type', content: published ? 'article' : 'website' },
+        { property: 'og:url', content: url.value },
+        { property: 'og:title', content: title },
+        { property: 'og:description', content: description },
+        { property: 'og:image', content: image },
+        { property: 'og:image:alt', content: alt },
+        ...(published ? [{ property: 'article:published_time', content: published }] : []),
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'twitter:title', content: title },
+        { name: 'twitter:description', content: description },
+        { name: 'twitter:image', content: image },
+        { name: 'twitter:image:alt', content: alt },
+      ],
+    }
+  })
+  return url
+}
