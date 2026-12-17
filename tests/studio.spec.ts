@@ -110,6 +110,8 @@ test('project and tag filters combine, pin and feature have distinct public effe
   await expect(page.locator('.post-link').first()).toContainText(title)
   await page.goto('/')
   await expect(page.locator('.entry').first()).toContainText(title)
+  await expect(page.locator('#recent-title')).toHaveText('精选与近作')
+  await expect(page.locator('.entry').first().locator('[aria-label=精选]')).toBeVisible()
   await page.setViewportSize({ width: 320, height: 640 })
   await checkWidth(page)
   await page.goto('/admin')
@@ -241,7 +243,7 @@ test('project visibility covers search, deep links and images, even after deleti
     expect((await request.get('/api/articles/' + id)).status()).toBe(status)
     expect((await request.get(image)).status()).toBe(status)
     expect((await (await request.get('/api/portfolio')).text()).includes(name)).toBe(visible)
-    for (const path of ['/api/articles?q=' + name, '/api/feed?q=' + name, '/api/feed/archive', '/api/feed/recent']) {
+    for (const path of ['/api/articles?q=' + name, '/api/feed?q=' + name, '/api/feed/archive', '/api/feed/recent', '/api/feed/recent?featuredFirst=true']) {
       expect((await (await request.get(path)).text()).includes(title), path).toBe(visible)
     }
     const counts = await (await request.get('/api/feed/projects')).json()

@@ -10,7 +10,7 @@ useHead({ title: '访客预览' })
 
 const standalone = window.parent === window
 const draft = shallowRef<VisitorDraft>()
-const page = ref<PreviewPage>('home')
+const page = ref<PreviewPage>('about')
 const showResume = ref(false)
 const records = shallowRef<ArticleLink[]>([])
 const error = ref('')

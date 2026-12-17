@@ -5,7 +5,7 @@ import type { PreviewPage, VisitorDraft } from '~/utils/visitorPreview'
 const props = defineProps<{ draft: VisitorDraft }>()
 const emit = defineEmits<{ close: [] }>()
 const tabs = { home: '首页', about: '关于我', resume: '网页版简历' } as const
-const page = ref<PreviewPage>(props.draft.profile ? 'home' : 'project')
+const page = ref<PreviewPage>(props.draft.profile ? 'about' : 'project')
 const mobile = ref(matchMedia('(max-width: 700px)').matches)
 const dialog = ref<HTMLDialogElement>()
 const stage = ref<HTMLElement>()

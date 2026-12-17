@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { groupExperiences, hasProfileActions, hasProfileIntro, hasWebResume, splitSkills } from '../app/utils/portfolio.ts'
+import { groupExperiences, hasProfileActions, hasWebResume, splitSkills } from '../app/utils/portfolio.ts'
 
 test('project and author skills support mixed separators and preserve display order', () => {
   assert.deepEqual(splitSkills('Vue，TypeScript, Vue、Go  '), ['Vue', 'TypeScript', 'Go'])
@@ -18,8 +18,7 @@ test('experience groups keep the order within each type and omit empty groups', 
 test('a contact or PDF can stand alone without generating an empty web resume', () => {
   const profile = { name: '访客测试', bio: '', skills: [], experiences: [] }
   assert.equal(hasProfileActions(profile), false)
-  assert.equal(hasProfileIntro(profile), false)
-  assert.equal(hasProfileIntro({ ...profile, intro: '在读学生' }), true)
+  assert.equal(hasProfileActions({ ...profile, intro: '在读学生' }), false)
   for (const item of [{ email: 'mail@example.com' }, { github: 'https://example.org' }, { resume: '/cv.pdf' }]) {
     assert.equal(hasProfileActions({ ...profile, ...item }), true)
     assert.equal(hasWebResume({ ...profile, ...item }), false)

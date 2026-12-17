@@ -65,7 +65,7 @@ class ArticleFeedTest {
         assertThat(articles.page(1, "featured", "50%_\"开发", "").items()).extracting(a -> a.id)
                 .containsExactly("feed-002");
         assertThat(articles.page(1, "", "go", "并发样本").items()).isEmpty();
-        assertThat(articles.recent(true)).extracting(a -> a.id).containsExactly("feed-002", "feed-012", "feed-011");
+        assertThat(articles.recent(true)).extracting(a -> a.id).containsExactly("feed-002", "feed-012", "feed-011", "feed-010");
         assertThat(articles.recent(false)).extracting(a -> a.id).containsExactly("feed-012", "feed-011", "feed-010");
     }
 

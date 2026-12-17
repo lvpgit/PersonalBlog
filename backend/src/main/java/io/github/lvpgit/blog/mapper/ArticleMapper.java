@@ -62,7 +62,7 @@ public interface ArticleMapper extends BaseMapper<Article> {
 
     default List<Article> recent(boolean featuredFirst) {
         return selectList(summaries(visible()).orderByDesc(featuredFirst, "featured")
-                .orderByDesc(CHRONOLOGY).last("LIMIT 3"));
+                .orderByDesc(CHRONOLOGY).last(featuredFirst ? "LIMIT 4" : "LIMIT 3"));
     }
 
     @Select("SELECT YEAR(post_date) AS yr, COUNT(*) AS total FROM article WHERE " + VISIBLE

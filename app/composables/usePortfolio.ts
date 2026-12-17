@@ -12,6 +12,10 @@ export function usePortfolio() {
   const projectById = (id?: string | null) => projects.value.find(item => item.id === id)
   const managedById = (id?: string | null) => managed.value.find(item => item.id === id)
   const featured = computed(() => projectById(data.value.featuredId))
+  const selected = computed(() => {
+    const first = featured.value
+    return first ? [first, ...projects.value.filter(p => p.id !== first.id)].slice(0, 3) : projects.value.slice(0, 3)
+  })
   const preview = hasInjectionContext() ? inject(previewProfile, null) : null
   const profile = computed(() => preview?.value ?? data.value.profile ?? data.value.sampleProfile ?? null)
   const isSample = computed(() => !preview?.value && !!data.value.sampleProfile)
@@ -54,15 +58,11 @@ export function usePortfolio() {
     }
   }
 
-  return { site, projects, projectById, managed, managedById, profile, identity, isSample, featured, revision, savePortfolio, refreshPortfolio, saving }
+  return { site, projects, projectById, managed, managedById, profile, identity, isSample, featured, selected, revision, savePortfolio, refreshPortfolio, saving }
 }
 
 export function useResume() {
-  const { profile, identity, isSample, projects, featured } = usePortfolio()
-  const selected = computed(() => {
-    const first = featured.value
-    return first ? [first, ...projects.value.filter(p => p.id !== first.id)].slice(0, 3) : projects.value.slice(0, 3)
-  })
+  const { profile, identity, isSample, selected } = usePortfolio()
   const groups = computed(() => groupExperiences(profile.value?.experiences ?? []))
   return { profile, identity, isSample, selected, groups }
 }

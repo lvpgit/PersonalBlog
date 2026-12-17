@@ -65,6 +65,14 @@ test('only public sections appear as the first project, article and profile are 
   await expect(guest.locator('article h1')).toHaveText(article.title)
   await expect(guest.locator('.reading footer')).toHaveCount(0)
 
+  for (const id of ['a', 'b', 'c']) {
+    await put('articles', { article: { ...article, id: 'note-' + id, title: '随笔 ' + id }, publish: true })
+  }
+  await guest.setViewportSize({ width: 390, height: 844 })
+  await guest.goto('/')
+  await expect(guest.locator('.entry:visible')).toHaveCount(4)
+  await expect(guest.locator('.projects')).toHaveCount(0)
+
   await page.goto('/admin/profile')
   const name = page.getByLabel('姓名或昵称')
   const preview = page.locator('aside .sample')
@@ -75,12 +83,13 @@ test('only public sections appear as the first project, article and profile are 
   await save.click()
   await expect(page.getByText(/资料已保存/)).toBeVisible()
   await guest.goto('/')
-  await expect(guest.locator('h1')).toHaveText('苏沐')
+  await expect(guest.locator('main')).not.toContainText('苏沐')
   await expect(guest.locator('.summary, .skills, .role, .contacts')).toHaveCount(0)
-  await guest.goto('/about')
+  await guest.locator('.topbar a[href="/about"]:visible').click()
+  await expect(guest.locator('h1')).toHaveText('苏沐')
   await expect(guest.locator('.links, .history, .work')).toHaveCount(0)
   await page.getByLabel('核心技能').fill('Go')
-  await expect(preview.locator('.links span')).toHaveText(['个人简介', '简历'])
+  await expect(preview.locator('.links span')).toHaveText(['查看简历'])
   await save.click()
   await expect(page.getByText(/资料已保存/)).toBeVisible()
   await guest.reload()

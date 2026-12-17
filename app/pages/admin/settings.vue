@@ -34,7 +34,7 @@ function submit() {
             <input v-model.trim="form.name" maxlength="32" required placeholder="博客名称">
           </label>
           <label class="field">网站副标题
-            <input v-model.trim="form.headline" maxlength="48" required placeholder="用于首页的浏览器标题">
+            <input v-model.trim="form.headline" maxlength="48" required placeholder="用于首页页眉和浏览器标题">
           </label>
         </div>
         <label class="field">网站简介

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ArrowUpRight, ChevronDown, Search, SquarePen } from '@lucide/vue'
+import { ArrowUpRight, ChevronDown, Menu, Search, SquarePen, X } from '@lucide/vue'
 import { navigation } from '~/data/site'
 
 const props = defineProps<{ previewPath?: string }>()
 const { site, profile, isSample } = usePortfolio()
+const about = computed(() => profile.value ? '关于我' : '关于本站')
 const { session, refreshSession } = useStudio()
 const showStudio = computed(() => !props.previewPath && session.value?.authenticated)
 // 只传递是否带有会话 Cookie，登录状态由服务端确认。
@@ -16,7 +17,7 @@ const path = computed(() => props.previewPath ?? route.path)
 const isHome = computed(() => path.value === '/')
 const links = computed(() => navigation.map(link => ({
   ...link,
-  label: link.to === '/about' && !profile.value ? '关于本站' : link.label,
+  label: link.to === '/about' ? about.value : link.label,
   current: path.value === link.to || path.value.startsWith(link.to + '/'),
 })))
 const shortcut = ref('Ctrl K')
@@ -78,10 +79,13 @@ onUnmounted(() => {
     <a href="#content" class="skip-link">跳到主要内容</a>
     <header class="topbar shell">
       <SiteMark />
+      <span v-if="isHome" class="site-headline">{{ site.headline }}</span>
       <div class="navigation">
+        <NuxtLink v-if="isHome" class="quick-about" to="/about" @click="menuOpen = false">{{ about }}</NuxtLink>
         <button ref="menuButton" class="menu-toggle" :disabled="!ready" aria-controls="main-nav" :aria-expanded="menuOpen"
           :aria-label="menuOpen ? '关闭导航' : '打开导航'" @click="menuOpen = !menuOpen">
-          {{ links.find(link => link.current)?.label || '导航' }} <ChevronDown :size="16" />
+          <component :is="menuOpen ? X : Menu" v-if="isHome" :size="20" />
+          <template v-else>{{ links.find(link => link.current)?.label || '导航' }} <ChevronDown :size="16" /></template>
         </button>
         <nav id="main-nav" :class="{ expanded: menuOpen }" aria-label="主导航">
           <NuxtLink v-for="link in links" :key="link.to" :to="link.to"
@@ -102,6 +106,7 @@ onUnmounted(() => {
     <footer class="bottom shell">
       <span>© {{ new Date().getFullYear() }} {{ site.name }}<span v-if="isHome && isSample" class="sample">示例资料</span></span>
       <NuxtLink v-if="showStudio" to="/admin"><SquarePen :size="15" /> 写作台</NuxtLink>
+      <NuxtLink v-else-if="isHome" to="/about">{{ about }} <ArrowUpRight :size="14" /></NuxtLink>
     </footer>
     <SiteSearch v-if="!previewPath" ref="searchBox" />
   </div>
@@ -110,10 +115,18 @@ onUnmounted(() => {
 <style scoped>
 .public-site { min-height: 100svh; display: flex; flex-direction: column; }
 .is-home {
-  background:
-    radial-gradient(ellipse 54% 43% at 73% 29%, #edf3ffb0, transparent 91%),
-    linear-gradient(165deg, #f6f9ff, #fcfdff 78%);
+  --site-width: 1080px; --gutter: 6vw; --ink: #192e4a; --muted: #596b84; --line: #dce4f0;
+  background: linear-gradient(163deg, #f5f8ff, #fbfcff 56%, #f9fbfe);
 }
+.is-home .topbar { height: 102px; border-bottom: 1px solid var(--line); }
+.is-home .topbar .site-mark { font: 750 25px/1.35 var(--serif); letter-spacing: .03em; }
+.site-headline {
+  font-size: 13px; letter-spacing: .05em; color: var(--muted); max-width: 20vw; line-height: 1.4;
+  margin-left: 20px; padding-left: 20px; border-left: 1px solid #ccdaeb;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.is-home nav a { font-size: 14px; }
+.is-home .bottom { font-size: 12px; padding-block: 15px 18px; }
 .topbar { height: 96px; position: relative; z-index: 4; display: flex; align-items: center; }
 .topbar .site-mark { font-size: 22px; font-weight: 640; letter-spacing: .015em; }
 .navigation {
@@ -135,7 +148,7 @@ nav a[aria-current]::after, nav a:hover::after { transform: scaleX(1); }
 }
 .search-button:enabled:hover { background: white; border-color: #b7caee; }
 kbd { margin-left: 12px; padding: 1px 6px; font: 12px/1.6 var(--mono); color: var(--muted); background: #edf2fa; border-radius: 4px; }
-.menu-toggle, .mobile-studio { display: none; }
+.menu-toggle, .mobile-studio, .quick-about { display: none; }
 main { flex: 1; }
 .bottom {
   display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 19px 0 28px;
@@ -143,6 +156,17 @@ main { flex: 1; }
 }
 .sample { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; }
 .bottom a { flex-shrink: 0; display: inline-flex; gap: 7px; align-items: center; min-height: 36px; }
+@media (max-width: 1010px) {
+  .site-headline { display: none; }
+  .is-home { --gutter: 5vw; }
+  .is-home .topbar { height: 86px; }
+}
+@media (max-width: 760px) {
+  .is-home { --gutter: 22px; }
+  .is-home .topbar { height: 72px; }
+  .is-home .topbar .site-mark { font-size: 22px; gap: 6px; }
+  .is-home .navigation { max-width: 355px; margin-left: auto; }
+}
 @media (max-width: 850px) {
   .topbar { height: 82px; }
   .topbar .site-mark { font-size: 20px; }
@@ -153,15 +177,22 @@ main { flex: 1; }
   .topbar :deep(.site-mark span) { max-width: 52vw; }
   .bottom { padding: 13px 0 18px; font-size: 12px; }
 }
+@media (max-width: 365px) {
+  .is-home { --gutter: 16px; }
+}
 @container (max-width: 458px) {
   nav { gap: 24px; }
   .search-button { width: 44px; height: 44px; margin-inline: 14px -10px; padding: 0; justify-content: center; background: none; border: 0; }
+  .is-home .search-button { margin-right: 0; }
   .search-button svg { width: 20px; height: 20px; }
   .search-button span, kbd { display: none; }
 }
 @container (max-width: 355px) {
   .menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; font-size: 14px; }
   .menu-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+  .is-home .menu-toggle { order: 1; width: 40px; justify-content: flex-end; }
+  .is-home .search-button { margin: 0 0 0 6px; }
+  .quick-about { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; white-space: nowrap; }
   .search-button { margin-left: 12px; }
   nav {
     display: none; position: absolute; inset: calc(100% - 5px) 0 auto auto; width: min(232px, 82vw);

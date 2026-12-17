@@ -35,7 +35,6 @@ const updated = computed<Profile>(() => ({
   bio: form.bio.trim(),
   skills: skills.value,
 }))
-const hasIntro = computed(() => hasProfileIntro(updated.value))
 
 function submit() {
   return save({ type: 'profile', profile: updated.value })
@@ -49,9 +48,9 @@ function submit() {
       <button class="secondary" :disabled="saving || uploading" @click="preview = true"><Eye :size="16" />访客预览</button>
     </div>
     <p class="hint">
-      <template v-if="isSample">首页目前展示示例资料。首次保存后，示例会被整体替换。</template>
-      <template v-else-if="!profile">首页目前展示站点信息。首次保存后会显示你的资料。</template>
-      <template v-else>保存后，首页和「关于我」会同步更新。</template>
+      <template v-if="isSample">「关于我」目前展示示例资料，首次保存后将替换为你的资料。</template>
+      <template v-else-if="!profile">首次保存后，「关于本站」将变为「关于我」。</template>
+      <template v-else>保存后，「关于我」会同步更新。</template>
       仅填写愿意公开展示的资料。
     </p>
     <div class="columns">
@@ -69,7 +68,7 @@ function submit() {
         </label>
         <label class="field">核心技能
           <input v-model="form.skills" maxlength="240" placeholder="用逗号分隔，如 Java，Spring Boot，MySQL">
-          <small>首页显示前四项，完整技能放在「关于我」。</small>
+          <small>技能按填写顺序展示在「关于我」和网页版简历中。</small>
         </label>
         <label class="field">个人简介
           <textarea v-model="form.bio" rows="4" maxlength="1500" placeholder="介绍你的经历、做过的项目和个人贡献，支持分段。" />
@@ -102,7 +101,7 @@ function submit() {
           <button class="secondary" type="button" :disabled="saving || uploading" @click="preview = true"><Eye :size="16" />预览</button>
           <button class="primary" type="submit" :disabled="saving || uploading"><Save :size="16" />{{ saving ? '正在保存…' : '保存资料' }}</button>
           <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-          <p v-else-if="saved" class="success" role="status">资料已保存，<NuxtLink to="/">查看首页</NuxtLink></p>
+          <p v-else-if="saved" class="success" role="status">资料已保存，<NuxtLink to="/about">查看关于我</NuxtLink></p>
           <small v-else-if="dirty">有未保存修改</small>
         </div>
       </form>
@@ -112,11 +111,10 @@ function submit() {
           <p v-if="form.role" class="role">{{ form.role }}</p>
           <h3>{{ previewName }}</h3>
           <p v-if="form.intro" class="intro">{{ form.intro }}</p>
-          <p v-if="skills.length" class="stack">{{ skills.slice(0, 4).join(' · ') }}</p>
-          <div v-if="hasIntro || hasProfileActions(updated)" class="links">
-            <span v-if="hasIntro">个人简介 <ArrowUpRight :size="14" /></span>
+          <p v-if="skills.length" class="stack">{{ skills.join(' · ') }}</p>
+          <div v-if="hasProfileActions(updated)" class="links">
             <span v-if="form.resume"><Download :size="14" />下载简历</span>
-            <span v-else-if="hasWebResume(updated)"><FileText :size="14" />简历</span>
+            <span v-else-if="hasWebResume(updated)"><FileText :size="14" />查看简历</span>
             <span v-if="form.email"><Mail :size="15" />{{ form.email }}</span>
             <span v-if="form.github">GitHub <ArrowUpRight :size="14" /></span>
             <span v-if="form.website">更多作品 <ArrowUpRight :size="14" /></span>
@@ -155,7 +153,7 @@ aside { position: sticky; top: 32px; }
 .role, .links { color: var(--accent); font-size: 14px; }
 h3 { margin: 7px 0 10px; font: 620 clamp(32px, 3vw, 48px)/1.35 var(--serif); }
 .intro { font: 500 16px/1.8 var(--serif); color: var(--secondary); }
-.stack { font: 14px/1.7 var(--mono); color: var(--muted); margin-top: 9px; }
+.stack { overflow-wrap: anywhere; font: 14px/1.7 var(--mono); color: var(--muted); margin-top: 9px; }
 .links { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-top: 18px; }
 .links span { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .current { margin-bottom: 4px; }

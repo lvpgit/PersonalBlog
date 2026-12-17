@@ -72,10 +72,6 @@ export function hasWebResume(profile: Profile) {
   return Boolean(profile.bio || profile.skills.length || profile.experiences.length)
 }
 
-export function hasProfileIntro(profile: Profile | null) {
-  return Boolean(profile && (profile.intro || profile.avatar || hasWebResume(profile)))
-}
-
 export function hasProfileActions(profile: Profile) {
   return Boolean(profile.resume || hasWebResume(profile) || profile.email || profile.github || profile.website)
 }

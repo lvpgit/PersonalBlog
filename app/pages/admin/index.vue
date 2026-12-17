@@ -54,7 +54,7 @@ const prompts = {
 } as const
 const labels = {
   PIN: '已置顶，文章将在列表中优先显示。', UNPIN: '已取消置顶。',
-  FEATURE: '已设为精选，首页优先展示最近三篇精选。', UNFEATURE: '已取消精选。',
+  FEATURE: '已设为精选，首页会优先展示。', UNFEATURE: '已取消精选。',
   WITHDRAW: '已撤回发布，原稿已保留。', DISCARD_DRAFT: '已放弃未发布的修改。', DELETE: '文章已删除。',
 }
 type Item = Entry<ArticleSummary> & { post: ArticleSummary }

@@ -25,7 +25,7 @@ test('the mobile menu follows keyboard order, returns focus and closes on resize
 })
 
 test('search preserves Chinese composition and distinguishes clearing the query from closing', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/about')
   await expect(page.locator('.search-button')).toBeEnabled()
   await page.getByRole('button', { name: '查看简历' }).click()
   await page.keyboard.press('Control+k')

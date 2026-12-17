@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { ArrowUpRight, Download, FileText } from '@lucide/vue'
+import { Download, FileText } from '@lucide/vue'
 
-defineProps<{ profile: Profile, showIntro?: boolean }>()
+defineProps<{ profile: Profile }>()
 const showResume = ref(false)
 const openResume = inject(previewResume, () => { showResume.value = true })
 </script>
 
 <template>
   <div class="contacts">
-    <NuxtLink v-if="showIntro" to="/about">个人简介 <ArrowUpRight :size="16" /></NuxtLink>
     <a v-if="profile.resume" :href="profile.resume" download><Download :size="16" />下载简历</a>
     <button v-else-if="hasWebResume(profile)" aria-label="查看简历" aria-haspopup="dialog" :aria-expanded="showResume" @click="openResume">
-      <FileText :size="16" />{{ showIntro ? '简历' : '查看简历' }}
+      <FileText :size="16" />查看简历
     </button>
     <ProfileLinks />
     <LazyResumeDialog v-if="showResume" @close="showResume = false" />
