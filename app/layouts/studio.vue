@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, BookOpenText, FolderKanban, Images, LogOut, Settings2, UserRound } from '@lucide/vue'
+import { ArrowUpRight, BookOpenText, ChartNoAxesCombined, FolderKanban, Images, LogOut, Settings2, UserRound } from '@lucide/vue'
 
 const route = useRoute()
 const { send, finishSession } = useStudio()
@@ -8,6 +8,7 @@ const sections = [
   { path: '/admin', label: '文章管理', icon: BookOpenText },
   { path: '/admin/projects', label: '项目管理', icon: FolderKanban },
   { path: '/admin/images', label: '图片库', icon: Images },
+  { path: '/admin/stats', label: '数据概览', icon: ChartNoAxesCombined },
   { path: '/admin/profile', label: '个人资料', icon: UserRound },
   { path: '/admin/settings', label: '设置', icon: Settings2 },
 ]
@@ -31,8 +32,10 @@ async function signOut() {
       <span class="studio-name">写作台</span>
       <nav v-if="!login" aria-label="写作台导航">
         <NuxtLink v-for="section in sections" :key="section.path" :to="section.path"
-          :aria-current="active === section.path ? 'page' : undefined">
-          <component :is="section.icon" :size="17" />{{ section.label }}
+          :aria-label="section.label" :aria-current="active === section.path ? 'page' : undefined">
+          <component :is="section.icon" :size="17" />
+          <span>{{ section.label }}</span>
+          <span class="short">{{ section.label.slice(0, 2) }}</span>
         </NuxtLink>
       </nav>
       <NuxtLink to="/" class="home-link">查看博客 <ArrowUpRight :size="16" /></NuxtLink>
@@ -56,31 +59,33 @@ header :deep(.site-mark span) { max-width: min(25vw, 8.5em); }
 button { margin-left: 26px; }
 button:hover, .home-link:hover, nav a:hover, nav a[aria-current=page] { color: var(--accent); }
 .error-text { padding-block: 10px; }
-nav { align-self: stretch; display: flex; gap: clamp(25px, 3vw, 48px); margin-left: auto; }
+nav { align-self: stretch; display: flex; gap: clamp(16px, 2.25vw, 38px); margin-left: auto; }
 nav a { position: relative; gap: 8px; font-size: 15px; }
+.short { display: none; }
 nav a[aria-current=page] { font-weight: 600; }
 nav a[aria-current=page]::after { position: absolute; content: ''; height: 2px; inset: auto 0 -1px; background: var(--accent); }
-@media (max-width: 1130px) {
+@media (max-width: 1220px) {
   header:not(.login) { flex-wrap: wrap; padding-top: 12px; }
-  nav { width: 100%; order: 1; justify-content: center; gap: clamp(14px, 5vw, 42px); margin-top: 6px; }
+  nav { width: 100%; order: 1; justify-content: center; gap: clamp(14px, 3vw, 42px); margin-top: 6px; }
   nav a { min-height: 50px; }
+}
+@media (max-width: 700px) {
+  nav { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; }
+  nav a { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; font-size: 13px; }
 }
 @media (max-width: 620px) {
   .studio-name { font-size: 14px; margin-left: 12px; padding-left: 12px; }
   button { margin-left: 5px; min-width: 42px; justify-content: center; }
   button span { display: none; }
   .home-link { font-size: 13px; }
-  nav { justify-content: space-between; gap: 6px; }
-  nav a { gap: 6px; font-size: 14px; }
-  nav a:last-child { justify-content: center; min-width: 40px; }
+  nav a span { display: none; }
+  nav a .short { display: inline; }
 }
 @media (max-width: 465px) {
-  nav a svg { display: none; }
   header :deep(.site-mark span) { max-width: 24vw; }
 }
 @media (max-width: 354px) {
   header:not(.login) .studio-name { display: none; }
-  nav a { font-size: 13px; }
   header:not(.login) :deep(.site-mark span) { max-width: 34vw; }
 }
 </style>

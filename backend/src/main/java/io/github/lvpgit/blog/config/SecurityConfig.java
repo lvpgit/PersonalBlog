@@ -34,8 +34,11 @@ class SecurityConfig {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
                                 "/api/feed", "/api/feed/*", "/api/portfolio", "/api/projects/*", "/api/media/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/views").permitAll()
                         .requestMatchers("/api/admin/**").authenticated()
                         .anyRequest().denyAll())
+                // 公开计数只接收 JSON，不使用作者权限，也不创建访客会话。
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/views"))
                 .formLogin(login -> login.loginProcessingUrl("/api/login")
                         .successHandler((req, res, auth) -> {
                             admin.recordLogin();

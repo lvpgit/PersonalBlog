@@ -8,4 +8,5 @@ import io.github.lvpgit.blog.entity.SiteSetting;
 import io.github.lvpgit.blog.entity.Project;
 
 public record PortfolioView(long revision, SiteSetting site, Profile profile, List<Project> projects, String featuredId,
+                            boolean statsEnabled,
                             @JsonInclude(JsonInclude.Include.NON_NULL) Profile sampleProfile) {}

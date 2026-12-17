@@ -7,6 +7,8 @@ import java.util.List;
 import io.github.lvpgit.blog.dto.LibraryImage;
 import io.github.lvpgit.blog.entity.ImageLinks;
 import io.github.lvpgit.blog.service.MediaService;
+import io.github.lvpgit.blog.service.StatsService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaTypeFactory;
@@ -17,9 +19,11 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 public class MediaController {
     private final MediaService media;
+    private final StatsService stats;
 
-    MediaController(MediaService media) {
+    MediaController(MediaService media, StatsService stats) {
         this.media = media;
+        this.stats = stats;
     }
 
     record Upload(String url) {}
@@ -46,10 +50,16 @@ public class MediaController {
 
     @GetMapping("/api/media/{name}")
     ResponseEntity<FileSystemResource> read(
-            @PathVariable @Pattern(regexp = "[a-f0-9-]{36}\\.(jpg|png|gif|pdf)") String name, Principal author) {
+            @PathVariable @Pattern(regexp = "[a-f0-9-]{36}\\.(jpg|png|gif|pdf)") String name,
+            Principal author, HttpServletRequest request) {
         var file = new FileSystemResource(media.read(name, author != null));
         var response = ResponseEntity.ok().contentType(MediaTypeFactory.getMediaType(name).orElseThrow());
-        if (name.endsWith(".pdf")) response.header("Content-Disposition", "attachment; filename=\"resume.pdf\"");
+        if (name.endsWith(".pdf")) {
+            response.header("Content-Disposition", "attachment; filename=\"resume.pdf\"");
+            if (author == null && request.getMethod().equals("GET") && request.getHeader("Range") == null) {
+                stats.download();
+            }
+        }
         return response.body(file);
     }
 }

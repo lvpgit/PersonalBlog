@@ -11,7 +11,7 @@ test('dates and reading time use the same format throughout the blog', () => {
 })
 
 test('login returns only to known editor pages', () => {
-  for (const path of ['/admin/projects', '/admin/projects?edit=needle', '/admin/images', '/admin/profile', '/admin/settings', '/admin/write/post-1', '/admin/write/post-1?history=1', '/admin/write/post-1?history=1&version=23', '/admin/write/new?project=needle']) {
+  for (const path of ['/admin/projects', '/admin/projects?edit=needle', '/admin/images', '/admin/stats', '/admin/profile', '/admin/settings', '/admin/write/post-1', '/admin/write/post-1?history=1', '/admin/write/post-1?history=1&version=23', '/admin/write/new?project=needle']) {
     assert.equal(studioDestination(path), path)
   }
   for (const path of ['//example.com', '/admin/login', '/admin/write/post-1?history=1&next=x', '/admin/../', ['admin'], undefined]) {

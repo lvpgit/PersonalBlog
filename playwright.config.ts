@@ -21,7 +21,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'mvn -f backend/pom.xml -q spring-boot:test-run' + (empty ? ' -Dspring-boot.run.arguments=--blog.seed-samples=false' : ''),
-      env: { SPRING_PROFILES_ACTIVE: 'test', SERVER_PORT: '18087', BLOG_TEST_PASSWORD: process.env.BLOG_TEST_PASSWORD },
+      env: { SPRING_PROFILES_ACTIVE: 'test', SERVER_PORT: '18087', BLOG_STATS_ENABLED: String(!empty), BLOG_TEST_PASSWORD: process.env.BLOG_TEST_PASSWORD },
       url: 'http://127.0.0.1:18087/api/ready',
       timeout: 120_000,
     },

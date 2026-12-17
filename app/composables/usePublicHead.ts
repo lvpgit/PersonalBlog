@@ -12,11 +12,15 @@ interface PublicPage {
 
 // 只接受当前公开页面的数据。管理端复用首页和关于页做预览时，不生成分享信息。
 export function usePublicHead(read: () => PublicPage | null | undefined) {
-  const { site } = usePortfolio()
+  const { site, statsEnabled } = usePortfolio()
   const { origin, rssUrl, allowIndex } = publicSite(useRuntimeConfig().public, useRequestURL().origin)
   const preview = useRoute().path.startsWith('/admin')
   const page = computed(read)
   const url = computed(() => page.value ? origin + page.value.path : '')
+
+  if (import.meta.client && !import.meta.dev && !preview && statsEnabled.value) {
+    usePageView(() => page.value?.path)
+  }
 
   useHead(() => {
     if (preview) return {}

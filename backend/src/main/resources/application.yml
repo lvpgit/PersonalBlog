@@ -28,4 +28,5 @@ blog:
   admin-name: ${BLOG_ADMIN_USERNAME:}
   admin-password: ${BLOG_ADMIN_PASSWORD:}
   seed-samples: ${BLOG_SEED_SAMPLES:false}
+  stats-enabled: ${BLOG_STATS_ENABLED:false}
   uploads: ${BLOG_UPLOADS:.data/uploads}

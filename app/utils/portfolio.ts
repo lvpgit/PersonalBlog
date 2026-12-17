@@ -85,6 +85,7 @@ export interface Site {
 
 export interface Portfolio {
   site: Site
+  statsEnabled: boolean
   revision: number
   profile: Profile | null
   sampleProfile?: Profile

@@ -31,15 +31,17 @@ public class PortfolioService {
     private final ProjectMapper projects;
     private final ArticleMapper articles;
     private final Profile sampleProfile;
+    private final StatsService stats;
 
     public PortfolioService(SiteSettingMapper settings, ProfileMapper profiles, MediaService media,
-                            ProjectMapper projects, ArticleMapper articles, Samples samples) {
+                            ProjectMapper projects, ArticleMapper articles, Samples samples, StatsService stats) {
         this.settings = settings;
         this.profiles = profiles;
         this.media = media;
         this.projects = projects;
         this.articles = articles;
         this.sampleProfile = samples.profile();
+        this.stats = stats;
     }
 
     @Transactional(readOnly = true)
@@ -163,7 +165,7 @@ public class PortfolioService {
         var profile = profiles.selectById(1);
         if (profile != null) profile.experiences = profiles.experiences();
         return new PortfolioView(site.revision, site, profile, projects.byPosition(includeHidden),
-                site.featuredId, profile == null ? sampleProfile : null);
+                site.featuredId, stats.enabled(), profile == null ? sampleProfile : null);
     }
 
     private SiteSetting nextRevision(long version) {

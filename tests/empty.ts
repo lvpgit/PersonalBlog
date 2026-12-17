@@ -44,6 +44,21 @@ test('an empty blog serves site details without a sample identity or author link
   await expect(page.getByRole('link', { name: '查看全部文章' })).toHaveAttribute('href', '/articles')
 })
 
+test('disabled statistics do not send or store views and the dashboard remains usable', async ({ page, request }) => {
+  const sent: string[] = []
+  page.on('request', r => { if (r.url().endsWith('/api/views')) sent.push(r.url()) })
+  await page.goto('/about')
+  await expect(page.locator('.search-button')).toBeEnabled()
+  await signIn(page)
+  expect(sent).toHaveLength(0)
+  await request.post('/api/views', { data: { path: '/' } })
+  await page.getByRole('link', { name: '数据概览' }).click()
+  await expect(page.locator('.metrics dd')).toHaveText(['0', '0', '0', '0'])
+  await expect(page.getByText('统计未开启')).toBeVisible()
+  await page.getByRole('button', { name: '查看开启方式' }).click()
+  await expect(page.getByRole('dialog')).toContainText('BLOG_STATS_ENABLED')
+})
+
 test('only public sections appear as the first project, article and profile are saved', async ({ page, browser, baseURL }) => {
   await signIn(page)
   const { csrfToken } = await (await page.request.get('/api/session')).json()
