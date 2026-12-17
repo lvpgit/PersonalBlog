@@ -1,98 +1,278 @@
 <script setup lang="ts">
-import { ArrowUpRight, PenLine, Plus, Search } from '@lucide/vue'
+import { ArrowUpRight, FileDown, FileUp, History, PenLine, Pin, PinOff, Plus, RotateCcw, Search, Star, StarOff, Trash2, Undo2, X } from '@lucide/vue'
+import { downloadMarkdown } from '~/utils/markdownFile'
 import type { ArticleSummary, Entry } from '~/utils/notebook'
 
-const { projectById } = usePortfolio()
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '文章管理' })
-const entries = await $fetch<Record<string, Entry<ArticleSummary>>>('/api/admin/articles')
-const tabs = ['全部', '草稿', '已发布'] as const
-const tab = ref<typeof tabs[number]>('全部')
-const search = ref('')
-const items = computed(() => Object.values(entries)
-  .sort((a, b) => b.changedAt - a.changedAt)
-  .map(entry => {
-    const post = (entry.draft || entry.published) as ArticleSummary
-    return { ...entry, post, date: localDate(new Date(entry.changedAt)) }
-  }))
+const { managed: projects, managedById } = usePortfolio()
+const { send } = useStudio()
+const { $notify } = useNuxtApp()
+const { data: entries, refresh, error } = await useManagedArticles()
+if (error.value) throw error.value
 
-const counts = computed(() => [
-  items.value.length,
-  items.value.filter(item => item.draft).length,
-  items.value.filter(item => item.published).length,
-])
-const shown = computed(() => items.value.filter(item => {
-  if (tab.value === '草稿' && !item.draft) return false
-  if (tab.value === '已发布' && !item.published) return false
-  return [item.post.title, item.published?.title, projectById(item.post.project)?.name].join(' ')
-    .toLowerCase().includes(search.value.trim().toLowerCase())
+const importing = ref(false)
+const search = ref('')
+const project = ref('')
+const tag = ref('')
+const all = computed(() => Object.values(entries.value ?? {}).sort((a, b) => b.changedAt - a.changedAt))
+const tabs = computed(() => ({
+  全部: all.value,
+  草稿: all.value.filter(e => e.draft),
+  已发布: all.value.filter(e => e.published && !e.published.withdrawn),
+  已撤回: all.value.filter(e => e.published?.withdrawn),
 }))
+const posts = computed(() => tabs.value.已发布.flatMap(({ published }) =>
+  published && !managedById(published.project)?.hidden ? [published] : []))
+const tab = ref<keyof typeof tabs.value>('全部')
+const tags = computed(() => [...new Set(all.value.flatMap(e => [...(e.draft?.tags ?? []), ...(e.published?.tags ?? [])]))].sort())
+const filtered = computed(() => !!(search.value || tag.value || project.value))
+const shown = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  return tabs.value[tab.value].flatMap(entry => {
+    const { draft, published } = entry
+    const post = (tab.value === '已发布' || tab.value === '已撤回' ? published : draft || published)!
+    const group = managedById(post.project)
+    if (project.value && project.value !== (post.project || '_none')) return []
+    if (tag.value && !post.tags.includes(tag.value)) return []
+    if (![post.title, published?.title, group?.name, ...post.tags].join(' ').toLowerCase().includes(query)) return []
+    const hidden = managedById(published?.project)?.hidden
+    const live = published && !published.withdrawn
+    const state = !published ? '草稿' : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
+    return [{ ...entry, post, group, live, hidden, state, date: localDate(new Date(entry.changedAt)) }]
+  })
+})
+function reset() {
+  search.value = tag.value = project.value = ''
+  tab.value = '全部'
+}
+
+const prompts = {
+  WITHDRAW: ['撤回发布', '访客将无法查看这篇文章。原发布稿和未发布的修改都会保留，可以稍后重新发布。'],
+  DISCARD_DRAFT: ['放弃修改', '将永久删除未发布的修改，保留上一次发布的版本。'],
+  DELETE: ['删除文章', '将永久删除这篇文章的所有版本和草稿，此操作无法撤销。'],
+} as const
+const labels = {
+  PIN: '已置顶，文章将在列表中优先显示。', UNPIN: '已取消置顶。',
+  FEATURE: '已设为精选，首页优先展示最近三篇精选。', UNFEATURE: '已取消精选。',
+  WITHDRAW: '已撤回发布，原稿已保留。', DISCARD_DRAFT: '已放弃未发布的修改。', DELETE: '文章已删除。',
+}
+type Item = Entry<ArticleSummary> & { post: ArticleSummary }
+const pending = ref<{ item: Item, action: keyof typeof prompts }>()
+const saving = ref(false)
+const message = ref('')
+const failed = ref(false)
+
+async function exportSaved(item: Item, version: 'draft' | 'published') {
+  saving.value = true
+  message.value = ''
+  try {
+    const latest = await $fetch<Entry>('/api/admin/articles/' + item.post.id)
+    const article = latest[version]
+    if (article && latest.changedAt === item.changedAt) return downloadMarkdown(article)
+    failed.value = true
+    message.value = '文章已更新，请核对后重新导出。'
+    await refresh()
+  } catch {
+    failed.value = true
+    message.value = '无法读取文章，请刷新页面后再试。'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function apply(item: Item, action: keyof typeof labels) {
+  const id = item.post.id
+  saving.value = true
+  message.value = ''
+  try {
+    await send('admin/articles/' + id + '/actions', { action, version: item.changedAt }, 'POST')
+    $notify('articles')
+    await refresh()
+    failed.value = false
+    message.value = labels[action]
+  } catch (e) {
+    failed.value = true
+    message.value = saveMessage(e)
+  } finally {
+    saving.value = false
+    pending.value = undefined
+  }
+}
 </script>
 
 <template>
-  <div class="inner manage">
-    <div class="management-heading">
-      <h1 class="heading">文章管理</h1>
-      <NuxtLink to="/admin/write/new" class="primary"><Plus :size="18" />写文章</NuxtLink>
-    </div>
-    <p>草稿仅自己可见。修改已发布文章时，读者仍然能看到上一次发布的版本。</p>
+  <div class="desk">
+    <DeskHeading title="文章管理">
+      <template #caption>公开 {{ posts.length }} 篇 · 精选 {{ posts.filter(p => p.featured).length }} 篇 · 置顶 {{ posts.filter(p => p.pinned).length }} 篇</template>
+      <div class="new-actions">
+        <button class="secondary" aria-label="导入 Markdown" @click="importing = true">
+          <FileUp :size="17" /><span>导入<span class="format"> Markdown</span></span>
+        </button>
+        <NuxtLink to="/admin/write/new" class="primary"><Plus :size="18" />写文章</NuxtLink>
+      </div>
+    </DeskHeading>
 
     <div class="tools">
-      <div class="tabs" role="group" aria-label="筛选文章">
-        <button v-for="(name, i) in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
-          {{ name }} <span>{{ counts[i] }}</span>
+      <div class="tabs" role="group" aria-label="按发布状态筛选">
+        <button v-for="(list, name) in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
+          {{ name }} <span>{{ list.length }}</span>
         </button>
       </div>
-      <label class="lookup"><Search :size="16" /><input v-model="search" aria-label="搜索标题或项目" type="search" placeholder="搜索标题或项目"></label>
-    </div>
-    <div v-for="item in shown" :key="item.post.id" class="managed-post">
-      <div class="post-info">
-        <NuxtLink :to="'/admin/write/' + item.post.id">{{ item.post.title }}</NuxtLink>
-        <p>{{ item.date.replaceAll('-', '.') }}　{{ projectById(item.post.project)?.name || '技术笔记' }}</p>
+      <div class="filters">
+        <label class="lookup"><Search :size="16" /><input v-model="search" aria-label="搜索文章" type="search" placeholder="标题、标签、项目"></label>
+        <select v-model="project" aria-label="按项目筛选" :class="{ selected: project }">
+          <option value="">全部项目</option>
+          <option value="_none">独立笔记</option>
+          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <select v-model="tag" aria-label="按标签筛选" :class="{ selected: tag }">
+          <option value="">全部标签</option>
+          <option v-for="label in tags" :key="label" :value="label">{{ label }}</option>
+        </select>
+        <button v-if="filtered" class="reset" aria-label="清除筛选" title="清除筛选" @click="reset"><X :size="17" /></button>
       </div>
-      <span class="status" :class="{ drafting: item.draft }">
-        {{ item.draft ? (item.published ? '有未发布修改' : '草稿') : '已发布' }}
-      </span>
-      <div class="actions">
-        <NuxtLink v-if="item.published" :to="'/articles/' + item.post.id">查看 <ArrowUpRight :size="15" /></NuxtLink>
-        <NuxtLink :to="'/admin/write/' + item.post.id"><PenLine :size="15" />编辑</NuxtLink>
+    </div>
+
+    <div class="sheets">
+      <div v-if="shown.length" class="grid columns" aria-hidden="true">
+        <span>文章 <small v-if="filtered">· {{ shown.length }} 篇</small></span>
+        <span>所属项目</span><span>状态</span><span>最后修改</span><span>操作</span>
+      </div>
+      <article v-for="item in shown" :key="item.post.id" class="grid managed-post">
+        <div class="post-info">
+          <h2>
+            <Pin v-if="item.published?.pinned" aria-label="置顶" :size="15" />
+            <Star v-if="item.published?.featured" aria-label="精选" :size="15" fill="currentColor" />
+            <NuxtLink :to="'/admin/write/' + item.post.id">{{ item.post.title }}</NuxtLink>
+          </h2>
+          <div v-if="item.post.tags.length" class="tags">
+            <button v-for="label in item.post.tags" :key="label" @click="tag = label">#{{ label }}</button>
+          </div>
+        </div>
+        <span class="group">{{ item.group?.name || '独立笔记' }}</span>
+        <div class="state" :class="{ active: item.state === '已发布', draft: !item.published }">
+          <span>{{ item.state }}</span>
+          <small v-if="item.draft && item.published">有未发布修改</small>
+        </div>
+        <time :datetime="item.date">{{ item.date.replaceAll('-', '.') }}</time>
+        <div class="row-actions">
+          <NuxtLink v-if="item.live && !item.hidden" :to="'/articles/' + item.post.id" class="row-action" title="查看发布版" :aria-label="'查看发布版 · ' + item.post.title"><ArrowUpRight :size="18" /></NuxtLink>
+          <NuxtLink :to="'/admin/write/' + item.post.id" class="row-action"><PenLine :size="15" />编辑</NuxtLink>
+          <ActionMenu :label="item.post.title" :disabled="saving">
+            <button v-if="item.published" @click="navigateTo('/admin/write/' + item.post.id + '?history=1')">
+              <History :size="16" />历史版本
+            </button>
+            <button v-if="item.draft" @click="exportSaved(item, 'draft')">
+              <FileDown :size="16" />{{ item.published ? '导出草稿' : '导出 Markdown' }}
+            </button>
+            <button v-if="item.published" @click="exportSaved(item, 'published')">
+              <FileDown :size="16" />{{ !item.draft ? '导出 Markdown' : item.live ? '导出发布版' : '导出已撤回稿' }}
+            </button>
+            <template v-if="item.live">
+              <button @click="apply(item, item.published?.pinned ? 'UNPIN' : 'PIN')">
+                <PinOff v-if="item.published?.pinned" :size="16" /><Pin v-else :size="16" />{{ item.published?.pinned ? '取消置顶' : '置顶文章' }}
+              </button>
+              <button @click="apply(item, item.published?.featured ? 'UNFEATURE' : 'FEATURE')">
+                <StarOff v-if="item.published?.featured" :size="16" /><Star v-else :size="16" />{{ item.published?.featured ? '取消精选' : '设为精选' }}
+              </button>
+              <hr>
+              <button @click="pending = { item, action: 'WITHDRAW' }"><Undo2 :size="16" />撤回发布</button>
+            </template>
+            <button v-if="item.draft && item.published" @click="pending = { item, action: 'DISCARD_DRAFT' }"><RotateCcw :size="16" />放弃修改</button>
+            <button class="danger" @click="pending = { item, action: 'DELETE' }"><Trash2 :size="16" />删除文章</button>
+          </ActionMenu>
+        </div>
+      </article>
+      <div v-if="!shown.length" class="empty">
+        <p>{{ filtered ? '没有匹配的文章。' : tab === '全部' ? '写下第一篇开发手记。' : '这里还没有' + tab + '文章。' }}</p>
+        <button v-if="filtered" class="text-link" @click="reset">清除筛选</button>
+        <NuxtLink v-else class="text-link" to="/admin/write/new">写一篇文章</NuxtLink>
       </div>
     </div>
-    <div v-if="!shown.length" class="empty">
-      <p>{{ search ? '没有匹配的文章。' : '这里还没有' + tab + '文章。' }}</p>
-      <button v-if="search" class="text-link" @click="search = ''">清除搜索</button>
-      <NuxtLink v-else class="text-link" to="/admin/write/new">写一篇文章</NuxtLink>
-    </div>
+    <LazyMarkdownImport v-if="importing" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
+    <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
+      :busy="saving" :danger="pending.action !== 'WITHDRAW'" @cancel="pending = undefined" @confirm="apply(pending.item, pending.action)">
+      {{ prompts[pending.action][1] }}
+    </ConfirmAction>
+    <DeskNotice v-model="message" :error="failed" />
   </div>
 </template>
 
 <style scoped>
-.manage { padding-top: clamp(35px, 4vw, 60px); }
-.management-heading, .tools { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.heading { font-size: clamp(30px, 3.2vw, 48px); }
-.manage > p { font-size: 14px; margin-top: 10px; color: var(--muted); }
-.tools { border-bottom: 1px solid var(--line); margin-top: 34px; }
-.tabs span { font: 13px var(--mono); }
-.lookup { display: flex; align-items: center; gap: 9px; padding: 7px 12px; background: var(--glass); border-radius: 8px; color: var(--muted); border: 1px solid var(--line); }
-.lookup input { border: none; flex: 1; outline: none; background: transparent; color: var(--ink); font-size: 14px; width: 180px; min-width: 0; }
-.lookup:focus-within { border-color: var(--accent); }
-.managed-post { display: grid; grid-template-columns: 1fr 140px 160px; gap: 18px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--hairline); }
-.post-info { min-width: 0; }
-.post-info a { font-size: 17px; font-weight: 550; overflow-wrap: anywhere; }
-.post-info p { color: var(--muted); font-size: 13px; margin-top: 3px; }
-.status { display: inline-flex; align-items: center; gap: 8px; color: #19665a; font-size: 13px; }
-.status::before { display: block; content: ''; width: 6px; height: 6px; border-radius: 50%; background-color: currentColor; }
-.status.drafting { color: #8f5518; }
-.actions { display: flex; justify-content: flex-end; gap: 24px; }
-.actions a { display: inline-flex; align-items: center; min-height: 40px; gap: 5px; font-size: 14px; color: var(--secondary); }
-.actions a:hover { color: var(--accent); }
+.desk :deep(.desk-heading > svg) { right: 302px; width: min(43%, 100% - 560px); }
+.new-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.tools, .filters, .lookup, .post-info h2, .tags, .state span { display: flex; align-items: center; }
+.tools { justify-content: space-between; gap: 14px; margin-bottom: 17px; }
+.tabs { gap: 23px; }
+.tabs button { display: flex; gap: 6px; align-items: center; padding-block: 10px; }
+.tabs span { font: 13px var(--mono); opacity: .8; }
+.tabs [aria-pressed=true] { font-weight: 600; }
+.filters { gap: 9px; }
+.lookup, select { border: 1px solid #cfdbef; color: var(--secondary); font-size: 14px; height: 39px; background: #ffffffbf; border-radius: 9px; }
+.lookup { gap: 8px; color: var(--muted); padding: 0 12px; }
+.lookup:focus-within, select.selected { border-color: var(--accent); color: var(--accent); }
+.lookup input { width: 153px; min-width: 0; padding: 0; outline: 0; border: none; background: transparent; color: var(--ink); }
+select { padding: 0 8px; width: 113px; text-overflow: ellipsis; cursor: pointer; }
+.reset { display: grid; place-items: center; color: var(--muted); width: 32px; height: 36px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 13%) 100px 115px 150px; align-items: center; gap: 16px; padding: 16px 25px; }
+.columns { font-size: 13px; color: var(--muted); background: #f2f6fd; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-block: 13px; }
+.columns span:last-child { text-align: right; padding-right: 12px; }
+.columns small { font-size: inherit; }
+.managed-post { border-top: 1px solid #e5ecf7; min-height: 84px; transition: background .2s; }
+.managed-post:last-child { border-radius: 0 0 17px 17px; }
+.managed-post:hover, .managed-post:focus-within { background: #f6faff; }
+.post-info h2 { font: 560 16.5px/1.55 var(--sans); gap: 7px; }
+.post-info h2 a { min-width: 0; }
+.post-info h2 svg { color: #285bde; }
+.post-info h2 svg[aria-label=精选] { color: #dc8a26; }
+.tags { flex-wrap: wrap; gap: 0 13px; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.tags button { text-align: left; overflow-wrap: anywhere; min-width: 0; }
+.group, time, .state { font-size: 13px; color: var(--muted); }
+.group { font-size: 14px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+time { font-family: var(--mono); letter-spacing: .02em; }
+.state span { gap: 7px; }
+.state span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.state.active { color: #127261; }
+.state.draft, .state small { color: #935114; }
+.state small { display: block; font-size: 12px; }
+@media (max-width: 960px) {
+  .tools { flex-wrap: wrap; }
+  .grid { grid-template-columns: minmax(0, 1fr) 96px 92px 142px; gap: 12px; padding-inline: 18px; }
+  .columns span:nth-child(4), time { display: none; }
+  .row-actions { gap: 1px; }
+}
 @media (max-width: 700px) {
-  .manage > p { font-size: 13px; }
-  .tools { align-items: stretch; flex-direction: column-reverse; margin-top: 22px; gap: 8px; }
-  .lookup input { font-size: 16px; }
-  .primary { padding-inline: 14px; }
-  .managed-post { grid-template-columns: 1fr auto; gap: 4px; padding-block: 15px 10px; }
-  .post-info { grid-column: 1 / -1; }
-  .actions { gap: 16px; }
+  .new-actions { gap: 7px; }
+  .new-actions :is(a, button) { padding: 8px 11px; gap: 5px; }
+  .format { display: none; }
+  .tools { gap: 13px; margin-bottom: 13px; }
+  .tabs { width: 100%; gap: 8px; justify-content: space-between; padding-inline: 3px; }
+  .tabs button { font-size: 14px; gap: 4px; padding: 7px 0; }
+  .tabs span { font-size: 12px; }
+  .filters { width: 100%; flex-wrap: wrap; gap: 8px; }
+  .lookup { flex: 1 1 180px; min-width: 0; }
+  .lookup input { flex: 1; font-size: 16px; }
+  select { flex: 1; min-width: 0; }
+  .columns { display: none; }
+  .managed-post { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'title title title' 'project date date' 'state actions actions'; gap: 9px 12px; padding: 16px 14px 9px; }
+  .managed-post:nth-child(2) { border-top: 0; border-top-left-radius: 13px; border-top-right-radius: 13px; }
+  .post-info { grid-area: title; min-width: 0; }
+  .post-info h2 { font-size: 16px; }
+  .tags { gap: 0 10px; }
+  .group { grid-area: project; font-size: 13px; max-width: 38vw; }
+  time { display: block; grid-area: date; font-size: 12px; }
+  .state { grid-area: state; }
+  .row-actions { grid-area: actions; justify-self: end; }
+}
+@media (max-width: 395px) {
+  .new-actions svg { display: none; }
+  .new-actions :is(a, button) { padding-inline: 9px; }
+}
+@media (max-width: 480px) {
+  .lookup { flex-basis: 100%; }
+  .tabs button { font-size: 13px; }
+  .managed-post { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title title' 'project date' 'state actions'; }
+  time { justify-self: end; }
 }
 </style>

@@ -1,24 +1,43 @@
 <script setup lang="ts">
+import type { ArticleArchive } from '~/utils/notebook'
+
 useHead({ title: '归档' })
-const { posts } = useNotebook()
-const groups = computed(() => {
-  const years = new Set(posts.value.map(p => p.date.slice(0, 4)))
-  return [...years].map(year => ({ year, list: posts.value.filter(p => p.date.startsWith(year)) }))
+const route = useRoute()
+const year = computed(() => /^\d{4}$/.test(String(route.query.year)) ? Number(route.query.year) : undefined)
+const { data: archive, error } = await useFetch<ArticleArchive>(usePublicApi('feed/archive'), {
+  key: 'public:archive', query: { year },
 })
+const total = computed(() => archive.value?.years.reduce((sum, row) => sum + row.total, 0) ?? 0)
 </script>
 
 <template>
   <div class="inner">
-    <PageHeading title="归档" :description="'按时间翻阅全部 ' + posts.length + ' 篇文章。'" />
-    <section v-for="group in groups" :key="group.year" class="archive-year">
-      <h2>{{ group.year }}</h2>
-      <PostList compact :articles="group.list" />
-    </section>
+    <PageHeading title="归档" :description="total ? '按时间翻阅全部 ' + total + ' 篇文章。' : ''" />
+    <p v-if="error" class="empty">暂时无法加载归档，请稍后再试。</p>
+    <template v-else-if="archive?.years.length">
+      <nav class="years numerals" aria-label="按年份浏览">
+        <NuxtLink v-for="row in archive.years" :key="row.year" :to="{ path: '/archive', query: { year: row.year } }"
+          :aria-label="row.year + ' 年，' + row.total + ' 篇'" :aria-current="archive.year === row.year ? 'true' : 'false'">
+          {{ row.year }} <small>{{ row.total }}</small>
+        </NuxtLink>
+      </nav>
+      <section class="archive-year" :aria-label="archive.year + ' 年的文章'">
+        <h2>{{ archive.year }}</h2>
+        <PostList compact :articles="archive.items" />
+      </section>
+    </template>
+    <EmptyCollection v-else>暂时没有可归档的文章。</EmptyCollection>
   </div>
 </template>
 
 <style scoped>
-.archive-year { display: grid; grid-template-columns: 18% 1fr; margin-top: 40px; }
-.archive-year h2 { font: 500 clamp(34px, 3.5vw, 48px)/1.25 var(--latin); color: var(--accent); padding: 4px 0 16px; }
-@media (max-width: 700px) { .archive-year { display: block; margin-top: 24px; } }
+.years { display: flex; flex-wrap: wrap; gap: 10px 26px; border-bottom: 1px solid var(--line); }
+.years a { padding: 9px 0 13px; border-bottom: 2px solid transparent; color: var(--muted); }
+.years a:hover, .years [aria-current=true] { color: var(--accent); }
+.years [aria-current=true] { border-color: currentColor; }
+small { font-size: 12px; vertical-align: super; }
+.archive-year { display: grid; grid-template-columns: 22% minmax(0, 1fr); margin-top: 26px; }
+.archive-year h2 { position: sticky; top: 24px; align-self: start; font-size: 25px; padding: 13px 0 16px; }
+@media (max-width: 700px) { .archive-year { display: block; margin-top: 19px; }
+  .archive-year h2 { position: static; font-size: 22px; padding-block: 0 6px; } }
 </style>

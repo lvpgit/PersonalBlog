@@ -6,10 +6,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import io.github.lvpgit.blog.dto.ArticleArchive;
+import io.github.lvpgit.blog.dto.ArticleDetail;
 import io.github.lvpgit.blog.dto.ArticleEntry;
+import io.github.lvpgit.blog.dto.ArticlePage;
+import io.github.lvpgit.blog.dto.RevisionSummary;
 import io.github.lvpgit.blog.entity.Article;
 import io.github.lvpgit.blog.exception.ContentException;
 import io.github.lvpgit.blog.mapper.ArticleMapper;
+import io.github.lvpgit.blog.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.mapper.ProjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +24,15 @@ import static java.util.stream.Collectors.*;
 
 @Service
 public class ArticleService {
+    public enum Action { PIN, UNPIN, FEATURE, UNFEATURE, WITHDRAW, DISCARD_DRAFT, DELETE }
+
     private final ArticleMapper articles;
+    private final ArticleRevisionMapper revisions;
     private final ProjectMapper projects;
 
-    public ArticleService(ArticleMapper articles, ProjectMapper projects) {
+    public ArticleService(ArticleMapper articles, ArticleRevisionMapper revisions, ProjectMapper projects) {
         this.articles = articles;
+        this.revisions = revisions;
         this.projects = projects;
     }
 
@@ -31,10 +40,36 @@ public class ArticleService {
         return articles.publishedSummaries(query);
     }
 
-    public Article detail(String id) {
+    @Transactional(readOnly = true)
+    public ArticlePage page(int page, String type, String tag, String query) {
+        return articles.page(page, type, tag, query);
+    }
+
+    public List<Article> recent(boolean featuredFirst) {
+        return articles.recent(featuredFirst);
+    }
+
+    @Transactional(readOnly = true)
+    public ArticleArchive archive(Integer year) {
+        var years = articles.years();
+        if (years.isEmpty()) return new ArticleArchive(years, 0, List.of());
+        int selected = years.stream().anyMatch(item -> Objects.equals(item.year(), year))
+                ? year : years.getFirst().year();
+        var start = LocalDate.of(selected, 1, 1);
+        return new ArticleArchive(years, selected, articles.archive(start, start.plusYears(1)));
+    }
+
+    public Map<String, Long> projectCounts() {
+        return articles.projectCounts().stream()
+                .collect(toMap(ArticleMapper.ProjectCount::project, ArticleMapper.ProjectCount::total));
+    }
+
+    @Transactional(readOnly = true)
+    public ArticleDetail detail(String id) {
         var article = articles.published(id);
         if (article == null) throw new ContentException(NOT_FOUND, "文章未发布或不存在。");
-        return article;
+        var lead = article.project == null ? null : articles.projectLead(article.project);
+        return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead);
     }
 
     public Map<String, ArticleEntry> list() {
@@ -48,23 +83,74 @@ public class ArticleService {
         return ArticleEntry.from(versions);
     }
 
+    public List<RevisionSummary> history(String id) {
+        return revisions.list(id);
+    }
+
+    public Article revision(String id, long revisionId) {
+        var post = revisions.find(id, revisionId);
+        if (post == null) throw new ContentException(NOT_FOUND, "找不到该文章版本。");
+        return post;
+    }
+
+    private ArticleEntry lock(String id, Long version) {
+        var entry = ArticleEntry.from(articles.versions(id, true));
+        if (!Objects.equals(version, entry.changedAt())) {
+            throw new ContentException(CONFLICT, "另一页面已修改这篇文章，请保留当前内容后刷新。");
+        }
+        return entry;
+    }
+
+    private long nextVersion(Long version) {
+        return Math.max(System.currentTimeMillis(), version == null ? 0 : version + 1);
+    }
+
+    private Boolean preparePublication(String id, String target) {
+        Boolean hidden = null;
+        for (var project : projects.lockPublication(id, target)) {
+            if (project.id().equals(target)) hidden = project.hidden();
+            else if (id.equals(project.leadArticleId())) projects.clearLead(project.id(), id);
+        }
+        return hidden;
+    }
+
     @Transactional
-    public ArticleEntry save(Article post, boolean publish, Long version) {
+    public ArticleEntry save(Article post, boolean publish, Long version, Boolean projectHidden) {
         if (publish && post.body.isBlank()) {
             throw new ContentException(INVALID, "写些正文后再发布，或者先保存为草稿。");
         }
-        if (post.project != null && projects.selectById(post.project) == null) {
-            throw new ContentException(INVALID, "请选择已有的项目。");
+        var hidden = publish ? preparePublication(post.id, post.project)
+                : post.project == null ? null : projects.lockVisibility(post.project);
+        if (post.project != null) {
+            if (hidden == null) throw new ContentException(INVALID, "请选择已有的项目。");
+            if (publish && projectHidden != null && !hidden.equals(projectHidden)) {
+                throw new ContentException(CONFLICT, "项目的公开状态已改变，本次未发布。请核对可见范围后再发布。");
+            }
         }
-        var entry = ArticleEntry.from(articles.versions(post.id, true));
-        if (!Objects.equals(version, entry.changedAt())) {
-            throw new ContentException(CONFLICT, "另一页面已修改这篇文章，请复制当前内容后刷新。");
+        return write(post, publish, lock(post.id, version));
+    }
+
+    @Transactional
+    public ArticleEntry restore(String id, long revisionId, long version, boolean replaceDraft) {
+        var post = revision(id, revisionId);
+        // 与发布保持相同的加锁顺序。已删除项目的历史稿只能恢复成独立草稿。
+        if (post.project != null && projects.lockVisibility(post.project) == null) post.project = null;
+        var entry = lock(id, version);
+        if (entry.draft() != null && !replaceDraft) {
+            throw new ContentException(CONFLICT, "已有未发布的修改，请确认是否替换草稿。");
         }
+        return write(post, false, entry);
+    }
+
+    private ArticleEntry write(Article post, boolean publish, ArticleEntry entry) {
         var published = entry.published();
         var draft = entry.draft();
         post.title = post.title.strip();
         post.draft = !publish;
-        post.changedAt = Math.max(System.currentTimeMillis(), version == null ? 0 : version + 1);
+        post.withdrawn = false;
+        post.pinned = publish && published != null && published.pinned;
+        post.featured = publish && published != null && published.featured;
+        post.changedAt = nextVersion(entry.changedAt());
         post.date = published == null ? LocalDate.now(ZoneId.of("Asia/Shanghai")) : published.date;
 
         // 另存草稿保留公开版本。发布时在同一事务中替换公开版本并移除草稿。
@@ -72,7 +158,32 @@ public class ArticleService {
         post.rowId = previous == null ? null : previous.rowId;
         if (post.rowId == null) articles.insert(post);
         else articles.updateById(post);
+        revisions.record(post);
         if (publish && draft != null) articles.deleteById(draft.rowId);
         return publish ? new ArticleEntry(post, null, post.changedAt) : new ArticleEntry(published, post, post.changedAt);
+    }
+
+    @Transactional
+    public void manage(String id, Action action, long version) {
+        if (action == Action.WITHDRAW || action == Action.DELETE) preparePublication(id, null);
+        var entry = lock(id, version);
+        var post = entry.published();
+        if (action == Action.DELETE) {
+            articles.removeVersions(id);
+            return;
+        }
+
+        if (post == null) throw new ContentException(INVALID, "这篇文章还没有发布版本。");
+        switch (action) {
+            case PIN, UNPIN -> post.pinned = action == Action.PIN;
+            case FEATURE, UNFEATURE -> post.featured = action == Action.FEATURE;
+            case WITHDRAW -> post.withdrawn = true;
+            case DISCARD_DRAFT -> {
+                if (entry.draft() == null) throw new ContentException(INVALID, "没有未发布的修改。");
+                articles.deleteById(entry.draft().rowId);
+            }
+        }
+        post.changedAt = nextVersion(version);
+        articles.updateById(post);
     }
 }

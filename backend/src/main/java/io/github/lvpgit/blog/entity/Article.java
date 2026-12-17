@@ -19,6 +19,10 @@ public class Article {
     @JsonIgnore
     public long changedAt;
 
+    public boolean withdrawn;
+    public boolean pinned;
+    public boolean featured;
+
     @NotBlank @Pattern(regexp = "[a-z0-9-]{1,64}")
     public String id;
     @NotBlank @Size(max = 120)

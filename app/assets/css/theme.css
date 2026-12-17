@@ -8,14 +8,14 @@
   --line: #cfdbee;
   --hairline: rgb(81 116 181 / 20%);
   --glass: rgb(255 255 255 / 66%);
-  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --system-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   --serif: "Noto Serif SC Variable", "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
-  --latin: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --sans: var(--system-sans);
   --gutter: clamp(22px, 4.2vw, 82px);
   --site-width: 1480px;
   --bar: clamp(74px, 5.8vw, 94px);
-  --reading-width: 740px;
+  --reading-width: 682px;
   --ease: cubic-bezier(.23, .65, .32, 1);
 }
 
@@ -51,10 +51,53 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   a:hover, button:not(:disabled):hover { color: var(--accent); }
 }
 html:has(dialog[open]) { overflow: hidden; }
+button[data-zoom] { position: relative; display: block; max-width: 100%; margin-inline: auto; cursor: zoom-in; border-radius: 9px; overflow: hidden; }
+[data-zoom] img { max-height: min(68svh, 680px); object-fit: contain; }
+[data-zoom] span {
+  position: absolute; right: 8px; bottom: 8px; padding: 4px 9px; border: 1px solid var(--hairline);
+  border-radius: 6px; background: #ffffffed; color: var(--secondary); font: 12px/1.5 var(--sans);
+}
+[data-zoom]:is(:hover, :focus-visible) span { color: var(--accent); border-color: var(--accent); }
 .sr-only, .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip-link:focus { position: fixed; left: 12px; top: 12px; background: white; padding: 10px 18px; z-index: 10; }
 .shell { width: min(var(--site-width), 100% - 2 * var(--gutter)); margin-inline: auto; }
-.inner { width: min(1100px, 100% - 2 * var(--gutter)); margin-inline: auto; padding-block: clamp(44px, 6vw, 96px) 82px; }
+.inner { width: min(var(--inner-width, 1100px), 100% - 2 * var(--gutter)); margin-inline: auto; padding-block: clamp(44px, 6vw, 96px) 82px; }
+.public-site, .draft-preview { --sans: "Noto Sans SC Variable", var(--system-sans); }
+.public-site {
+  --paper: #fafbfd;
+  --ink: #1a263a;
+  --secondary: #35445b;
+  --muted: #5e6c82;
+  --line: #dce3ee;
+  --hairline: #e6ebf3;
+  --accent: #315bc3;
+  --site-width: 1040px;
+  --gutter: clamp(22px, 6.4vw, 92px);
+  --inner-width: 790px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 400 16px/1.75 var(--sans);
+}
+.public-site :where(h1, h2, h3, h4) { font-family: var(--serif); font-weight: 540; letter-spacing: -.012em; }
+.public-site .heading { font: 540 clamp(32px, 3.15vw, 42px)/1.45 var(--serif); letter-spacing: -.012em; }
+.public-site .numerals { font-family: inherit; letter-spacing: .01em; }
+:where(.public-site) .inner { padding-block: clamp(40px, 4.7vw, 72px) 90px; }
+.public-site .rule-title { letter-spacing: 0; }
+.title-line {
+  --title-gap: 40px;
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px var(--title-gap);
+  overflow: clip; overflow-wrap: anywhere;
+}
+.title-line span { position: relative; color: var(--muted); }
+/* 副标题换行时，分隔线随之移出标题行左边界。 */
+.title-line span::before {
+  content: ''; position: absolute; top: .4em; left: calc(var(--title-gap) / -2);
+  height: 1em; border-left: 1px solid #bec9d9;
+}
+@media (max-width: 750px) {
+  .title-line { --title-gap: 21px; }
+  .title-line span { font-size: 14px; }
+}
 .numerals { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
 .heading { font: 650 clamp(36px, 4.8vw, 72px)/1.3 var(--serif); letter-spacing: -.035em; }
 .back, .text-link, .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
@@ -92,7 +135,9 @@ html:has(dialog[open]) { overflow: hidden; }
 .rule-title::after { content: ''; height: 1px; background: var(--line); flex: 1; }
 @media (max-width: 700px) {
   :root { --bar: 66px; --gutter: clamp(18px, 5.7vw, 32px); }
+  .public-site { --gutter: clamp(20px, 6vw, 42px); }
   .inner { padding-block: 34px 52px; }
+  :where(.public-site) .inner { padding-block: 28px 65px; }
   .back { margin-bottom: 20px; }
   .field input, .field select, .field textarea { font-size: 16px; }
   .tabs { gap: 20px; }
@@ -101,7 +146,7 @@ html:has(dialog[open]) { overflow: hidden; }
   *, *::before, *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

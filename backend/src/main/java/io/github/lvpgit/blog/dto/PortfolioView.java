@@ -2,7 +2,10 @@ package io.github.lvpgit.blog.dto;
 
 import java.util.List;
 
-import io.github.lvpgit.blog.entity.Portfolio;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.lvpgit.blog.entity.Profile;
+import io.github.lvpgit.blog.entity.SiteSetting;
 import io.github.lvpgit.blog.entity.Project;
 
-public record PortfolioView(long revision, Portfolio.Profile profile, List<Project> projects, String featuredId) {}
+public record PortfolioView(long revision, SiteSetting site, Profile profile, List<Project> projects, String featuredId,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Profile sampleProfile) {}

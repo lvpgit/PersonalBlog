@@ -8,37 +8,102 @@ import yaml from 'highlight.js/lib/languages/yaml'
 import go from 'highlight.js/lib/languages/go'
 import bash from 'highlight.js/lib/languages/bash'
 import json from 'highlight.js/lib/languages/json'
+import python from 'highlight.js/lib/languages/python'
+import css from 'highlight.js/lib/languages/css'
+import xml from 'highlight.js/lib/languages/xml'
 
-for (const [name, language] of Object.entries({ java, typescript, javascript, sql, yaml, go, bash, json })) {
-  hljs.registerLanguage(name, language)
-}
+const languages = { java, typescript, javascript, python, go, sql, bash, json, yaml, css, xml }
+for (const [name, language] of Object.entries(languages)) hljs.registerLanguage(name, language)
+hljs.registerAliases('vue', { languageName: 'xml' })
+export const codeLanguages = ['text', ...Object.keys(languages), 'html', 'vue']
 
-// Keep user-supplied HTML disabled in both the editor and the public reading view.
+// 编辑器和读者页共用渲染规则，文章中的原始 HTML 只作为文本显示。
 const md = new MarkdownIt({ html: false, linkify: false, breaks: false })
-md.renderer.rules.fence = (tokens, index) => {
+md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index) => {
   const token = tokens[index]!
   const name = token.info.trim().split(/\s+/)[0] || 'text'
   const code = hljs.getLanguage(name)
     ? hljs.highlight(token.content, { language: name, ignoreIllegals: true }).value
     : md.utils.escapeHtml(token.content)
-  return `<div class="code-block">
-    <div class="code-label"><span>${md.utils.escapeHtml(name)}</span><button type="button" data-copy>复制代码</button></div>
-    <pre><code>${code}</code></pre>
+  const count = token.content.replace(/\n$/, '').split('\n').length
+  const numbers = Array.from({ length: count }, (_, line) => line + 1).join('\n')
+  const fold = count > 16
+  return `<div class="code-block${fold ? ' folded' : ''}">
+    <div class="code-label">
+      <span>${md.utils.escapeHtml(name)}</span>
+      <button type="button" data-wrap aria-pressed="false">自动换行</button>
+      <button type="button" data-copy>复制代码</button>
+    </div>
+    <pre tabindex="0"><span class="code-gutter" aria-hidden="true">${numbers}</span><code>${code}</code></pre>
+    ${fold ? `<button type="button" data-fold="${count}" aria-expanded="false">展开全部 ${count} 行</button>` : ''}
   </div>`
+}
+const image = md.renderer.rules.image!
+md.renderer.rules.image = (tokens, index, options, env, renderer) => {
+  const html = image(tokens, index, options, env, renderer)
+  // 保留作者设置的图片链接，不在链接内嵌套按钮。
+  if (tokens[index]!.level > 0) return html
+  return `<button type="button" data-zoom aria-haspopup="dialog">${html}<span>放大查看</span></button>`
+}
+md.renderer.rules.list_item_open = (tokens, index, options, env, renderer) => {
+  const paragraph = tokens[index + 2]
+  const first = paragraph?.children?.[0]
+  const marker = paragraph?.content.match(/^\[([ xX])\](?:\s+|$)/)
+  if (!marker || first?.type !== 'text' || tokens[index + 1]?.type !== 'paragraph_open') {
+    return renderer.renderToken(tokens, index, options)
+  }
+  first.content = first.content.slice(marker[0].length)
+  const checked = marker[1] !== ' '
+  tokens[index]!.attrSet('class', 'task-item')
+  const box = checked ? 'checked aria-label="已完成"' : 'aria-label="待完成"'
+  return renderer.renderToken(tokens, index, options) + `<input type="checkbox" disabled ${box}>`
 }
 md.renderer.rules.table_open = () => '<div class="table-scroll"><table>'
 md.renderer.rules.table_close = () => '</table></div>'
 
+export function hasLocalImages(body: string) {
+  if (!body.includes('![')) return false
+  return md.parse(body, {}).some(token => token.children?.some(child =>
+    child.type === 'image' && !/^(?:https?:|\/|data:)/i.test(child.attrGet('src') ?? '')))
+}
+
+export function nextListItem(body: string, at: number) {
+  if (at < body.length && body[at] !== '\n') return
+  const before = body.slice(0, at)
+  const line = before.slice(before.lastIndexOf('\n') + 1)
+  const prefix = /^([ \t]*)([-+*]|\d+[.)]) +(\[[ xX]\](?: +|$))?/.exec(line)
+  if (!prefix) return
+
+  // 只在真正的列表项末尾续写，跳过代码块里的命令、注释等示例。
+  const row = before.split('\n').length - 1
+  if (!md.parse(before, {}).some(token => token.type === 'list_item_open' && token.map?.[0] === row)) return
+  const empty = line === prefix[0]
+  const marker = prefix[2]!.replace(/^\d+/, n => String(Number(n) + 1))
+  const insert = empty ? '' : '\n' + prefix[1] + marker + (prefix[3] ? ' [ ] ' : ' ')
+  const from = empty ? at - line.length : at
+  return { from, to: at, insert, start: from + insert.length, end: from + insert.length }
+}
+
+export type Chapter = { id: string, title: string, level: 2 | 3 }
+
 export function renderMarkdown(body: string) {
   const env = {}
   const tokens = md.parse(body, env)
-  const headings: { id: string, title: string }[] = []
+  const headings: Chapter[] = []
+  let section = 0
+  let subsection = 0
   tokens.forEach((token, index) => {
-    if (token.type !== 'heading_open' || token.tag !== 'h2') return
-    const id = 'section-' + (headings.length + 1)
+    if (token.type !== 'heading_open' || (token.tag !== 'h2' && token.tag !== 'h3')) return
+    const level = token.tag === 'h2' ? 2 : 3
+    // 保留原有的二级标题锚点，插入三级标题不会让旧链接错位。
+    if (level === 2) {
+      section++
+      subsection = 0
+    }
+    const id = 'section-' + section + (level === 3 ? '-' + ++subsection : '')
     token.attrSet('id', id)
-    const title = tokens[index + 1]?.children?.map(child => child.content).join('') || ''
-    headings.push({ id, title })
+    const title = tokens[index + 1]?.children?.map(child => child.content).join('').trim()
+    headings.push({ id, level, title: title || '未命名章节' })
   })
   return { html: md.renderer.render(tokens, md.options, env), headings }
 }

@@ -1,0 +1,103 @@
+package io.github.lvpgit.blog.service;
+
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import io.github.lvpgit.blog.dto.ArticleLink;
+import io.github.lvpgit.blog.entity.Article;
+import io.github.lvpgit.blog.mapper.ArticleMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class ArticleFeedTest {
+    @Autowired ArticleService articles;
+    @Autowired PortfolioService portfolio;
+    @Autowired ArticleMapper mapper;
+
+    private Article post(int index) {
+        var post = new Article();
+        post.id = "feed-" + String.format("%03d", index);
+        post.date = LocalDate.of(2030, 1, 2);
+        post.title = "并发样本 " + index;
+        post.body = "正文检索";
+        post.tags = List.of("批处理");
+        return post;
+    }
+
+    @Test
+    void filtersBeforePagingAndBreaksTiesById() {
+        int inserted = 0;
+        for (int count : new int[]{0, 1, 10, 11, 200}) {
+            while (inserted < count) mapper.insert(post(++inserted));
+            var last = articles.page(999, "notes", "批处理", "");
+            assertThat(last.total()).isEqualTo(count);
+            assertThat(last.page()).isEqualTo(Math.max(1, Math.ceilDiv(count, 10)));
+            assertThat(last.items()).hasSize(count - (last.page() - 1) * 10);
+        }
+        var ids = IntStream.rangeClosed(1, 20).boxed().flatMap(page ->
+                articles.page(page, "", "", "并发样本 正文检索").items().stream()).toList();
+        assertThat(ids).hasSize(200).allMatch(article -> article.body == null);
+        assertThat(ids).extracting(a -> a.id).doesNotHaveDuplicates().isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(articles.page(1, "projects", "批处理", "").total()).isZero();
+        assertThat(articles.page(1, "", "处理", "").total()).isZero();
+    }
+
+    @Test
+    void pinAndFeatureApplyToDifferentListsAndTagsAreExact() {
+        for (int i = 1; i <= 12; i++) {
+            var article = post(i);
+            article.pinned = i == 1;
+            article.featured = i == 2;
+            article.tags = List.of("Go", "50%_\"开发");
+            mapper.insert(article);
+        }
+        assertThat(articles.page(1, "", "Go", "").items().getFirst().id).isEqualTo("feed-001");
+        assertThat(articles.page(1, "featured", "50%_\"开发", "").items()).extracting(a -> a.id)
+                .containsExactly("feed-002");
+        assertThat(articles.page(1, "", "go", "并发样本").items()).isEmpty();
+        assertThat(articles.recent(true)).extracting(a -> a.id).containsExactly("feed-002", "feed-012", "feed-011");
+        assertThat(articles.recent(false)).extracting(a -> a.id).containsExactly("feed-012", "feed-011", "feed-010");
+    }
+
+    @Test
+    void seriesAndArchiveRespectVisibilityAndProjectBoundaries() {
+        for (int i = 1; i <= 8; i++) {
+            var article = post(i);
+            article.project = i == 2 || i == 6 ? null : "needle";
+            article.draft = i == 3;
+            article.withdrawn = i == 5;
+            mapper.insert(article);
+        }
+        var detail = articles.detail("feed-004");
+        assertThat(detail.previous().id()).isEqualTo("feed-001");
+        assertThat(detail.next().id()).isEqualTo("feed-007");
+        assertThat(articles.detail("feed-002").next().id()).isEqualTo("feed-006");
+        var archive = articles.archive(null);
+        assertThat(archive.year()).isEqualTo(2030);
+        assertThat(archive.years().getFirst().total()).isEqualTo(6);
+        assertThat(archive.items()).extracting(ArticleLink::id)
+                .containsExactly("feed-008", "feed-007", "feed-006", "feed-004", "feed-002", "feed-001");
+        assertThat(articles.archive(2025).items()).allMatch(item -> item.date().getYear() == 2025);
+        var page = portfolio.project("needle");
+        assertThat(page.records()).extracting(ArticleLink::id)
+                .endsWith("feed-001", "feed-004", "feed-007", "feed-008");
+        assertThat(articles.projectCounts().get("needle")).isEqualTo(page.records().size());
+        page.project().hidden = true;
+        portfolio.saveProject(page.project(), false, portfolio.view().revision(), null);
+        assertThat(portfolio.previewRecords("needle")).isEqualTo(page.records());
+        assertThat(articles.projectCounts()).doesNotContainKey("needle");
+        assertThat(articles.archive(2030).items()).extracting(ArticleLink::id).containsExactly("feed-006", "feed-002");
+        assertThat(articles.page(1, "projects", "", "并发样本").items()).isEmpty();
+        assertThat(articles.recent(true)).noneMatch(a -> "needle".equals(a.project));
+    }
+}

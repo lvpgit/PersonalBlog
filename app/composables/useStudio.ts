@@ -6,14 +6,21 @@ interface Session {
 }
 
 export function useStudio() {
+  const app = useNuxtApp()
+  const managed = useState<Project[]>('author-projects', () => [])
   const session = useState<Session | null>('author-session')
 
   async function checkSession() {
-    session.value = await $fetch<Session>('/api/session')
+    // 密码变更后，旧会话的第一次请求会被服务端注销。
+    session.value = await $fetch<Session>('/api/session', { retry: 1, retryStatusCodes: [401] })
     return session.value.authenticated
   }
 
-  async function send<T>(path: string, body?: object, method: 'POST' | 'PUT' = 'PUT') {
+  function refreshSession() {
+    return checkSession().catch(() => { session.value = null })
+  }
+
+  async function send<T>(path: string, body?: object, method: 'POST' | 'PUT' | 'DELETE' = 'PUT') {
     if (!session.value) await checkSession()
     return $fetch<T>('/api/' + path, {
       method, body,
@@ -24,14 +31,30 @@ export function useStudio() {
       retry: 0,
     })
   }
-  return { checkSession, send }
+  async function uploadFile(file: File, category: 'images' | 'resumes' = 'images') {
+    if (file.size > 5 * 1024 * 1024) throw createError({ statusCode: 413 })
+    const data = new FormData()
+    data.append('file', file)
+    const { url } = await send<{ url: string }>('admin/' + category, data, 'POST')
+    return url
+  }
+
+  async function finishSession(passwordChanged = false) {
+    await navigateTo(passwordChanged ? '/admin/login?changed=1' : '/admin/login', { replace: true })
+    session.value = null
+    app.$notify('logout')
+    managed.value = []
+    clearNuxtData('studio-articles')
+  }
+
+  return { session, checkSession, refreshSession, send, finishSession, managed, uploadFile }
 }
 
 export function saveMessage(error: unknown) {
   const response = error as FetchError<{ detail?: string }>
   if (response.status === 401 || response.status === 403) return '登录已失效。请保留当前输入，在新标签页重新登录后再保存。'
   if (response.status === 409) return response.data?.detail || '内容已被更新，请保留修改并刷新页面。'
-  if (response.status === 413) return '图片不能超过 5 MB。'
+  if (response.statusCode === 413) return '文件不能超过 5 MB。'
   if (response.status === 400) {
     const reason = response.data?.detail
     return reason && reason !== 'Invalid request content.' ? reason : '请检查字段长度、标签数量和链接格式。'

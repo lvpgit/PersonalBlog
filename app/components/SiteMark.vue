@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { site } from '~/data/site'
+const { site } = usePortfolio()
 </script>
 
 <template>
   <NuxtLink class="site-mark" to="/" :aria-label="site.name + '首页'">
-    <img src="/mark.svg" alt="" width="38" height="38">
-    {{ site.name }}
+    <img :src="site.logo || '/mark.svg'" :class="{ custom: site.logo }" alt="" width="38" height="38">
+    <span>{{ site.name }}</span>
   </NuxtLink>
 </template>
 
 <style scoped>
 .site-mark {
-  display: inline-flex; align-items: center; gap: .43em; font-size: clamp(23px, 2.05vw, 32px);
+  min-width: 0; display: inline-flex; align-items: center; gap: .43em; font-size: clamp(23px, 2.05vw, 32px);
   font-weight: 700; letter-spacing: .03em; white-space: nowrap; line-height: 1.2;
 }
-.site-mark img { width: 1.24em; height: 1.24em; transition: transform .5s var(--ease); }
-.site-mark:hover img { transform: rotate(90deg); }
+.site-mark span { overflow: hidden; text-overflow: ellipsis; max-width: min(32vw, 12em); }
+.site-mark img { flex: none; width: 1.24em; height: 1.24em; transition: transform .5s var(--ease); }
+.site-mark .custom { object-fit: contain; border-radius: .25em; }
+.site-mark:hover img:not(.custom) { transform: rotate(90deg); }
 </style>

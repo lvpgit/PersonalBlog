@@ -5,6 +5,8 @@ import java.util.List;
 import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 @TableName(autoResultMap = true)
@@ -31,6 +33,35 @@ public class Project {
     public String repo = "";
     @Pattern(regexp = LINK) @Size(max = 500)
     public String demo = "";
+    @Size(max = 40)
+    public String period = "";
+    @Size(max = 48)
+    public String role = "";
+    @NotNull @Pattern(regexp = SiteSetting.IMAGE)
+    public String cover = "";
+    @NotNull @Pattern(regexp = SiteSetting.IMAGE)
+    public String diagram = "";
+    @Size(max = 3000)
+    public String architecture = "";
+    @Size(max = 3000)
+    public String challenge = "";
+    @Size(max = 3000)
+    public String outcome = "";
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Pattern(regexp = "[a-z0-9-]{0,64}")
+    public String leadArticleId;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @TableField(typeHandler = Jackson3TypeHandler.class)
+    @NotNull @Size(max = 3)
+    public List<@NotNull @Valid Metric> metrics = List.of();
+
+    public record Metric(@NotBlank @Size(max = 24) String label, @NotBlank @Size(max = 32) String value,
+                         @Size(max = 120) String context) {}
+
+    @Size(max = 6000)
+    public String snippet = "";
+    public boolean searchDemo;
+    public Boolean hidden;
     @JsonIgnore
     public long position;
 }

@@ -6,9 +6,41 @@ export interface Article {
   tags: string[]
   project?: string
   body: string
+  pinned?: boolean
+  featured?: boolean
+  withdrawn?: boolean
 }
 
 export type ArticleSummary = Omit<Article, 'body'>
+
+export type ArticleLink = Pick<Article, 'id' | 'title' | 'date'>
+
+export interface ArticleDetail extends Article {
+  previous: ArticleLink | null
+  next: ArticleLink | null
+  projectLead: ArticleLink | null
+}
+
+export interface ArticlePage {
+  items: ArticleSummary[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface ArticleArchive {
+  years: { year: number, total: number }[]
+  year: number
+  items: ArticleLink[]
+}
+
+export interface RevisionSummary {
+  id: number
+  publishedAt: number | null
+  title: string
+  project: string | null
+  projectName: string | null
+}
 
 export interface Entry<T = Article> {
   published?: T

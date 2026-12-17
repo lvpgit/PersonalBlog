@@ -10,6 +10,6 @@ defineProps<{ title: string, description?: string }>()
 </template>
 
 <style scoped>
-.page-heading { margin-bottom: clamp(24px, 3.6vw, 54px); }
-.page-heading p { color: var(--secondary); margin-top: 12px; font-size: clamp(15px, 1.2vw, 18px); }
+.page-heading { margin-bottom: clamp(20px, 3vw, 32px); }
+.page-heading p { color: var(--secondary); margin-top: 12px; font-size: clamp(15px, 1.2vw, 16px); }
 </style>

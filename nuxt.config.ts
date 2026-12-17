@@ -3,13 +3,17 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
   runtimeConfig: { apiBase: 'http://127.0.0.1:18086' },
-  css: ['@fontsource-variable/noto-serif-sc/index.css', '~/assets/css/theme.css'],
+  css: [
+    '@fontsource-variable/noto-serif-sc/index.css',
+    '@fontsource-variable/noto-sans-sc/index.css',
+    '~/assets/css/theme.css',
+  ],
   routeRules: { '/admin': { ssr: false }, '/admin/**': { ssr: false } },
   vite: {
     optimizeDeps: {
       include: [
         '@lucide/vue', 'markdown-it', 'highlight.js/lib/core',
-        ...['java', 'typescript', 'javascript', 'sql', 'yaml', 'go', 'bash', 'json']
+        ...['java', 'typescript', 'javascript', 'sql', 'yaml', 'go', 'bash', 'json', 'python', 'css', 'xml']
           .map(language => 'highlight.js/lib/languages/' + language),
       ],
     },
@@ -18,10 +22,9 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'zh-CN' },
       meta: [
-        { name: 'theme-color', content: '#f2f6fc' },
+        { name: 'theme-color', content: '#f6f9ff' },
         { name: 'robots', content: 'noindex, nofollow' },
       ],
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/mark.svg' }],
     },
   },
 })

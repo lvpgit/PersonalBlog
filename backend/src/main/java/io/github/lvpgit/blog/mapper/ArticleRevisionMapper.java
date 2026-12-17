@@ -1,0 +1,61 @@
+package io.github.lvpgit.blog.mapper;
+
+import java.util.List;
+
+import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
+import io.github.lvpgit.blog.dto.RevisionSummary;
+import io.github.lvpgit.blog.entity.Article;
+import io.github.lvpgit.blog.entity.ImageLinks;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface ArticleRevisionMapper {
+    default void record(Article post) {
+        if (!post.draft) capture(post.rowId);
+        clearCurrentImages(post.rowId);
+        var links = ImageLinks.in(post.body);
+        if (!links.isEmpty()) {
+            addImages(post.rowId, 0, links);
+            if (!post.draft) addImages(post.rowId, latestId(post.rowId), links);
+        }
+    }
+
+    @Delete("DELETE FROM article_image WHERE article_row = #{rowId} AND revision_id = 0")
+    void clearCurrentImages(long rowId);
+
+    @Select("SELECT MAX(id) FROM article_revision WHERE article_row = #{rowId}")
+    long latestId(long rowId);
+
+    @Insert("""
+            <script>
+            INSERT INTO article_image (article_row, revision_id, url) VALUES
+            <foreach collection="links" item="url" separator=",">(#{rowId}, #{revisionId}, #{url})</foreach>
+            </script>
+            """)
+    void addImages(long rowId, long revisionId, List<String> links);
+
+    @Insert("""
+            INSERT INTO article_revision (article_row, published_at, title, summary, body, tags, project, project_name)
+            SELECT a.row_id, a.changed_at, a.title, a.summary, a.body, a.tags, a.project, p.name
+            FROM article a LEFT JOIN project p ON p.id = a.project WHERE a.row_id = #{rowId}
+            """)
+    void capture(long rowId);
+
+    @Select("""
+            SELECT r.id, r.published_at, r.title, r.project, r.project_name
+            FROM article_revision r JOIN article a ON a.row_id = r.article_row
+            WHERE a.id = #{articleId} AND a.draft = FALSE ORDER BY r.id DESC
+            """)
+    List<RevisionSummary> list(String articleId);
+
+    @Select("""
+            SELECT a.id, a.post_date, r.title, r.summary, r.body, r.tags, r.project
+            FROM article_revision r JOIN article a ON a.row_id = r.article_row
+            WHERE a.id = #{articleId} AND r.id = #{revisionId}
+            """)
+    @Results({
+            @Result(property = "date", column = "post_date"),
+            @Result(property = "tags", column = "tags", typeHandler = Jackson3TypeHandler.class)
+    })
+    Article find(String articleId, long revisionId);
+}

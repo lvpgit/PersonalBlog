@@ -2,7 +2,10 @@ package io.github.lvpgit.blog.controller;
 
 import java.io.IOException;
 import java.security.Principal;
+import java.util.List;
 
+import io.github.lvpgit.blog.dto.LibraryImage;
+import io.github.lvpgit.blog.entity.ImageLinks;
 import io.github.lvpgit.blog.service.MediaService;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.core.io.FileSystemResource;
@@ -19,17 +22,34 @@ public class MediaController {
         this.media = media;
     }
 
-    record Image(String url) {}
+    record Upload(String url) {}
+
+    @GetMapping("/api/admin/images")
+    List<LibraryImage> images() throws IOException {
+        return media.library();
+    }
+
+    @GetMapping(value = "/api/admin/images/{name}/thumbnail", produces = "image/png")
+    byte[] thumbnail(@PathVariable @Pattern(regexp = ImageLinks.FILE) String name) throws IOException {
+        return media.thumbnail(name);
+    }
 
     @PostMapping("/api/admin/images")
-    Image upload(@RequestParam MultipartFile file) throws IOException {
-        return new Image(media.upload(file.getInputStream()));
+    Upload upload(@RequestParam MultipartFile file) throws IOException {
+        return new Upload(media.upload(file.getInputStream(), file.getOriginalFilename()));
+    }
+
+    @PostMapping("/api/admin/resumes")
+    Upload resume(@RequestParam MultipartFile file) throws IOException {
+        return new Upload(media.uploadResume(file.getInputStream()));
     }
 
     @GetMapping("/api/media/{name}")
     ResponseEntity<FileSystemResource> read(
-            @PathVariable @Pattern(regexp = "[a-f0-9-]{36}\\.(jpg|png|gif)") String name, Principal author) {
+            @PathVariable @Pattern(regexp = "[a-f0-9-]{36}\\.(jpg|png|gif|pdf)") String name, Principal author) {
         var file = new FileSystemResource(media.read(name, author != null));
-        return ResponseEntity.ok().contentType(MediaTypeFactory.getMediaType(name).orElseThrow()).body(file);
+        var response = ResponseEntity.ok().contentType(MediaTypeFactory.getMediaType(name).orElseThrow());
+        if (name.endsWith(".pdf")) response.header("Content-Disposition", "attachment; filename=\"resume.pdf\"");
+        return response.body(file);
     }
 }

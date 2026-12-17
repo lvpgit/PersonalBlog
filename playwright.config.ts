@@ -1,12 +1,13 @@
 import { defineConfig } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
+const empty = process.env.BLOG_TEST_EMPTY === 'true'
 const baseURL = 'http://127.0.0.1:3197'
 process.env.BLOG_TEST_PASSWORD ||= randomUUID()
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: '**/*.spec.ts',
+  testMatch: empty ? '**/empty.ts' : '**/*.spec.ts',
   timeout: 40_000,
   reporter: 'list',
   use: {
@@ -19,9 +20,9 @@ export default defineConfig({
   workers: 1,
   webServer: [
     {
-      command: 'mvn -f backend/pom.xml -q spring-boot:test-run',
+      command: 'mvn -f backend/pom.xml -q spring-boot:test-run' + (empty ? ' -Dspring-boot.run.arguments=--blog.seed-samples=false' : ''),
       env: { SPRING_PROFILES_ACTIVE: 'test', SERVER_PORT: '18087', BLOG_TEST_PASSWORD: process.env.BLOG_TEST_PASSWORD },
-      url: 'http://127.0.0.1:18087/api/portfolio',
+      url: 'http://127.0.0.1:18087/api/ready',
       timeout: 120_000,
     },
     {

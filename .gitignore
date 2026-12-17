@@ -6,6 +6,9 @@ backend/target/
 .cache/
 .nitro/
 .local/
+/docs/
+/.codex/
+/.agents/
 dist/
 coverage/
 test-results/

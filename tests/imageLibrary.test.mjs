@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { imageMatches, imageName, imageSize, imageStatus, usageCount, usagePath } from '../app/utils/imageLibrary.ts'
+
+test('a currently public reference takes precedence over draft and history uses', () => {
+  const usages = []
+  assert.equal(imageStatus({ usages }), '未引用')
+  usages.push({ kind: 'history', visible: false }, { kind: 'draft', visible: false })
+  assert.equal(imageStatus({ usages }), '仅私有引用')
+  usages.push({ kind: 'avatar', visible: true })
+  assert.equal(imageStatus({ usages }), '公开引用')
+  assert.equal(usageCount({ usages }), '公开 1 处 · 共 3 处')
+})
+
+test('search finds an old upload by reference or storage id, and a new one by basename', () => {
+  const key = '01a2b345-e448-40bd-985c-ad3ac46ebb17.jpg'
+  const old = { name: key, url: '/api/media/' + key, usages: [{ title: 'Nuxt 构建' }] }
+  assert.equal(imageName(old), '旧图片 · 01a2b345.jpg')
+  assert.ok(imageMatches(old, '  NUXT '))
+  assert.ok(imageMatches(old, 'ad3ac46'))
+  assert.ok(!imageMatches(old, '头像'))
+  assert.ok(imageMatches({ ...old, name: '封面.JPG' }, '封面.jpg'))
+  assert.equal(imageSize(1024 * 1024), '1.0 MB')
+})
+
+test('image usages return to the correct editor or exact publication', () => {
+  assert.equal(usagePath({ kind: 'history', target: 'a', revisionId: 24 }), '/admin/write/a?history=1&version=24')
+  assert.equal(usagePath({ kind: 'article', target: 'b' }), '/admin/write/b?history=1')
+  assert.equal(usagePath({ kind: 'cover', target: 'demo' }), '/admin/projects?edit=demo')
+  assert.equal(usagePath({ kind: 'draft', target: 'b' }), '/admin/write/b')
+  assert.equal(usagePath({ kind: 'logo' }), '/admin/settings')
+  assert.equal(usagePath({ kind: 'avatar' }), '/admin/profile')
+})

@@ -1,8 +1,41 @@
 {
+  "profile": {
+    "name": "林舟",
+    "role": "后端开发方向",
+    "intro": "软件工程本科在读，正在寻找后端开发实习。",
+    "skills": [
+      "Java",
+      "Spring Boot",
+      "MySQL"
+    ],
+    "bio": "我喜欢从一个具体的问题开始写代码。为了在笔记里搜到中文短语，我做了一个小型搜索引擎，从分词、倒排索引到相关性排序，一步步验证每个选择。\n\n这里也记录一些工程实践，像是怎么读懂一份慢查询日志，以及如何让一次性能优化可以复现。",
+    "email": "hello@example.com",
+    "experiences": [
+      {
+        "type": "EDUCATION",
+        "period": "2023.09 — 2027.06（预计）",
+        "title": "软件工程",
+        "degree": "本科在读",
+        "organization": "示例大学",
+        "description": "从数据库课程设计开始，第一次动手写搜索程序。"
+      },
+      {
+        "type": "INTERNSHIP",
+        "period": "2026.07 — 2026.09",
+        "title": "Java 开发实习生",
+        "department": "数据平台组",
+        "organization": "示例科技",
+        "description": "为日志查询接口补齐测试，开发慢查询排查工具。"
+      }
+    ]
+  },
   "projects": [
     {
       "id": "needle",
       "name": "Needle",
+      "period": "2026.11 — 至今",
+      "role": "独立开发",
+      "searchDemo": true,
       "title": "中文全文搜索引擎",
       "status": "开发中",
       "stack": [

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ArrowRight } from '@lucide/vue'
-import { site } from '~/data/site'
 
 definePageMeta({ layout: 'studio' })
 useHead({ title: '登录写作台' })
 const error = ref('')
 const route = useRoute()
+const { site } = usePortfolio()
 const { checkSession, send } = useStudio()
+const { $notify } = useNuxtApp()
 const username = ref('')
 const password = ref('')
 const pending = ref(false)
@@ -17,6 +18,7 @@ async function enter() {
   try {
     await checkSession()
     await send('login', new URLSearchParams({ username: username.value, password: password.value }), 'POST')
+    $notify('login')
     await navigateTo(studioDestination(route.query.next), { replace: true })
   } catch (e) {
     error.value = (e as { status?: number }).status === 401 ? '账号或密码不正确。' : '登录失败，请检查服务连接。'
@@ -31,6 +33,7 @@ async function enter() {
     <div class="welcome">
       <span class="eyebrow">{{ site.name }} · 作者入口</span>
       <h1 class="heading">登录写作台</h1>
+      <p v-if="route.query.changed" role="status">密码已修改，请使用新密码登录。</p>
       <form @submit.prevent="enter">
         <label class="field">账号
           <input v-model.trim="username" name="username" autocomplete="username" required placeholder="作者账号">

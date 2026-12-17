@@ -1,0 +1,63 @@
+export interface ImageUsage {
+  kind: 'logo' | 'avatar' | 'cover' | 'diagram' | 'article' | 'draft' | 'withdrawn' | 'history'
+  target: string
+  title: string
+  visible: boolean
+  revisionId: number
+  version: number
+}
+
+export interface LibraryImage {
+  url: string
+  name: string
+  bytes: number
+  uploadedAt: number
+  usages: ImageUsage[]
+}
+
+export function imageStatus(image: LibraryImage) {
+  if (!image.usages.length) return '未引用'
+  return image.usages.some(use => use.visible) ? '公开引用' : '仅私有引用'
+}
+
+export function usageCount(image: LibraryImage) {
+  const count = image.usages.length
+  const visible = image.usages.filter(u => u.visible).length
+  if (!count) return '未引用'
+  if (visible && visible < count) return '公开 ' + visible + ' 处 · 共 ' + count + ' 处'
+  return imageStatus(image) + ' · ' + count + ' 处'
+}
+
+export function imageName(image: LibraryImage) {
+  if (image.url === '/api/media/' + image.name) return '旧图片 · ' + image.name.slice(0, 8) + image.name.slice(-4)
+  return image.name
+}
+
+export function imageMatches(image: LibraryImage, query: string) {
+  const word = query.trim().toLowerCase()
+  return !word || [imageName(image), image.url, ...image.usages.map(u => u.title)]
+    .some(text => text.toLowerCase().includes(word))
+}
+
+export function imageSize(bytes: number) {
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+  return (bytes / 1024 / 1024).toFixed(1) + ' MB'
+}
+
+export function usageLabel(use: ImageUsage) {
+  const labels = {
+    logo: '站点标志', avatar: '个人头像', cover: '项目封面', diagram: '架构图',
+    article: '发布稿', draft: '草稿', withdrawn: '已撤回', history: '第 ' + use.version + ' 版',
+  }
+  return labels[use.kind]
+}
+
+export function usagePath(use: ImageUsage) {
+  if (use.kind === 'logo') return '/admin/settings'
+  if (use.kind === 'avatar') return '/admin/profile'
+  if (use.kind === 'cover' || use.kind === 'diagram') return '/admin/projects?edit=' + use.target
+  const editor = '/admin/write/' + use.target
+  if (use.kind === 'draft') return editor
+  return editor + '?history=1' + (use.kind === 'history' ? '&version=' + use.revisionId : '')
+}

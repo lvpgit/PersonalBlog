@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { ArrowUpRight, LogOut } from '@lucide/vue'
+import { ArrowUpRight, BookOpenText, FolderKanban, Images, LogOut, Settings2, UserRound } from '@lucide/vue'
 
 const route = useRoute()
-const { send } = useStudio()
+const { send, finishSession } = useStudio()
 const error = ref('')
 const sections = [
-  { path: '/admin', label: '文章管理' },
-  { path: '/admin/projects', label: '项目管理' },
-  { path: '/admin/profile', label: '个人资料' },
+  { path: '/admin', label: '文章管理', icon: BookOpenText },
+  { path: '/admin/projects', label: '项目管理', icon: FolderKanban },
+  { path: '/admin/images', label: '图片库', icon: Images },
+  { path: '/admin/profile', label: '个人资料', icon: UserRound },
+  { path: '/admin/settings', label: '设置', icon: Settings2 },
 ]
 const active = computed(() => route.path.startsWith('/admin/write/') ? '/admin' : route.path)
+const login = computed(() => route.path === '/admin/login')
 
 async function signOut() {
   try {
     await send('logout', undefined, 'POST')
-    await navigateTo('/admin/login', { replace: true })
+    await finishSession()
   } catch {
     error.value = '退出未成功，请刷新后重试。'
   }
@@ -23,39 +26,76 @@ async function signOut() {
 
 <template>
   <div class="studio">
-    <header class="shell">
+    <header class="shell" :class="{ login }">
       <SiteMark />
       <span class="studio-name">写作台</span>
-      <span class="spacer" />
+      <nav v-if="!login" aria-label="写作台导航">
+        <NuxtLink v-for="section in sections" :key="section.path" :to="section.path"
+          :aria-current="active === section.path ? 'page' : undefined">
+          <component :is="section.icon" :size="17" />{{ section.label }}
+        </NuxtLink>
+      </nav>
       <NuxtLink to="/" class="home-link">查看博客 <ArrowUpRight :size="16" /></NuxtLink>
-      <button v-if="route.path !== '/admin/login'" aria-label="退出登录" title="退出登录" @click="signOut">
+      <button v-if="!login" aria-label="退出登录" title="退出登录" @click="signOut">
         <LogOut :size="17" /><span>退出</span>
       </button>
     </header>
-    <nav v-if="route.path !== '/admin/login'" class="shell tabs" aria-label="写作台导航">
-      <NuxtLink v-for="section in sections" :key="section.path" :to="section.path"
-        :aria-current="active === section.path ? 'page' : undefined">{{ section.label }}</NuxtLink>
-    </nav>
     <p v-if="error" role="alert" class="shell error-text">{{ error }}</p>
     <main><slot /></main>
   </div>
 </template>
 
 <style scoped>
-.studio { min-height: 100svh; background: linear-gradient(145deg,#f0f5ff,#f7f9fd 55%,#edf3ff); }
-header { display: flex; align-items: center; height: var(--bar); border-bottom: 1px solid var(--line); }
-.studio-name { font-size: 16px; line-height: 1; border-left: 1px solid #9ab0ce; margin-left: 20px; padding-left: 20px; color: var(--secondary); }
-.home-link, button { display: inline-flex; align-items: center; gap: 5px; min-height: 42px; font-size: 14px; color: var(--secondary); }
+.studio { min-height: 100svh; background: radial-gradient(ellipse at 76% 0%, #e8f1ff, transparent 51%), linear-gradient(130deg, #f4f8ff, #f8fafe 60%, #f2f6ff); }
+header { display: flex; align-items: center; min-height: var(--bar); border-bottom: 1px solid var(--line); }
+.studio-name { flex-shrink: 0; font-size: 16px; line-height: 1.15; border-left: 1px solid #9ab0ce; margin-left: 19px; padding-left: 19px; color: var(--secondary); }
+.home-link, button, nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; font-size: 14px; color: var(--secondary); }
+.home-link { margin-left: auto; }
+.home-link, button, nav { flex-shrink: 0; }
+header :deep(.site-mark span) { max-width: min(25vw, 8.5em); }
 button { margin-left: 26px; }
-button:hover, .home-link:hover { color: var(--accent); }
+button:hover, .home-link:hover, nav a:hover, nav a[aria-current=page] { color: var(--accent); }
 .error-text { padding-block: 10px; }
-nav { border-bottom: 1px solid var(--line); }
-nav a[aria-current=page] { color: var(--accent); }
+nav { align-self: stretch; display: flex; gap: clamp(25px, 3vw, 48px); margin-left: auto; }
+nav a { position: relative; gap: 8px; font-size: 15px; }
+nav a[aria-current=page] { font-weight: 600; }
 nav a[aria-current=page]::after { position: absolute; content: ''; height: 2px; inset: auto 0 -1px; background: var(--accent); }
-@media (max-width: 550px) {
+@media (max-width: 1130px) {
+  header:not(.login) { flex-wrap: wrap; padding-top: 12px; }
+  nav { width: 100%; order: 1; justify-content: center; gap: clamp(14px, 5vw, 42px); margin-top: 6px; }
+  nav a { min-height: 50px; }
+}
+@media (max-width: 620px) {
   .studio-name { font-size: 14px; margin-left: 12px; padding-left: 12px; }
-  button { margin-left: 8px; padding: 0 6px; }
+  button { margin-left: 5px; min-width: 42px; justify-content: center; }
   button span { display: none; }
   .home-link { font-size: 13px; }
+  nav { justify-content: space-between; gap: 6px; }
+  nav a { gap: 6px; font-size: 14px; }
+  nav a:last-child { justify-content: center; min-width: 40px; }
+}
+@media (max-width: 465px) {
+  nav a svg { display: none; }
+  header :deep(.site-mark span) { max-width: 24vw; }
+}
+@media (max-width: 354px) {
+  header:not(.login) .studio-name { display: none; }
+  nav a { font-size: 13px; }
+  header:not(.login) :deep(.site-mark span) { max-width: 34vw; }
+}
+</style>
+
+<style>
+.studio .desk { width: min(1140px, 100% - 2 * var(--gutter)); margin: auto; padding-bottom: 80px; }
+.studio .sheets { background: #ffffffd9; border-radius: 17px; border: 1px solid #dbe5f5; box-shadow: 0 12px 46px #234f9807; }
+.studio .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.studio .row-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; border-radius: 8px; padding-inline: 9px; color: var(--secondary); font-size: 14px; white-space: nowrap; }
+.studio .row-action:hover { background: var(--pale); color: var(--accent); }
+.studio .row-action.emphasis { color: var(--accent); }
+@media (max-width: 700px) {
+  .studio .desk { width: calc(100% - 28px); }
+  .studio .row-actions { gap: 3px; }
+  .studio .row-action { padding-inline: 6px; font-size: 13px; }
+  .studio .sheets { border-radius: 13px; }
 }
 </style>

@@ -1,48 +1,70 @@
 <script setup lang="ts">
-import { ArrowUpRight } from '@lucide/vue'
-import type { ArticleSummary } from '~/utils/notebook'
+import { Bookmark, Pin, Star } from '@lucide/vue'
+import type { ArticleLink, ArticleSummary } from '~/utils/notebook'
 
 const { projectById } = usePortfolio()
-defineProps<{ articles: ArticleSummary[], compact?: boolean }>()
+type Post = ArticleLink & Partial<ArticleSummary>
+defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: boolean, leadId?: string }>()
 </script>
 
 <template>
-  <div class="post-list" :class="{ compact }">
-    <NuxtLink v-for="post in articles" :key="post.id" class="post-link" :to="'/articles/' + post.id">
+  <div v-if="compact || terse" class="rows">
+    <NuxtLink v-for="post in articles" :key="post.id" class="post-link entry" :to="'/articles/' + post.id">
+      <span><Bookmark v-if="post.id === leadId" aria-label="代表文章" :size="14" fill="currentColor" /><Star v-if="post.featured" aria-label="精选" :size="13" fill="currentColor" />{{ post.title }}</span>
       <time class="numerals" :datetime="post.date">{{ compact ? compactDate(post.date) : post.date.replaceAll('-', '.') }}</time>
-      <div class="text">
-        <h3>{{ post.title }}</h3>
-        <p v-if="!compact && post.summary">{{ post.summary }}</p>
-        <div v-if="!compact" class="tags">
-          <span v-if="post.project" class="project">{{ projectById(post.project)?.name }}</span>
-          <span v-for="tag in post.tags" :key="tag">#{{ tag }}</span>
-        </div>
-      </div>
-      <ArrowUpRight class="arrow" :size="21" :stroke-width="1.6" aria-hidden="true" />
     </NuxtLink>
+  </div>
+  <div v-else class="post-list">
+    <article v-for="post in articles" :key="post.id" class="post-item">
+      <NuxtLink class="post-link" :to="'/articles/' + post.id">
+        <h2>{{ post.title }}</h2>
+        <p v-if="post.summary">{{ post.summary }}</p>
+      </NuxtLink>
+      <div class="tags">
+        <time class="numerals" :datetime="post.date">{{ post.date.replaceAll('-', '.') }}</time>
+        <span v-if="showPins && post.pinned" class="mark"><Pin :size="13" />置顶</span>
+        <span v-if="post.featured" class="mark"><Star :size="13" />精选</span>
+        <NuxtLink v-if="post.project" class="mark" :to="'/projects/' + post.project">{{ projectById(post.project)?.name }}</NuxtLink>
+        <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#{{ tag }}</NuxtLink>
+      </div>
+    </article>
   </div>
 </template>
 
 <style scoped>
-.post-list { border-top: 1px solid var(--line); }
-.post-link { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: baseline; gap: 22px; padding: 28px 0; border-bottom: 1px solid var(--line); }
-time { color: var(--muted); font-size: 15px; }
-h3 { font-size: clamp(19px, 2vw, 25px); font-weight: 600; letter-spacing: .01em; }
-p { color: var(--secondary); margin-top: 8px; font-size: 15px; }
-.tags { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 12px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.tags .project { color: var(--accent); }
-.arrow { align-self: center; color: var(--muted); transition: color .24s, transform .24s var(--ease); }
-.post-link:hover .arrow { color: var(--accent); transform: translate(3px, -3px); }
-.compact .post-link { padding: 20px 0; grid-template-columns: 70px 1fr auto; }
-.compact h3 { font-size: clamp(17px, 1.55vw, 21px); font-weight: 550; }
-@media (max-width: 700px) {
-  .post-link { grid-template-columns: minmax(0, 1fr) auto; padding: 21px 0; gap: 6px; }
-  .arrow { grid-column: 2; grid-row: 1; width: 17px; height: 17px; }
-  .text { grid-column: 1 / -1; }
+.post-link { display: block; overflow-wrap: anywhere; }
+.post-item { padding: 29px 0 23px; border-top: 1px solid var(--line); }
+.post-item:last-child { border-bottom: 1px solid var(--line); }
+.tags { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; margin-top: 9px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.tags a { display: inline-flex; align-items: center; min-height: 36px; }
+.tags a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.mark { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+h2 { font-size: 24px; letter-spacing: 0; }
+p { color: var(--secondary); margin-top: 8px; font-size: 16px; line-height: 1.92; text-wrap: pretty; }
+.entry { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 17px; min-height: 62px; padding-block: 15px; }
+.entry:not(:last-child) { border-bottom: 1px solid var(--hairline); }
+.entry span { font: 525 1em/1.7 var(--serif); text-wrap: balance; transition: transform .22s var(--ease); }
+.entry svg { display: inline; margin-right: 8px; color: var(--accent); }
+.entry:hover span { transform: translateX(3px); }
+time { font-size: 14px; white-space: nowrap; color: var(--muted); }
+@media (max-width: 960px) {
+  .entry { font-size: 16px; }
   time { font-size: 13px; }
-  p { font-size: 14px; }
-  .compact .post-link { grid-template-columns: 52px minmax(0, 1fr); padding: 18px 0; }
-  .compact .text { grid-column: 2; }
-  .compact .arrow { display: none; }
+}
+@media (max-width: 750px) {
+  .entry { gap: 10px; padding: 13px 0; min-height: 54px; }
+  .post-item { padding: 22px 0 15px; }
+  .tags { font-size: 13px; gap: 0 13px; margin-top: 5px; }
+  .tags a { min-height: 40px; }
+  h2 { font-size: 20px; }
+  p { font-size: 15px; }
+}
+@media (max-width: 450px) {
+  .entry { font-size: clamp(15px, 4vw, 16px); }
+}
+@media (max-width: 365px) {
+  .entry { font-size: 14.5px; min-height: 46px; padding-block: 10px; }
+  .entry span { letter-spacing: -.015em; }
+  time { font-size: 12px; }
 }
 </style>

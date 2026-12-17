@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { site } from '~/data/site'
-
-useHead({
-  titleTemplate: title => title ? `${title} · ${site.name}` : `${site.name} · ${site.headline}`,
-  meta: [{ name: 'description', content: site.description }],
+const { site } = usePortfolio()
+const route = useRoute()
+useHead(() => {
+  const { name, headline, description, logo } = site.value
+  const suffix = route.path === '/' ? `${name} · ${headline}` : name
+  return {
+    titleTemplate: title => title ? `${title} · ${suffix}` : suffix,
+    meta: [{ name: 'description', content: description }],
+    link: [{ rel: 'icon', href: logo || '/mark.svg' }],
+  }
 })
 </script>
 

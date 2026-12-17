@@ -1,0 +1,194 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { checkWidth, signIn } from './studio'
+
+const uploads = new Set<string>()
+const dialog = (page: Page) => page.getByRole('dialog', { name: '导入 Markdown' })
+
+test.beforeEach(async ({ page }) => {
+  uploads.clear()
+  page.on('pageerror', e => { throw e })
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().endsWith('/api/admin/articles')) {
+      uploads.add(request.postDataJSON().article.id)
+    }
+  })
+  await signIn(page)
+})
+
+test.afterEach(async ({ page }) => {
+  if (!uploads.size) return
+  const { csrfToken } = await (await page.request.get('/api/session')).json()
+  for (const id of uploads) {
+    const path = '/api/admin/articles/' + id
+    const entry = await page.request.get(path)
+    if (!entry.ok()) continue
+    await expect(await page.request.post(path + '/actions', {
+      headers: { 'X-CSRF-TOKEN': csrfToken }, data: { action: 'DELETE', version: (await entry.json()).changedAt },
+    })).toBeOK()
+  }
+})
+
+async function choose(page: Page, text: string | Buffer, name = '本机笔记.md') {
+  await dialog(page).locator('input[type=file]').setInputFiles({
+    name, mimeType: 'text/markdown', buffer: typeof text === 'string' ? Buffer.from(text) : text,
+  })
+}
+
+async function download(page: Page, button: Locator) {
+  const ready = page.waitForEvent('download')
+  await button.click()
+  const file = await ready
+  return { name: file.suggestedFilename(), text: await readFile(await file.path(), 'utf8') }
+}
+
+test('mobile file review handles invalid input, warns about relative images and can be cancelled without a write', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await checkWidth(page)
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const box = dialog(page)
+  await choose(page, 'example', 'note.html')
+  await expect(box.getByRole('alert')).toContainText('.md')
+  await choose(page, Buffer.from([255, 254, 0]))
+  await expect(box.getByRole('alert')).toContainText('UTF-8')
+  await choose(page, '![图片](figures/图.png)\n<script>bad()</script>')
+  await expect(box.getByLabel('文章标题')).toHaveValue('本机笔记')
+  await expect(box.getByText(/检测到本机图片/)).toBeVisible()
+  await expect(box.locator('img,script')).toHaveCount(0)
+  await expect(box.locator('pre')).toContainText('<script>bad()</script>')
+  expect(await box.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  const chooser = page.waitForEvent('filechooser')
+  await box.getByRole('button', { name: '换个文件' }).click()
+  await (await chooser).setFiles({ name: '笔记.md', mimeType: 'text/markdown', buffer: Buffer.from('# 重新选择\n\n正文') })
+  await expect(box.getByLabel('文章标题')).toHaveValue('重新选择')
+  await page.keyboard.press('Escape')
+  await expect(box).not.toBeVisible()
+  expect(uploads.size).toBe(0)
+})
+
+test('actual download imports as a separate private draft and never reuses article IDs or publishing flags', async ({ page, request }) => {
+  const body = '## 执行过程\n\n~~~ts\n\tconst x = 1\n~~~\n\n- [x] 已测试\n\n|a|b|\n|---|---|\n|1|2|\n\n'
+  const source = '\uFEFF---\nid: needle\npublish: true\nproject: needle\nsummary: 简单介绍\ntags: [Java, Queue]\n---\n# 测试: 队列\n\n' + body
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  await choose(page, source.replaceAll('\n', '\r\n'), '队列.markdown')
+  const box = dialog(page)
+  await expect(box.getByLabel('文章标题')).toHaveValue('测试: 队列')
+  await expect(box.getByLabel('所属项目')).toHaveValue('')
+  await box.getByRole('button', { name: '创建草稿' }).click()
+  await expect(page.getByLabel('正文', { exact: true })).toHaveValue(body)
+  const path = page.url()
+  const id = path.split('/').pop()
+  expect(id).not.toBe('needle')
+  await expect(page.getByLabel('标签', { exact: true })).toHaveValue('Java，Queue')
+  await expect(page.getByLabel('摘要')).toHaveValue('简单介绍')
+  expect((await request.get('/api/articles/' + id)).status()).toBe(404)
+  expect((await request.get('/api/admin/articles/' + id)).status()).toBe(401)
+  const file = await download(page, page.getByRole('button', { name: '导出 Markdown' }))
+  expect(file.name).toBe('测试- 队列.md')
+  expect(file.text).toContain('title: "测试: 队列"')
+  expect(file.text).not.toMatch(/needle|publish:|project:|id:/)
+  await page.getByRole('link', { name: '返回文章管理' }).click()
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  await choose(page, file.text, file.name)
+  await box.getByRole('button', { name: '创建草稿' }).click()
+  await expect(page.getByLabel('正文', { exact: true })).toHaveValue(body)
+  expect(page.url()).not.toBe(path)
+  expect(uploads.size).toBe(2)
+  await page.goto('/admin')
+  await expect(page.locator('.managed-post').filter({ hasText: '测试: 队列' })).toHaveCount(2)
+})
+
+test('a blank project editor keeps its selection and retries a failed import without duplicate drafts', async ({ page }) => {
+  await page.goto('/admin/write/new?project=needle')
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  await choose(page, '# 初稿\n\n项目记录')
+  const box = dialog(page)
+  await expect(box.getByLabel('所属项目')).toHaveValue('needle')
+  await box.getByLabel('文章标题').fill('项目内导入')
+  await page.keyboard.press('Control+s')
+  await page.route('**/api/admin/articles', route => route.fulfill({ status: 503 }), { times: 1 })
+  const confirm = box.getByRole('button', { name: '创建草稿' })
+  await confirm.click()
+  await expect(box.getByRole('alert')).toContainText('保存未成功')
+  await confirm.click()
+  await expect(page).toHaveURL(/\/admin\/write\/[a-f0-9-]{36}$/)
+  await expect(page.getByLabel('文章标题')).toHaveValue('项目内导入')
+  await expect(page.getByLabel('所属项目')).toHaveValue('needle')
+  await expect(page.getByRole('button', { name: '导入 Markdown' })).toHaveCount(0)
+  await page.getByLabel('正文', { exact: true }).fill('后续修改')
+  await expect(page.getByText('草稿已自动保存')).toBeVisible({ timeout: 8500 })
+  await page.reload()
+  await expect(page.getByLabel('正文', { exact: true })).toHaveValue('后续修改')
+  expect(uploads.size).toBe(1)
+})
+
+test('editor exports current input while the management menu keeps published text and saved edits separate', async ({ page, request }) => {
+  await page.getByRole('link', { name: '写文章' }).click()
+  const body = page.getByLabel('正文', { exact: true })
+  await page.getByLabel('文章标题').fill('笔记的两个版本')
+  await body.fill('原始发布内容')
+  await page.getByRole('button', { name: '发布文章' }).click()
+  await expect(page).toHaveURL(/\/articles\//)
+  const id = page.url().split('/').pop()
+  await page.goto('/admin/write/' + id)
+  await body.fill('正在修改的内容')
+  const current = await download(page, page.getByRole('button', { name: '导出 Markdown' }))
+  expect(current.text).toContain('正在修改的内容')
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '返回文章管理' }).click()
+  const row = page.locator('.managed-post').filter({ hasText: '笔记的两个版本' })
+  const more = row.getByRole('button', { name: /更多操作/ })
+  await page.setViewportSize({ width: 390, height: 854 })
+  await more.click()
+  const menu = row.locator('.menu:popover-open')
+  await expect.poll(() => menu.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  const saved = await download(page, row.getByRole('button', { name: '导出草稿' }))
+  expect(saved.text).toBe(current.text)
+  await more.click()
+  const live = await download(page, row.getByRole('button', { name: '导出发布版' }))
+  expect(live.text).toContain('原始发布内容')
+  expect(live.text).not.toContain('正在修改的内容')
+  expect((await (await request.get('/api/articles/' + id)).json()).body).toBe('原始发布内容')
+})
+
+test('dropping more than one file is rejected and a stale list cannot export the wrong revision', async ({ page }) => {
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const box = dialog(page)
+  const drop = box.getByRole('button', { name: /选择本地文件/ })
+  const files = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['# 拖放导入\n\n第一版'], 'note.md'))
+    data.items.add(new File(['另一个文档'], 'other.md'))
+    return data
+  })
+  await drop.dispatchEvent('drop', { dataTransfer: files })
+  await expect(box.getByRole('alert')).toContainText('一个 Markdown 文件')
+  await files.evaluate(data => data.items.remove(1))
+  await drop.dispatchEvent('drop', { dataTransfer: files })
+  await box.getByRole('button', { name: '创建草稿' }).click()
+  await expect(page).toHaveURL(/\/admin\/write\/[a-f0-9-]{36}$/)
+  await expect(page.getByLabel('文章标题')).toHaveValue('拖放导入')
+  const id = page.url().split('/').pop()
+  await page.getByRole('link', { name: '返回文章管理' }).click()
+  const row = page.locator('.managed-post').filter({ hasText: '拖放导入' })
+  await expect(row).toBeVisible()
+  const { csrfToken } = await (await page.request.get('/api/session')).json()
+  const original = await page.request.get('/api/admin/articles/' + id)
+  expect(original.status()).toBe(200)
+  const entry = await original.json()
+  await expect(await page.request.put('/api/admin/articles', {
+    headers: { 'X-CSRF-TOKEN': csrfToken },
+    data: { article: { ...entry.draft, body: '另一台设备保存的正文' }, version: entry.changedAt, publish: false },
+  })).toBeOK()
+  let downloads = 0
+  page.on('download', () => { downloads++ })
+  const more = row.getByRole('button', { name: /更多操作/ })
+  const button = row.getByRole('button', { name: '导出 Markdown' })
+  await more.click()
+  await button.click()
+  await expect(page.getByRole('alert')).toContainText('文章已更新')
+  expect(downloads).toBe(0)
+  await more.click()
+  expect((await download(page, button)).text).toContain('另一台设备保存的正文')
+})

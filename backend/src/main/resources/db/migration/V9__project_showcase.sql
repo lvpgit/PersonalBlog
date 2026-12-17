@@ -1,0 +1,2 @@
+ALTER TABLE project ADD COLUMN lead_article_id VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE project ADD COLUMN metrics TEXT;
