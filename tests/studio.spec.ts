@@ -63,6 +63,7 @@ test('autosave keeps focus, never publishes a draft, and can be discarded after 
   const withdrawn = await request.get('/articles/' + id)
   expect(withdrawn.status()).toBe(404)
   expect(await withdrawn.text()).not.toMatch(/og:title|twitter:card|rel="canonical"|自动保存的手记/)
+  for (const path of ['/rss.xml', '/sitemap.xml']) expect(await (await request.get(path)).text()).not.toContain('/articles/' + id)
   await page.getByRole('button', { name: /已撤回/ }).click()
   await row.getByRole('link', { name: '编辑' }).click()
   await page.getByRole('button', { name: '重新发布' }).click()
@@ -249,6 +250,10 @@ test('project visibility covers search, deep links and images, even after deleti
     for (const path of ['/api/articles?q=' + name, '/api/feed?q=' + name, '/api/feed/archive', '/api/feed/recent', '/api/feed/recent?featuredFirst=true']) {
       expect((await (await request.get(path)).text()).includes(title), path).toBe(visible)
     }
+    const sitemap = await (await request.get('/sitemap.xml')).text()
+    expect(sitemap.includes('/projects/' + project)).toBe(visible)
+    expect(sitemap.includes('/articles/' + id)).toBe(visible)
+    expect((await (await request.get('/rss.xml')).text()).includes('/articles/' + id)).toBe(visible)
     const counts = await (await request.get('/api/feed/projects')).json()
     expect(counts[project]).toBe(visible ? 1 : undefined)
   }

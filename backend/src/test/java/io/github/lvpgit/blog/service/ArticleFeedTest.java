@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import io.github.lvpgit.blog.dto.ArticleLink;
+import io.github.lvpgit.blog.dto.RssFeed;
+import io.github.lvpgit.blog.dto.Sitemap;
 import io.github.lvpgit.blog.entity.Article;
 import io.github.lvpgit.blog.mapper.ArticleMapper;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,31 @@ class ArticleFeedTest {
         assertThat(ids).extracting(a -> a.id).doesNotHaveDuplicates().isSortedAccordingTo(Comparator.reverseOrder());
         assertThat(articles.page(1, "projects", "批处理", "").total()).isZero();
         assertThat(articles.page(1, "", "处理", "").total()).isZero();
+        var feed = articles.rss().items();
+        assertThat(feed).hasSize(20).extracting(RssFeed.Item::id)
+                .containsExactlyElementsOf(ids.stream().limit(20).map(article -> article.id).toList());
+        assertThat(feed.getFirst().publishedAt()).isNull();
+        var map = articles.sitemap();
+        assertThat(map.articles()).filteredOn(p -> p.year() == 2030).hasSize(200);
+        assertThat(map.articlePages()).isEqualTo(articles.page(999, "", "", "").page());
+    }
+
+    @Test
+    void subscriptionKeepsFirstPublicationAndSitemapTracksOnlyPublishedRevisions() {
+        var first = articles.save(post(1), true, null, null);
+        var edit = post(1);
+        edit.title = "修订标题";
+        var draft = articles.save(edit, false, first.changedAt(), null);
+        assertThat(articles.rss().items()).filteredOn(item -> item.id().equals(edit.id))
+                .extracting(RssFeed.Item::title).containsExactly(first.published().title);
+        var revision = articles.save(edit, true, draft.changedAt(), null);
+        articles.manage(edit.id, ArticleService.Action.PIN, revision.changedAt());
+
+        var item = articles.rss().items().stream().filter(row -> row.id().equals(edit.id)).findFirst().orElseThrow();
+        assertThat(item.title()).isEqualTo(edit.title);
+        assertThat(item.publishedAt()).isEqualTo(first.changedAt());
+        assertThat(articles.sitemap().articles()).filteredOn(p -> p.id().equals(edit.id))
+                .extracting(Sitemap.Page::modifiedAt).containsExactly(revision.changedAt());
     }
 
     @Test
@@ -99,5 +126,10 @@ class ArticleFeedTest {
         assertThat(articles.archive(2030).items()).extracting(ArticleLink::id).containsExactly("feed-006", "feed-002");
         assertThat(articles.page(1, "projects", "", "并发样本").items()).isEmpty();
         assertThat(articles.recent(true)).noneMatch(a -> "needle".equals(a.project));
+        assertThat(articles.sitemap().projects()).doesNotContain("needle");
+        assertThat(articles.sitemap().articles()).filteredOn(p -> p.year() == 2030)
+                .extracting(Sitemap.Page::id).containsExactly("feed-006", "feed-002");
+        assertThat(articles.rss().items()).filteredOn(p -> p.date().getYear() == 2030)
+                .extracting(RssFeed.Item::id).containsExactly("feed-006", "feed-002");
     }
 }

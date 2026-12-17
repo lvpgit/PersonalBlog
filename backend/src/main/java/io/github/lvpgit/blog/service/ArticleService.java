@@ -11,11 +11,14 @@ import io.github.lvpgit.blog.dto.ArticleDetail;
 import io.github.lvpgit.blog.dto.ArticleEntry;
 import io.github.lvpgit.blog.dto.ArticlePage;
 import io.github.lvpgit.blog.dto.RevisionSummary;
+import io.github.lvpgit.blog.dto.RssFeed;
+import io.github.lvpgit.blog.dto.Sitemap;
 import io.github.lvpgit.blog.entity.Article;
 import io.github.lvpgit.blog.exception.ContentException;
 import io.github.lvpgit.blog.mapper.ArticleMapper;
 import io.github.lvpgit.blog.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.mapper.ProjectMapper;
+import io.github.lvpgit.blog.mapper.SiteSettingMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,11 +32,14 @@ public class ArticleService {
     private final ArticleMapper articles;
     private final ArticleRevisionMapper revisions;
     private final ProjectMapper projects;
+    private final SiteSettingMapper settings;
 
-    public ArticleService(ArticleMapper articles, ArticleRevisionMapper revisions, ProjectMapper projects) {
+    public ArticleService(ArticleMapper articles, ArticleRevisionMapper revisions, ProjectMapper projects,
+                          SiteSettingMapper settings) {
         this.articles = articles;
         this.revisions = revisions;
         this.projects = projects;
+        this.settings = settings;
     }
 
     public List<Article> published(String query) {
@@ -47,6 +53,17 @@ public class ArticleService {
 
     public List<Article> recent(boolean featuredFirst) {
         return articles.recent(featuredFirst);
+    }
+
+    @Transactional(readOnly = true)
+    public RssFeed rss() {
+        return new RssFeed(settings.selectById(1), articles.subscriptions());
+    }
+
+    @Transactional(readOnly = true)
+    public Sitemap sitemap() {
+        var pages = articles.sitemap();
+        return new Sitemap(projects.publicIds(), pages, Math.ceilDiv(pages.size(), ArticleMapper.PAGE_SIZE));
     }
 
     @Transactional(readOnly = true)

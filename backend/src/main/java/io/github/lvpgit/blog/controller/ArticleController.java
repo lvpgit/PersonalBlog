@@ -8,6 +8,8 @@ import io.github.lvpgit.blog.dto.ArticleDetail;
 import io.github.lvpgit.blog.dto.ArticleEntry;
 import io.github.lvpgit.blog.dto.ArticlePage;
 import io.github.lvpgit.blog.dto.RevisionSummary;
+import io.github.lvpgit.blog.dto.RssFeed;
+import io.github.lvpgit.blog.dto.Sitemap;
 import io.github.lvpgit.blog.entity.Article;
 import io.github.lvpgit.blog.service.ArticleService;
 import jakarta.validation.Valid;
@@ -42,6 +44,16 @@ public class ArticleController {
     @GetMapping("/api/feed/recent")
     List<Article> recent(@RequestParam(defaultValue = "false") boolean featuredFirst) {
         return articles.recent(featuredFirst);
+    }
+
+    @GetMapping("/api/feed/rss")
+    RssFeed rss() {
+        return articles.rss();
+    }
+
+    @GetMapping("/api/feed/sitemap")
+    Sitemap sitemap() {
+        return articles.sitemap();
     }
 
     @GetMapping("/api/feed/archive")

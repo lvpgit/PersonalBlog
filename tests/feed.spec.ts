@@ -23,6 +23,9 @@ test('a filtered page survives reload and back navigation, and search reaches ol
     expect((await request.get('/api/feed?type=invalid')).status()).toBe(400)
     expect(await (await request.get('/api/articles?q=' + encodeURIComponent(tag))).json()).toHaveLength(12)
 
+    const sitemap = await (await request.get('/sitemap.xml')).text()
+    expect(sitemap).toContain('<loc>https://blog.example/articles?page=2</loc>')
+    expect(sitemap).not.toMatch(/\?q=|\?tag=|\?type=/)
     await page.goto('/articles?page=2&from=home')
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://blog.example/articles?page=2')
     const links = page.locator('.post-link')

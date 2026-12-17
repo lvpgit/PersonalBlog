@@ -42,6 +42,10 @@ test('site metadata, logo and featured project follow a save, including across b
   await expect(visitor.locator('link[rel=icon]')).toHaveAttribute('href', url)
   await expect(visitor.locator('meta[name=description]')).toHaveAttribute('content', '独立的技术博客与项目记录')
   await expect(visitor).toHaveTitle(/项目笔记/)
+  await expect(visitor.locator('link[type="application/rss+xml"]')).toHaveAttribute('title', visibleName + ' RSS')
+  const feed = await (await request.get('/rss.xml')).text()
+  expect(feed).toContain('<title>' + visibleName + '</title>')
+  expect(feed).toContain('<description>独立的技术博客与项目记录</description>')
   await expect(visitor.locator('.spotlight')).toContainText(project.name)
   await expect(visitor.locator('.projects .other')).toHaveCount(2)
   await expect(visitor.locator('.projects a[href="/projects/' + project.id + '"]')).toHaveCount(1)
@@ -55,7 +59,11 @@ test('site metadata, logo and featured project follow a save, including across b
   await author.setViewportSize({ width: 320, height: 740 })
   await author.goto('/')
   await checkWidth(author)
-  expect(await author.locator('.bottom a').evaluate(el => el.clientHeight)).toBeLessThan(48)
+  for (const name of ['写作台', 'RSS 订阅']) {
+    const link = author.getByRole('contentinfo').getByRole('link', { name })
+    await expect(link).toBeVisible()
+    expect(await link.evaluate(el => el.clientHeight)).toBeLessThan(48)
+  }
   await author.close()
   await visitor.close()
   await page.reload()

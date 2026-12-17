@@ -105,8 +105,11 @@ onUnmounted(() => {
     </main>
     <footer class="bottom shell">
       <span>© {{ new Date().getFullYear() }} {{ site.name }}<span v-if="isHome && isSample" class="sample">示例资料</span></span>
-      <NuxtLink v-if="showStudio" to="/admin"><SquarePen :size="15" /> 写作台</NuxtLink>
-      <NuxtLink v-else-if="isHome" to="/about">{{ about }} <ArrowUpRight :size="14" /></NuxtLink>
+      <div class="footer-links">
+        <RssLink v-if="!previewPath" />
+        <NuxtLink v-if="showStudio" to="/admin"><SquarePen :size="15" /> 写作台</NuxtLink>
+        <NuxtLink v-else-if="isHome" to="/about">{{ about }} <ArrowUpRight :size="14" /></NuxtLink>
+      </div>
     </footer>
     <SiteSearch v-if="!previewPath" ref="searchBox" />
   </div>
@@ -155,7 +158,8 @@ main { flex: 1; }
   border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: anywhere;
 }
 .sample { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; }
-.bottom a { flex-shrink: 0; display: inline-flex; gap: 7px; align-items: center; min-height: 36px; }
+.footer-links { display: flex; align-items: center; gap: 22px; flex-shrink: 0; }
+.footer-links > :deep(a) { display: inline-flex; gap: 7px; align-items: center; min-height: 36px; }
 @media (max-width: 1010px) {
   .site-headline { display: none; }
   .is-home { --gutter: 5vw; }
@@ -175,7 +179,9 @@ main { flex: 1; }
   .topbar { height: 68px; }
   .topbar .site-mark { font-size: 19px; gap: 7px; }
   .topbar :deep(.site-mark span) { max-width: 52vw; }
-  .bottom { padding: 13px 0 18px; font-size: 12px; }
+  .bottom { padding: 13px 0 18px; font-size: 12px; gap: 10px; }
+  .footer-links { gap: 14px; }
+  .sample { display: inline-block; margin-left: 8px; padding-left: 8px; }
 }
 @media (max-width: 365px) {
   .is-home { --gutter: 16px; }

@@ -13,10 +13,8 @@ interface PublicPage {
 // 只接受当前公开页面的数据。管理端复用首页和关于页做预览时，不生成分享信息。
 export function usePublicHead(read: () => PublicPage | null | undefined) {
   const { site } = usePortfolio()
-  const { siteUrl, indexable } = useRuntimeConfig().public
+  const { origin, rssUrl, allowIndex } = publicSite(useRuntimeConfig().public, useRequestURL().origin)
   const preview = useRoute().path.startsWith('/admin')
-  const base = URL.canParse(siteUrl) && /^https?:\/\//.test(siteUrl) ? new URL(siteUrl).origin : ''
-  const origin = base || useRequestURL().origin
   const page = computed(read)
   const url = computed(() => page.value ? origin + page.value.path : '')
 
@@ -31,12 +29,14 @@ export function usePublicHead(read: () => PublicPage | null | undefined) {
     const image = new URL(current.image || defaultImage, origin).href
     const alt = current.image ? current.imageAlt || title : '蓝色环面与橙色轨迹'
     const published = current.published
-    const allowIndex = !import.meta.dev && base && indexable === true && !current.noindex
     return {
       title: current.title,
-      link: [{ rel: 'canonical', href: url.value }],
+      link: [
+        { rel: 'canonical', href: url.value },
+        { rel: 'alternate', type: 'application/rss+xml', title: name + ' RSS', href: rssUrl },
+      ],
       meta: [
-        { name: 'robots', content: allowIndex ? 'index, follow' : 'noindex, nofollow' },
+        { name: 'robots', content: allowIndex && !current.noindex ? 'index, follow' : 'noindex, nofollow' },
         { name: 'description', content: description },
         { property: 'og:site_name', content: name },
         { property: 'og:locale', content: 'zh_CN' },

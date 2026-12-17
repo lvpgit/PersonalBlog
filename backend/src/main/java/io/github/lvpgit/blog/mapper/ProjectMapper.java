@@ -20,6 +20,9 @@ public interface ProjectMapper extends BaseMapper<Project> {
         return selectList(query);
     }
 
+    @Select("SELECT id FROM project WHERE NOT hidden ORDER BY id")
+    List<String> publicIds();
+
     @Select("SELECT hidden FROM project WHERE id = #{id} FOR UPDATE")
     Boolean lockVisibility(String id);
 

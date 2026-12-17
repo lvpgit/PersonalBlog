@@ -10,12 +10,15 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.lvpgit.blog.dto.ArticleArchive;
 import io.github.lvpgit.blog.dto.ArticleLink;
 import io.github.lvpgit.blog.dto.ArticlePage;
+import io.github.lvpgit.blog.dto.RssFeed;
+import io.github.lvpgit.blog.dto.Sitemap;
 import io.github.lvpgit.blog.entity.Article;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface ArticleMapper extends BaseMapper<Article> {
+    int PAGE_SIZE = 10;
     String PUBLISHED = "draft = FALSE AND withdrawn = FALSE";
     String VISIBLE = PUBLISHED + " AND NOT EXISTS (SELECT 1 FROM project p WHERE p.id = article.project AND p.hidden = TRUE)";
     List<String> CHRONOLOGY = List.of("post_date", "changed_at", "id");
@@ -52,18 +55,30 @@ public interface ArticleMapper extends BaseMapper<Article> {
                 .isNotNull(type.equals("projects"), "project")
                 .apply(!tag.isEmpty(), "JSON_CONTAINS(tags, JSON_ARRAY({0}))", tag);
         long total = selectCount(rows);
-        int size = 10;
-        int current = (int) Math.min(page, Math.max(1, Math.ceilDiv(total, size)));
-        long offset = (long) (current - 1) * size;
+        int current = (int) Math.min(page, Math.max(1, Math.ceilDiv(total, PAGE_SIZE)));
+        long offset = (long) (current - 1) * PAGE_SIZE;
         var items = selectList(summaries(rows).orderByDesc(query.isBlank(), "pinned")
-                .orderByDesc(CHRONOLOGY).last("LIMIT " + size + " OFFSET " + offset));
-        return new ArticlePage(items, total, current, size);
+                .orderByDesc(CHRONOLOGY).last("LIMIT " + PAGE_SIZE + " OFFSET " + offset));
+        return new ArticlePage(items, total, current, PAGE_SIZE);
     }
 
     default List<Article> recent(boolean featuredFirst) {
         return selectList(summaries(visible()).orderByDesc(featuredFirst, "featured")
                 .orderByDesc(CHRONOLOGY).last(featuredFirst ? "LIMIT 4" : "LIMIT 3"));
     }
+
+    // 置顶、精选也会更新 changed_at。订阅按首个发布版本排序，站点地图只看最后一次发布。
+    @Select("SELECT id, title, summary, post_date,"
+            + " (SELECT r.published_at FROM article_revision r WHERE r.article_row = article.row_id"
+            + " ORDER BY r.id LIMIT 1) AS published_at FROM article WHERE " + VISIBLE
+            + " ORDER BY post_date DESC, published_at DESC, id DESC LIMIT 20")
+    List<RssFeed.Item> subscriptions();
+
+    @Select("SELECT id, YEAR(post_date) AS yr,"
+            + " (SELECT r.published_at FROM article_revision r WHERE r.article_row = article.row_id"
+            + " ORDER BY r.id DESC LIMIT 1) AS modified_at FROM article WHERE " + VISIBLE
+            + " ORDER BY post_date DESC, id DESC")
+    List<Sitemap.Page> sitemap();
 
     @Select("SELECT YEAR(post_date) AS yr, COUNT(*) AS total FROM article WHERE " + VISIBLE
             + " GROUP BY YEAR(post_date) ORDER BY yr DESC")

@@ -242,6 +242,7 @@ test('author creates a draft, previews Markdown, publishes to another browser an
   const draft = await visitor.request.get('/articles/' + draftId)
   expect(draft.status()).toBe(404)
   expect(await draft.text()).not.toMatch(/og:title|twitter:card|rel="canonical"|本机测试文章/)
+  for (const path of ['/rss.xml', '/sitemap.xml']) expect(await (await visitor.request.get(path)).text()).not.toContain('/articles/' + draftId)
   await visitor.goto('/')
   await expect(visitor.locator('.entry').filter({ hasText: title })).toHaveCount(0)
   await visitor.locator('button.search-button').click()
