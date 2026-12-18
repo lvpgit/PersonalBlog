@@ -24,7 +24,12 @@ test('reader follows the homepage, article chapters, project, tags and archive',
   await page.locator('.entry').first().click()
   await expect(page.locator('article h1')).toHaveText('从零写一个全文搜索引擎')
   await expect(page.locator('article h1')).toHaveCSS('font-family', /Noto Serif SC/)
-  await expect(page.locator('.prose')).toHaveCSS('font-family', /Noto Sans SC/)
+  await expect(page.locator('.prose')).toHaveCSS('font-family', /Noto Serif SC/)
+  await expect(page.locator('.article-heading .artwork svg')).toBeVisible()
+  const guide = (await page.locator('.reader-guide').boundingBox())!
+  const prose = (await page.locator('.prose').boundingBox())!
+  expect(guide.x + guide.width).toBeLessThan(prose.x)
+  expect(guide.y).toBeCloseTo(prose.y, 0)
   await expect(page.locator('pre code')).toContainText('computeIfAbsent')
   await expect(page.locator('table tbody tr')).toHaveCount(3)
   await expect(page.getByRole('navigation', { name: '文章目录' })).toBeVisible()
@@ -85,19 +90,26 @@ test('homepage puts articles and public projects first, with the profile and res
   await expect(page.locator('.search-button')).toBeEnabled()
   await expect(page.locator('h1')).toHaveText('栈边 · 开发手记')
   await expect(page).toHaveTitle('栈边 · 开发手记')
+  await expect(page.locator('.site-mark img')).toHaveAttribute('src', '/stamp.svg')
+  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/stamp.svg')
+  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#f8fbfe')
   await expect(page.locator('.public-site')).not.toContainText(/林舟|后端开发方向|hello@example/)
   await expect(page.locator('.contacts, .skills, a[download]')).toHaveCount(0)
-  await expect(page.locator('.entry h3').first()).toHaveCSS('font-family', /Noto Serif SC/)
-  await expect(page.locator('.entry p').first()).toHaveCSS('font-family', /Noto Sans SC/)
-  await expect(page.locator('.spotlight p')).toContainText('全文搜索')
-  await expect(page.locator('.spotlight .project-meta')).toContainText('独立开发')
-  await expect(page.locator('.spotlight img')).toHaveAttribute('src', /\.webp/)
+  await expect(page.locator('.headline h2')).toHaveCSS('font-family', /Noto Serif SC/)
+  await expect(page.locator('.headline p')).toHaveCSS('font-family', /Noto Serif SC/)
+  await expect(page.locator('.opening .illustration')).toHaveAttribute('src', /landscape.*\.webp/)
+  await expect(page.locator('.recent .entry')).toHaveCount(3)
+  expect(new Set(await page.locator('.entry').evaluateAll(links => links.map(a => a.getAttribute('href')))).size).toBe(4)
+  await expect(page.locator('.spotlight h3')).toContainText('全文搜索')
+  await expect(page.locator('.spotlight .artwork svg')).toBeVisible()
   await expect(page.locator('.projects .other h3')).toHaveText([/Folio/, /Rill/])
   await expect(page.getByRole('link', { name: '全部项目' })).toHaveAttribute('href', '/projects')
   await page.locator('.topbar a[href="/about"]:visible').click()
   await expect(page).toHaveURL('/about')
   await expect(page.locator('h1')).toHaveText('林舟')
-  await expect(page.locator('.title-line span')).toHaveText('后端开发方向')
+  await expect(page.locator('.identity span')).toHaveText('后端开发方向')
+  await expect(page.locator('.portrait .illustration')).toHaveAttribute('src', /writing-desk.*\.webp/)
+  await expect(page.locator('.work .project-meta').first()).toContainText('独立开发')
   await expect(page.locator('.entry')).toHaveCount(3)
   const resume = page.getByRole('button', { name: '查看简历' })
   await resume.click()
@@ -123,23 +135,29 @@ test('homepage puts articles and public projects first, with the profile and res
 
 test('homepage reflows through desktop, tablet and phone breakpoints', async ({ page }) => {
   await page.goto('/')
-  for (const [width, height] of [[320, 640], [390, 844], [520, 840], [700, 920], [701, 920],
+  for (const [width, height] of [[320, 640], [390, 844], [520, 840], [760, 920], [761, 920],
     [768, 1024], [850, 1024], [851, 1024], [1024, 768], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height })
     await checkWidth(page)
     const phone = width <= 760
     const entries = page.locator('.entry:visible')
-    await expect(entries).toHaveCount(phone ? 2 : 4)
+    await expect(entries).toHaveCount(4)
+    const lead = (await entries.first().boundingBox())!
+    const art = (await page.locator('.opening .illustration').boundingBox())!
+    const firstRow = (await entries.nth(1).boundingBox())!
+    expect(firstRow.y).toBeGreaterThan(lead.y + lead.height)
+    expect(firstRow.y).toBeGreaterThan(art.y + art.height)
     const last = (await entries.last().boundingBox())!
     const project = (await page.locator('.spotlight').boundingBox())!
     if (phone) {
+      expect(art.y).toBeGreaterThanOrEqual(lead.y + lead.height)
       expect(project.y).toBeGreaterThan(last.y + last.height)
       await expect(page.locator('.quick-about')).toBeVisible()
     } else {
       expect(project.x).toBeGreaterThan(last.x + last.width)
-      expect(project.y).toBeCloseTo((await entries.first().boundingBox())!.y, 0)
+      expect(project.y).toBeCloseTo(firstRow.y, 0)
+      await expect(page.locator('#project-title')).toBeInViewport()
     }
-    await expect(page.locator('#project-title')).toBeInViewport()
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.quick-about').click()
@@ -464,7 +482,7 @@ test('profile replaces samples for other browsers and hides blank contacts', asy
   await expect(visitor.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://example.com/github')
   await expect(visitor.locator('.timeline')).toHaveCount(0)
   await expect(visitor.locator('.text')).toContainText('编辑器')
-  await expect(visitor.locator('.skills')).toHaveText('Vue · Go · Redis · React · TypeScript')
+  await expect(visitor.locator('.skills li')).toHaveText(['Vue', 'Go', 'Redis', 'React', 'TypeScript'])
   await page.setViewportSize({ width: 360, height: 740 })
   await page.reload()
   await expect(page.getByLabel('姓名或昵称')).toHaveValue('周栖')

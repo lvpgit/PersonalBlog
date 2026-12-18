@@ -23,6 +23,14 @@ test('unknown code languages are escaped and JavaScript aliases keep highlightin
   assert.match(html, /hljs-keyword/)
 })
 
+test('line numbers keep blank lines and multiline highlighting out of copied code', () => {
+  const code = '/* first\n   second */\n\nconst value = 3;\n'
+  const { html } = renderMarkdown('~~~js\n' + code + '~~~')
+  assert.match(html, /data-wrap aria-pressed="true"/)
+  assert.deepEqual([...html.matchAll(/data-n="(\d+)"/g)].map(match => match[1]), ['1', '2', '3', '4'])
+  assert.equal(html.match(/<code>([\s\S]+?)<\/code>/)[1].replace(/<[^>]*>/g, ''), code)
+})
+
 test('image zoom preserves escaped descriptions and leaves linked images clickable', () => {
   const { html } = renderMarkdown('![图 "一" <示例>](flow.png)\n\n[![仓库](repo.png)](https://example.com)')
   assert.equal(html.match(/data-zoom/g)?.length, 1)

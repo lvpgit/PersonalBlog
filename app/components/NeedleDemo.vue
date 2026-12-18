@@ -41,16 +41,16 @@ function search(value: string) { query.value = input.value = value }
           </div>
         </div>
         <svg class="connection" aria-hidden="true" viewBox="0 0 180 84" preserveAspectRatio="none" fill="none">
-          <g stroke="#658de1" stroke-width="1.4">
+          <g stroke="#528898" stroke-width="1.4">
             <path :d="single ? 'M1 42H169' : 'M1 17C80 17 58 42 115 42H169 M1 67C80 67 58 42 115 42'" />
             <path d="M162 35L170 42L162 49" />
           </g>
-          <circle cx="111" cy="42" r="4.8" fill="#ff974e" stroke="#fff" stroke-width="2" />
+          <circle cx="111" cy="42" r="4.8" fill="var(--accent)" stroke="#fff" stroke-width="2" />
         </svg>
         <div>
           <h4>{{ single ? '查询结果' : '同时命中' }}</h4>
           <div class="answer">
-            <FileText v-if="matches.length" :size="42" :stroke-width="1.2" fill="#e1edff" />
+            <FileText v-if="matches.length" :size="42" :stroke-width="1.2" fill="var(--pale)" />
             <div v-if="matches.length">
               <strong>笔记 0{{ matches.join('、0') }}</strong>
               <small>{{ matches.length === 1 ? titles[matches[0]! - 1] : '共 ' + matches.length + ' 篇' }}</small>
@@ -65,30 +65,30 @@ function search(value: string) { query.value = input.value = value }
 </template>
 
 <style scoped>
-.lab { margin-top: 22px; border: 1px solid #c9d8f0; border-radius: 15px; background: linear-gradient(140deg, #f3f7ff, #edf4ff 52%, #f5f8fe); overflow: hidden; }
+.lab { margin-top: 22px; border: 1px solid var(--line); border-radius: 6px; background: var(--code); overflow: hidden; }
 .query { display: flex; align-items: center; gap: 29px; padding: 24px 30px 21px; }
-.queryline { display: flex; align-items: center; flex: 1; gap: 14px; padding: 0 10px 0 17px; min-width: 0; height: 49px; background: #fff; border-radius: 9px; color: #194fde; border: 1px solid #b7cbee; box-shadow: 0 4px 16px #1f53b108; }
-.queryline:focus-within { border-color: #476ee5; }
+.queryline { display: flex; align-items: center; flex: 1; gap: 14px; padding: 0 10px 0 17px; min-width: 0; height: 49px; background: #fff; border-radius: 9px; color: var(--accent); border: 1px solid var(--rule); box-shadow: 0 4px 16px #18394808; }
+.queryline:focus-within { border-color: var(--accent); }
 .queryline input { flex: 1; min-width: 0; color: var(--ink); outline: 0; border: 0; background: none; font-size: 17px; word-spacing: .6em; }
-#run { color: #5e7ba7; padding: 8px; }
+#run { color: var(--muted); padding: 8px; }
 .options { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; font-size: 14px; color: var(--muted); }
 .options button { color: var(--accent); height: 36px; white-space: nowrap; }
 .options button:hover { text-decoration: underline; text-underline-offset: 5px; }
-#flow { background: radial-gradient(#4e78be20 .8px, transparent 1px) center/15px 15px; position: relative; border-top: 1px solid #d4e0f3; }
+#flow { background: radial-gradient(#44788725 .8px, transparent 1px) center/15px 15px; position: relative; border-top: 1px solid var(--line); }
 .trip { display: grid; grid-template-columns: 1fr 1.35fr 1.3fr; min-height: 164px; padding: 21px 5.3% 25px; position: relative; align-items: start; }
 .trip > div { display: grid; align-content: space-between; gap: 8px; position: relative; }
 .trip h4 { font-weight: 400; font-size: 13px; color: var(--muted); margin: 0 0 2px; letter-spacing: .05em; }
 .trip .token, .trip .ids { display: flex; align-items: center; gap: 10px; height: 37px; }
 .token { color: var(--ink); font-weight: 600; font-size: 17px; }
-.token::after { content: ""; display: block; height: 1px; background: #82a4de; width: clamp(32px, 5vw, 66px); margin-left: 7px; }
-.token::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #296bed; }
-.ids span { position: relative; display: inline-grid; place-content: center; width: 40px; height: 29px; border: 1px solid #b8cbe9; background: #f9fcff; color: #587398; font: 15px var(--mono); border-radius: 6px; }
-.ids span.hit { border-color: #2b69f7; background: #e4edff; color: #104bd1; font-weight: 600; }
+.token::after { content: ""; display: block; height: 1px; background: var(--rule); width: clamp(32px, 5vw, 66px); margin-left: 7px; }
+.token::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.ids span { position: relative; display: inline-grid; place-content: center; width: 40px; height: 29px; border: 1px solid var(--rule); background: var(--paper); color: var(--muted); font: 15px var(--mono); border-radius: 6px; }
+.ids span.hit { border-color: var(--accent); background: var(--pale); color: var(--accent); font-weight: 600; }
 .connection { position: absolute; top: 55px; left: 46%; width: 15%; height: 81px; overflow: visible; }
 .trip .answer { height: 82px; display: flex; align-items: center; gap: 13px; }
-.answer > svg { color: #2561ec; flex: none; }
+.answer > svg { color: var(--accent); flex: none; }
 .answer strong { font: 600 20px/1.5 var(--sans); letter-spacing: 0; }
-.answer small { display: block; color: #46628c; font: 14px/1.7 var(--sans); margin-top: 2px; }
+.answer small { display: block; color: var(--secondary); font: 14px/1.7 var(--sans); margin-top: 2px; }
 .trip.single .answer { height: 39px; }
 .trip.single .connection { height: 38px; }
 .trip.single { min-height: 115px; }

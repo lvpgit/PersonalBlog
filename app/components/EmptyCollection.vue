@@ -6,7 +6,7 @@ import { ArrowLeft } from '@lucide/vue'
   <div class="empty-collection">
     <p><slot /></p>
     <NuxtLink class="text-link" to="/"><ArrowLeft :size="16" />返回首页</NuxtLink>
-    <img src="~/assets/mist.svg" width="502" height="270" alt="">
+    <img class="illustration" src="~/assets/landscape.webp" width="1983" height="793" alt="">
   </div>
 </template>
 
@@ -15,5 +15,8 @@ import { ArrowLeft } from '@lucide/vue'
 p { color: var(--secondary); }
 a { margin-top: 18px; font-size: 14px; }
 .text-link:hover svg { transform: translateX(-3px); }
-img { position: absolute; top: 50%; right: 0; transform: translateY(-50%); width: min(40%, 340px); height: auto; opacity: .72; }
+img { position: absolute; top: 50%; right: 0; transform: translateY(-50%); width: min(54%, 420px); height: auto; pointer-events: none; }
+@media (max-width: 600px) {
+  .illustration { position: static; transform: none; width: 100%; margin-top: 22px; }
+}
 </style>

@@ -67,7 +67,7 @@ usePublicHead(() => {
 .count { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .filter { min-width: 0; padding-bottom: 16px; overflow-wrap: anywhere; }
 .filter a { display: inline-flex; align-items: center; gap: 10px; padding: 7px 13px; min-height: 42px; background: var(--pale); color: var(--accent); border-radius: 8px; font-size: 14px; }
-.filter a:hover { background: #dce7fe; }
+.filter a:hover { background: var(--line); }
 @media (max-width: 450px) {
   .tabs { gap: 12px; }
   .tabs a { font-size: 14px; }

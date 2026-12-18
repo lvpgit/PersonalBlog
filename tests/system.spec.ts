@@ -70,6 +70,8 @@ test('site metadata, logo and featured project follow a save, including across b
   await expect(title).toHaveValue(visibleName)
   await expect(page.getByLabel('首页代表项目')).toHaveValue(project.id)
   await page.getByRole('button', { name: '恢复默认' }).click()
+  await expect(logo).toHaveAttribute('src', '/stamp.svg')
+  await expect(page.locator('.cover img')).toHaveAttribute('src', '/stamp.svg')
   await title.fill(initial.site.name)
   await page.getByLabel('网站副标题').fill(initial.site.headline)
   await page.getByLabel('网站简介').fill(initial.site.description)

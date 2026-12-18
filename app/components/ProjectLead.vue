@@ -18,15 +18,15 @@ defineProps<{ article: ArticleLink, direction?: string }>()
 .project-lead {
   container-type: inline-size;
   display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 9px 20px;
-  padding: 19px 22px; border-radius: 10px; background: linear-gradient(108deg, #e5efff, #eff5ff);
-  color: var(--ink); border: 1px solid #d5e3f9;
+  padding: 19px 22px; border-radius: 5px; background: var(--pale);
+  color: var(--ink); border: 1px solid var(--line);
 }
 .label, .arrow { color: var(--accent); }
 .label { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
 strong { min-width: 0; overflow-wrap: anywhere; font: 550 19px/1.6 var(--serif); }
 time { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .arrow { transition: transform .2s var(--ease); }
-.project-lead:hover { border-color: #9bb8f0; color: var(--accent); }
+.project-lead:hover { border-color: var(--accent); color: var(--accent); }
 .project-lead:hover .arrow { transform: translate(2px, -2px); }
 @container (max-width: 660px) {
   .label { grid-column: 1 / 3; grid-row: 1; font-size: 13px; }

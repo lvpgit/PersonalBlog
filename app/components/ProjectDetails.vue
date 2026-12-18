@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CodeXml, Files, FileText, Layers, ListFilter, Scissors, Search } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, ArrowUpRight, CodeXml, Files, FileText, Layers, ListFilter, Scissors, Search } from '@lucide/vue'
 import type { ArticleLink } from '~/utils/notebook'
 import type { Project } from '~/utils/portfolio'
 
@@ -13,12 +13,12 @@ const chapters = computed(() => {
   const outcome = { id: 'outcome', title: '项目成果', show: p.outcome || measured }
   return [
     ...(measured ? [outcome] : []),
-    { id: 'try', title: '检索演示', show: p.searchDemo },
-    { id: 'progress', title: '我的贡献与进展', show: p.note && !p.searchDemo },
-    { id: 'structure', title: '系统架构', show: p.architecture || p.diagram || p.searchDemo },
+    { id: 'progress', title: '个人贡献', show: p.note },
     { id: 'update', title: '技术难点', show: p.challenge || p.searchDemo },
+    { id: 'try', title: '检索演示', show: p.searchDemo },
+    { id: 'structure', title: '系统架构', show: p.architecture || p.diagram || p.searchDemo },
     ...(!measured ? [outcome] : []),
-    { id: 'log', title: '开发记录', show: props.records.length || (p.searchDemo && p.note) },
+    { id: 'log', title: '开发记录', show: props.records.length },
   ].filter(item => item.show)
 })
 const showCode = ref(false)
@@ -31,11 +31,14 @@ void addDocument(long id, List<String> words) {
              .add(id);
     }
 }`
-const current = ref(chapters.value[0]?.id)
+const current = ref<string>()
+const progress = ref(0)
 function markChapter() {
-  const atEnd = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+  const distance = document.documentElement.scrollHeight - window.innerHeight
+  progress.value = distance > 0 ? Math.min(100, Math.round(window.scrollY / distance * 100)) : 100
+  const atEnd = window.scrollY > 0 && window.scrollY >= distance - 4
   const here = chapters.value.findLast(item => (document.getElementById(item.id)?.getBoundingClientRect().top ?? Infinity) < window.innerHeight * .28)
-  current.value = atEnd ? chapters.value.at(-1)?.id : (here ?? chapters.value[0])?.id
+  current.value = atEnd ? chapters.value.at(-1)?.id : here?.id
 }
 
 onMounted(() => {
@@ -52,51 +55,43 @@ watch(chapters, markChapter, { flush: 'post' })
 
 <template>
   <Showcase :title="project.name" :subtitle="project.title" :image="project.cover">
-    <template v-if="!project.cover" #art><ProjectArt class="symbol" :project="project.id" /></template>
-    <template #kicker>
-      <NuxtLink class="text-link" to="/projects"><ArrowLeft :size="17" />全部项目</NuxtLink>
-      <em v-if="project.searchDemo">示例项目</em>
+    <template #actions>
+      <NuxtLink class="back" to="/projects"><ArrowLeft :size="17" />全部项目</NuxtLink>
+      <slot />
     </template>
-    <template v-if="project.summary" #summary><p>{{ project.summary }}</p></template>
-    <template #meta>
+    <template #art>
+      <img v-if="project.searchDemo" class="intersection" src="~/assets/intersection.svg" alt="笔记 01、02 包含分词，02、03 包含排序，同时命中的是 02。">
+      <ProjectArt v-else class="symbol" :project="project.id" />
+    </template>
+    <template #kicker>
       <div class="meta">
         <span>{{ project.status }}</span>
-        <span v-if="project.period" class="period">{{ project.period }}</span>
         <span v-if="project.role">{{ project.role }}</span>
-        <span v-if="!chapters.length && stack">{{ stack }}</span>
+        <em v-if="project.searchDemo">示例项目</em>
       </div>
-      <div v-if="chapters.length && stack" class="small-stack">{{ stack }}</div>
     </template>
-    <template v-if="project.searchDemo || project.snippet || project.repo || project.demo || $slots.default" #links>
-      <a v-if="project.searchDemo" class="bright" href="#try"><Search :size="18" />试试检索 <ArrowDown :size="16" /></a>
+    <template v-if="project.summary" #summary><p>{{ project.summary }}</p></template>
+    <template v-if="stack || project.period" #meta>
+      <div class="stack">
+        <span v-if="stack">{{ stack }}</span>
+        <span v-if="project.period" class="period">{{ project.period }}</span>
+      </div>
+    </template>
+    <template v-if="project.searchDemo || project.snippet || project.repo || project.demo" #links>
+      <a v-if="project.searchDemo" class="bright" href="#try"><Search :size="18" />试试检索</a>
       <a v-if="project.repo" class="text-link" :href="project.repo" target="_blank" rel="noopener noreferrer">查看源码 <ArrowUpRight :size="16" /></a>
       <a v-if="project.demo" class="text-link" :href="project.demo" target="_blank" rel="noopener noreferrer">在线演示 <ArrowUpRight :size="16" /></a>
       <button v-if="project.snippet || project.searchDemo" @click="showCode = true">
         <CodeXml :size="19" />{{ project.snippet ? '查看代码片段' : '查看示例代码' }}
       </button>
-      <slot />
     </template>
 
     <ProjectLead v-if="lead" :article="lead" class="highlight" />
-    <div v-if="chapters.length" class="case" :class="{ simple: chapters.length === 1 && !stack }">
-      <aside v-if="chapters.length > 1 || stack">
-        <div class="guide">
-          <template v-if="chapters.length > 1">
-            <div class="guide-title">项目目录</div>
-            <nav aria-label="项目目录">
-              <a v-for="(item, index) in chapters" :key="item.id" :href="'#' + item.id"
-                :aria-current="current === item.id ? 'location' : undefined"><span>0{{ index + 1 }}</span>{{ item.id === 'progress' ? '个人贡献' : item.title }}</a>
-            </nav>
-          </template>
-          <div v-if="stack" class="used">
-            <div class="guide-title">技术栈</div>
-            <div>{{ stack }}</div>
-          </div>
-        </div>
-      </aside>
+    <div v-if="chapters.length" class="case" :class="{ simple: chapters.length === 1 }">
+      <ChapterGuide v-if="chapters.length > 1" title="项目目录" :chapters="chapters" :active="current" :progress="progress" />
       <div class="chapters">
         <section v-for="item in chapters" :id="item.id" :key="item.id">
-          <h2 class="rule-title">
+          <h2>
             {{ item.title }}
             <small v-if="item.id === 'log' && records.length">{{ records.length }} 篇</small>
           </h2>
@@ -145,7 +140,6 @@ watch(chapters, markChapter, { flush: 'post' })
             <p v-if="project.outcome">{{ project.outcome }}</p>
           </template>
           <template v-else>
-            <p v-if="project.searchDemo && project.note">{{ project.note }}</p>
             <PostList v-if="records.length" :articles="records" :lead-id="lead?.id" terse />
           </template>
         </section>
@@ -164,12 +158,17 @@ watch(chapters, markChapter, { flush: 'post' })
 </template>
 
 <style scoped>
-.symbol { float: right; width: 28%; margin: 2% 2% 16px 5%; --art-background: none; }
-.meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 21px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.meta span:first-child { display: flex; align-items: center; gap: 9px; color: var(--accent); }
-.meta span:first-child::before { content: ''; height: 7px; width: 7px; border-radius: 100%; background: #2869f3; box-shadow: 0 0 0 3px #e4edff; }
-.meta span + span { padding-left: 18px; border-left: 1px solid #b6c8e5; line-height: 1.2; }
-.meta .period { font-variant-numeric: tabular-nums; }
+.symbol { justify-self: center; width: 82%; --art-background: none; }
+.intersection { width: 100%; max-width: 495px; justify-self: center; }
+.meta, .stack { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px; overflow-wrap: anywhere; }
+.meta span:first-child { display: flex; align-items: center; gap: 10px; }
+.meta span:first-child::before { content: ''; height: 6px; width: 6px; border-radius: 50%; background: currentColor; }
+.meta span + span::before { content: '·'; margin-right: 14px; }
+.stack { color: var(--muted); font-size: 14px; margin-top: 15px; word-spacing: .25em; }
+.period { font-variant-numeric: tabular-nums; word-spacing: normal; }
+.stack span + span::before { display: inline-block; content: ''; width: 18px; vertical-align: middle; height: 1px; background: var(--rule); margin-right: 14px; }
+.bright { background: var(--accent); color: white; border-radius: 4px; padding-inline: 15px; }
+.bright:hover { background: var(--ink); color: white; }
 .highlight { margin: -13px 0 34px; }
 .metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 18px; margin: 24px 0 16px; overflow-wrap: anywhere; }
 .metrics > div + div { border-left: 1px solid var(--line); padding-left: clamp(14px, 2vw, 32px); }
@@ -177,41 +176,30 @@ watch(chapters, markChapter, { flush: 'post' })
 .metrics dd { margin-top: 6px; }
 .metrics dd:first-of-type { font: 560 clamp(22px, 2vw, 29px)/1.4 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--accent); }
 .metrics .context { font-size: 13px; line-height: 1.7; color: var(--muted); }
+.case { display: grid; grid-template-columns: 205px minmax(0, 1fr); column-gap: 10%; padding-top: 45px; border-top: 1px solid var(--rule); }
 .case.simple { display: block; }
-.guide, .small-stack { overflow-wrap: anywhere; }
-.used:first-child { margin: 0; }
-.chapters [data-zoom] { margin-top: 20px; }
-.chapters p { white-space: pre-line; }
+.simple .chapters { max-width: 740px; }
+.chapters { counter-reset: part; overflow-wrap: anywhere; }
+.chapters section + section { border-top: 1px solid var(--line); padding-top: 32px; margin-top: 38px; }
+.chapters h2 { display: flex; align-items: center; gap: 15px; font-size: 23px; margin-bottom: 14px; }
+.chapters h2::before { counter-increment: part; content: counter(part, decimal-leading-zero); font: 14px var(--mono); color: var(--accent); }
+.chapters h2 small { color: var(--muted); font: 14px var(--sans); }
+.chapters h3 { margin: 18px 0 10px; font-size: 19px; }
+.chapters p { color: var(--secondary); font: 500 17px/1.95 var(--serif); white-space: pre-line; text-wrap: pretty; }
 .chapters p + p { margin-top: 12px; }
-pre { overflow: auto; margin: 23px 0; padding: 15px; background: #ebf1ff; color: var(--ink); border-radius: 8px; }
+.chapters [data-zoom] { margin-top: 20px; }
+pre { overflow: auto; margin: 23px 0; padding: 15px; background: var(--code); color: var(--ink); border-radius: 5px; }
 code { font: 15px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.case { display: grid; grid-template-columns: 18% minmax(0, 1fr); gap: 6%; padding-top: 42px; border-top: 1px solid var(--line); }
-.guide { position: sticky; top: 32px; }
-.guide-title { font: 540 17px/1.6 var(--serif); }
-.guide nav { display: flex; flex-direction: column; margin-top: 22px; }
-.guide a { display: flex; align-items: center; gap: 17px; line-height: 42px; font-size: 15px; position: relative; color: var(--secondary); border-left: 1px solid var(--line); padding-left: 19px; }
-.guide a span { font: 14px var(--sans); color: var(--muted); }
-.guide a:is(:hover, [aria-current]), .guide a[aria-current] span { color: var(--accent); }
-.guide a[aria-current]::before { content: ''; position: absolute; inset: 5px auto 5px -1.5px; background: var(--accent); width: 2px; }
-.guide a[aria-current] { font-weight: 600; }
-.small-stack { display: none; }
-.used { margin-top: 37px; }
-.used > div + div { font: 15px/1.6 var(--sans); color: var(--muted); margin-top: 10px; }
-.chapters .rule-title { margin-bottom: 17px; }
-.rule-title small { color: var(--muted); font: 14px var(--sans); margin-left: -9px; }
-.chapters p { color: var(--secondary); font-size: 17px; line-height: 1.94; text-wrap: pretty; }
-.chapters section + section { margin-top: 59px; }
-.chapters h3 { margin: 20px 0 12px; font: 540 21px/1.6 var(--serif); }
-.diagram { margin-top: 22px; padding: 21px 30px; background: linear-gradient(120deg, #e8f0feaa, #f3f8ffcc); border-radius: 11px; border: 1px solid #d5e2f3; }
+.diagram { margin-top: 22px; padding: 21px 30px; background: var(--code); border-radius: 5px; border: 1px solid var(--line); }
 .diagram > div { display: grid; grid-template-columns: 60px 1fr .6fr 1fr .6fr 1fr; align-items: center; gap: 13px; padding: 12px 0; }
 .diagram em { font-style: normal; color: var(--muted); font-size: 14px; letter-spacing: .08em; }
 .diagram span { display: flex; gap: 12px; justify-content: center; align-items: center; font-weight: 500; }
-.diagram i { height: 1px; background: #94afdb; position: relative; }
-.diagram i::after { content: ''; width: 7px; height: 7px; transform: rotate(45deg); border-top: 1px solid #94afdb; border-right: 1px solid #94afdb; position: absolute; right: 1px; top: -3.5px; }
+.diagram i { height: 1px; background: var(--rule); position: relative; }
+.diagram i::after { content: ''; width: 7px; height: 7px; transform: rotate(45deg); border-top: 1px solid var(--rule); border-right: 1px solid var(--rule); position: absolute; right: 1px; top: -3.5px; }
 .diagram svg { color: var(--accent); }
-.comparison { flex-wrap: wrap; margin: 21px 0 22px; border-left: 2px solid var(--accent); padding: 13px 0 13px 22px; display: flex; align-items: center; color: var(--secondary); gap: 25px; background: linear-gradient(90deg, #e8f1fe, transparent); }
+.comparison { flex-wrap: wrap; margin: 21px 0 22px; border-radius: 5px; padding: 16px 20px; display: flex; align-items: center; color: var(--secondary); gap: 25px; background: var(--code); }
 .comparison > span { font-size: 14px; color: var(--accent); }
-.comparison > div { display: flex; align-items: center; gap: 13px; font-size: 15px; }
+.comparison > div { margin-left: auto; display: flex; align-items: center; gap: 13px; font-size: 15px; }
 .comparison b { color: var(--ink); font-weight: 500; }
 .comparison strong { font-family: var(--mono); color: var(--accent); font-size: 17px; }
 @media (max-width: 1230px) {
@@ -221,19 +209,14 @@ code { font: 15px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhe
   .comparison { gap: 15px; }
 }
 @media (max-width: 1000px) {
-  .case { display: block; padding-top: 0; }
-  .case:not(:has(nav)) { padding-top: 26px; }
-  .case aside { position: sticky; top: 0; z-index: 2; margin-bottom: 30px; background: #fafbfdf2; backdrop-filter: blur(16px); }
-  .guide { position: static; border-bottom: 1px solid var(--line); }
-  .guide nav { flex-direction: row; gap: 24px; margin: 0; }
-  .guide-title, .used, .case aside:not(:has(nav)) { display: none; }
-  .small-stack { display: block; color: var(--secondary); font: 14px/1.7 var(--sans); margin-top: 8px; }
-  .guide a { gap: 7px; padding: 0; border: none; line-height: 52px; }
-  .guide a[aria-current]::before { inset: auto 0 -1px; width: 100%; height: 2px; }
-  .chapters section { scroll-margin-top: 42px; }
+  .case { display: block; max-width: 714px; margin-inline: auto; border: none; padding-top: 0; }
+  .case.simple { border-top: 1px solid var(--line); padding-top: 26px; }
+  .chapters section { scroll-margin-top: 38px; }
   .chapters p { font-size: 16px; }
 }
-@media (max-width: 700px) {
+@media (max-width: 760px) {
+  .symbol, .intersection { width: 100%; max-width: 420px; align-self: center; }
+  .symbol { max-width: 270px; }
   .highlight { margin: -9px 0 25px; }
   .metrics { grid-auto-flow: row; margin: 16px 0; gap: 12px; }
   .metrics > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: baseline; gap: 4px 12px; }
@@ -241,32 +224,23 @@ code { font: 15px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhe
   .metrics dd { margin: 0; }
   .metrics dd:first-of-type { text-align: right; font-size: 19px; }
   .metrics .context { grid-column: 1 / -1; }
-  .meta { font-size: 13px; gap: 7px 12px; }
-  .meta span + span { padding-left: 12px; }
+  .meta, .stack { font-size: 13px; gap: 6px 11px; }
+  .stack { margin-top: 10px; }
+  .meta span + span::before, .stack span + span::before { margin-right: 11px; }
   code { font-size: 13px; }
   pre { margin: 15px 0; }
-  .symbol { width: 22%; max-width: 78px; margin: 0 0 0 12px; }
-  .case aside { margin-bottom: 24px; }
-  .guide nav { justify-content: space-between; gap: 8px; }
-  .guide a { font-size: 14px; line-height: 50px; white-space: nowrap; }
-  .guide a span { display: none; }
-  .small-stack { font-size: 13px; }
-  .chapters .rule-title { margin-bottom: 11px; }
-  .chapters p { font-size: 15px; line-height: 1.86; }
-  .chapters section + section { margin-top: 38px; }
-  .chapters h3 { font-size: 19px; margin: 13px 0 8px; }
+  .chapters h2 { font-size: 20px; margin-bottom: 10px; }
+  .chapters p { font-size: 15.5px; line-height: 1.9; }
+  .chapters section + section { margin-top: 26px; padding-top: 24px; }
+  .chapters h3 { font-size: 17px; margin: 13px 0 8px; }
   .diagram { margin-top: 17px; padding: 10px 12px; }
   .diagram > div { grid-template-columns: 2.3em 1fr .31fr 1fr .31fr 1fr; gap: 5px; font-size: 13px; padding-block: 10px; }
   .diagram span { flex-direction: column; gap: 6px; letter-spacing: 0; white-space: nowrap; }
   .diagram em { font-size: 12px; }
-  .comparison { margin: 18px 0; padding: 11px 0 11px 14px; flex-wrap: wrap; gap: 7px 15px; }
+  .comparison { margin: 18px 0; padding: 11px 14px; flex-wrap: wrap; gap: 7px 15px; }
   .comparison > span { font-size: 13px; }
   .comparison > b, .comparison > div { font-size: 14px; }
   .comparison > div { width: 100%; gap: 11px; }
-}
-@media (max-width: 390px) {
-  .guide nav { gap: 0 4px; }
-  .guide a { font-size: clamp(12px, 3.75vw, 14px); }
 }
 @media (max-width: 370px) {
   .diagram > div { font-size: 12px; gap: 3px; }

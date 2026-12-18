@@ -64,39 +64,52 @@ button[data-zoom] { position: relative; display: block; max-width: 100%; margin-
 .inner { width: min(var(--inner-width, 1100px), 100% - 2 * var(--gutter)); margin-inline: auto; padding-block: clamp(44px, 6vw, 96px) 82px; }
 .public-site, .draft-preview { --sans: "Noto Sans SC Variable", var(--system-sans); }
 .public-site {
-  --paper: #fafbfd;
-  --ink: #1a263a;
-  --secondary: #35445b;
-  --muted: #5e6c82;
-  --line: #dce3ee;
-  --hairline: #e6ebf3;
-  --accent: #315bc3;
-  --site-width: 1040px;
-  --gutter: clamp(22px, 6.4vw, 92px);
-  --inner-width: 790px;
+  --paper: #f8fbfe;
+  --ink: #172f42;
+  --secondary: #3d5365;
+  --muted: #586f80;
+  --line: #d6e1e9;
+  --rule: #b7cbd8;
+  --hairline: #e0e9ef;
+  --accent: #0e6174;
+  --pale: #e6f1f6;
+  --code: #eef4f9;
+  --site-width: 1100px;
+  --gutter: clamp(32px, 6vw, 90px);
+  --inner-width: 820px;
   color: var(--ink);
   background: var(--paper);
   font: 400 16px/1.75 var(--sans);
 }
-.public-site :where(h1, h2, h3, h4) { font-family: var(--serif); font-weight: 540; letter-spacing: -.012em; }
-.public-site .heading { font: 540 clamp(32px, 3.15vw, 42px)/1.45 var(--serif); letter-spacing: -.012em; }
-.public-site .numerals { font-family: inherit; letter-spacing: .01em; }
-:where(.public-site) .inner { padding-block: clamp(40px, 4.7vw, 72px) 90px; }
-.public-site .rule-title { letter-spacing: 0; }
-.title-line {
-  --title-gap: 40px;
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px var(--title-gap);
-  overflow: clip; overflow-wrap: anywhere;
+.public-site .icon-button:hover { background: var(--pale); }
+.public-site ::selection { background: #cde5ee; color: var(--ink); }
+.public-site :where(h1, h2, h3, h4) { font-family: var(--serif); font-weight: 600; }
+.public-site .heading { font: 650 clamp(30px, 3vw, 38px)/1.45 var(--serif); }
+.public-site .numerals { font-family: "Times New Roman", var(--serif); letter-spacing: .025em; }
+:where(.public-site) .inner { padding-block: 42px 62px; }
+.public-site .illustration { mix-blend-mode: multiply; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 93%, transparent); }
+.public-site .eyebrow {
+  display: inline-flex; align-items: center; gap: 12px; color: var(--accent); font: 600 14px/1.5 var(--serif); letter-spacing: .12em;
 }
-.title-line span { position: relative; color: var(--muted); }
-/* 副标题换行时，分隔线随之移出标题行左边界。 */
-.title-line span::before {
-  content: ''; position: absolute; top: .4em; left: calc(var(--title-gap) / -2);
-  height: 1em; border-left: 1px solid #bec9d9;
+.public-site .eyebrow::before { content: ''; width: 24px; height: 1px; background: currentColor; }
+.public-site .section-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); padding-bottom: 17px;
 }
-@media (max-width: 750px) {
-  .title-line { --title-gap: 21px; }
-  .title-line span { font-size: 14px; }
+.section-title h2 { font-size: 23px; letter-spacing: .08em; }
+.section-title a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; color: var(--muted); font-size: 13px; }
+.section-title a:hover { color: var(--accent); }
+.section-title svg { transition: transform .22s var(--ease); }
+.section-title a:hover svg { transform: translateX(3px); }
+@media (max-width: 990px) {
+  .public-site { --gutter: 4.8vw; }
+}
+@media (max-width: 760px) {
+  .public-site { --gutter: clamp(18px, 5.65vw, 36px); }
+  .public-site .eyebrow { font-size: 12px; }
+  .public-site .section-title { padding-bottom: 10px; }
+  .section-title h2 { font-size: 20px; }
+  .section-title a { font-size: 12.5px; }
 }
 .numerals { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
 .heading { font: 650 clamp(36px, 4.8vw, 72px)/1.3 var(--serif); letter-spacing: -.035em; }
@@ -135,9 +148,8 @@ button[data-zoom] { position: relative; display: block; max-width: 100%; margin-
 .rule-title::after { content: ''; height: 1px; background: var(--line); flex: 1; }
 @media (max-width: 700px) {
   :root { --bar: 66px; --gutter: clamp(18px, 5.7vw, 32px); }
-  .public-site { --gutter: clamp(20px, 6vw, 42px); }
   .inner { padding-block: 34px 52px; }
-  :where(.public-site) .inner { padding-block: 28px 65px; }
+  :where(.public-site) .inner { padding-block: 20px 48px; }
   .back { margin-bottom: 20px; }
   .field input, .field select, .field textarea { font-size: 16px; }
   .tabs { gap: 20px; }

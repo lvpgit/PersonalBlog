@@ -81,7 +81,7 @@ test('only public sections appear as the first project, article and profile are 
   await expect(guest.locator('.panels section')).toHaveCount(1)
   await expect(guest.locator('.spotlight')).toContainText(project.name)
   await guest.locator('.spotlight').click()
-  await expect(guest.locator('.meta')).toContainText('Go · SQLite')
+  await expect(guest.locator('.stack')).toContainText('Go · SQLite')
   await expect(guest.locator('#log')).toHaveCount(0)
 
   const record = { id: 'index', project: project.id, title: '读懂 Map<K, V> & "索引"', body: '先看 **索引**，再看 `Map`。' }

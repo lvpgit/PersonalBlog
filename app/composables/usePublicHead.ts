@@ -1,4 +1,4 @@
-import defaultImage from '~/assets/project-orbit.webp'
+import defaultImage from '~/assets/landscape.webp'
 
 interface PublicPage {
   path: string
@@ -31,7 +31,7 @@ export function usePublicHead(read: () => PublicPage | null | undefined) {
     const title = current.title || name + ' · ' + headline
     const description = current.description?.trim() || site.value.description || headline
     const image = new URL(current.image || defaultImage, origin).href
-    const alt = current.image ? current.imageAlt || title : '蓝色环面与橙色轨迹'
+    const alt = current.image ? current.imageAlt || title : '青山、薄雾与湖上的小舟'
     const published = current.published
     return {
       title: current.title,
@@ -40,6 +40,7 @@ export function usePublicHead(read: () => PublicPage | null | undefined) {
         { rel: 'alternate', type: 'application/rss+xml', title: name + ' RSS', href: rssUrl },
       ],
       meta: [
+        { name: 'theme-color', content: '#f8fbfe' },
         { name: 'robots', content: allowIndex && !current.noindex ? 'index, follow' : 'noindex, nofollow' },
         { name: 'description', content: description },
         { property: 'og:site_name', content: name },

@@ -26,15 +26,18 @@ md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index) => {
     ? hljs.highlight(token.content, { language: name, ignoreIllegals: true }).value
     : md.utils.escapeHtml(token.content)
   const count = token.content.replace(/\n$/, '').split('\n').length
-  const numbers = Array.from({ length: count }, (_, line) => line + 1).join('\n')
+  // 行号随源码行定位，折行后仍然对齐，复制时只包含源码。
+  let line = 0
+  const numbered = code.replace(/^/gm, () =>
+    line < count ? `<span class="line-no" data-n="${++line}" aria-hidden="true"></span>` : '')
   const fold = count > 16
-  return `<div class="code-block${fold ? ' folded' : ''}">
+  return `<div class="code-block wrapped${fold ? ' folded' : ''}">
     <div class="code-label">
       <span>${md.utils.escapeHtml(name)}</span>
-      <button type="button" data-wrap aria-pressed="false">自动换行</button>
+      <button type="button" data-wrap aria-pressed="true">自动换行</button>
       <button type="button" data-copy>复制代码</button>
     </div>
-    <pre tabindex="0"><span class="code-gutter" aria-hidden="true">${numbers}</span><code>${code}</code></pre>
+    <pre tabindex="0" style="--digits: ${Math.max(2, String(count).length)}ch"><code>${numbered}</code></pre>
     ${fold ? `<button type="button" data-fold="${count}" aria-expanded="false">展开全部 ${count} 行</button>` : ''}
   </div>`
 }

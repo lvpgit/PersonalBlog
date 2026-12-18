@@ -108,8 +108,8 @@ defineExpose({ open })
 </template>
 
 <style scoped>
-dialog { padding: 0; border: 0; background: #fcfdff; width: min(630px, 92vw); max-height: 84dvh; margin: 11dvh auto auto;
-  border-radius: 19px; color: var(--ink); box-shadow: 0 24px 100px #13275040; }
+dialog { padding: 0; border: 0; background: var(--paper); width: min(630px, 92vw); max-height: 84dvh; margin: 11dvh auto auto;
+  border-radius: 10px; color: var(--ink); box-shadow: 0 24px 100px #13275040; }
 dialog::backdrop { background: #192e5544; backdrop-filter: blur(9px); }
 .search-field { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 22px; border-bottom: 1px solid var(--line); }
 input { flex: 1; min-width: 0; border: none; padding: 7px 0; outline: none; background: transparent; font-size: 17px; }
@@ -123,10 +123,10 @@ small { color: var(--muted); font-size: 12px; }
 p, footer { color: var(--muted); font-size: 13px; padding: 14px 22px 8px; }
 footer { text-align: right; font-size: 12px; padding-block: 12px; border-top: 1px solid var(--hairline); }
 #matches { max-height: 46dvh; overflow-y: auto; padding: 0 10px 9px; }
-a { display: flex; gap: 13px; align-items: center; padding: 12px; border-radius: 9px; font-size: 15px; }
+a { display: flex; gap: 13px; align-items: center; padding: 12px; border-radius: 5px; font-size: 15px; }
 .more { color: var(--accent); margin: 0 10px 6px; font-size: 14px; }
 a span { flex: 1; overflow-wrap: anywhere; }
-a[aria-selected=true] { color: var(--accent); background: #eaf1ff; }
+a[aria-selected=true] { color: var(--accent); background: var(--pale); }
 .empty { font-size: 14px; padding: 32px 16px 50px; }
 @media (max-width: 700px) {
   footer { display: none; }

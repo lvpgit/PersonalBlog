@@ -23,7 +23,7 @@ const open = ref(false)
 <style scoped>
 .subscription { max-width: 490px; font: 14px/1.8 var(--sans); }
 p { color: var(--secondary); text-wrap: balance; }
-.address { font: 14px/1.6 var(--mono); overflow-wrap: anywhere; padding: 12px 14px; margin: 17px 0 9px; border-radius: 8px; background: #edf2fb; user-select: all; }
+.address { font: 14px/1.6 var(--mono); overflow-wrap: anywhere; padding: 12px 14px; margin: 17px 0 9px; border-radius: 5px; background: var(--code); user-select: all; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
 .actions a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); min-height: 44px; }
 @media (max-width: 450px) {

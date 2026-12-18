@@ -83,27 +83,29 @@ onMounted(() => {
 
 <style scoped>
 .reading {
-  --gap: clamp(50px, 7.2vw, 104px);
-  --inner-width: calc(var(--reading-width) + 220px + var(--gap));
-  padding-top: clamp(20px, 2vw, 38px);
+  --reading-width: 684px;
+  --inner-width: 978px;
+  padding-top: 14px;
 }
 .reading:not(.focused) article {
-  display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto 1fr auto;
-  column-gap: var(--gap); align-items: start;
+  display: grid; grid-template-columns: 190px minmax(0, var(--reading-width)); grid-template-rows: auto 1fr auto;
+  justify-content: space-between; column-gap: 7.5%; align-items: start;
 }
-.reader-guide { grid-column: 2; grid-row: 1 / 4; }
-#reading-actions { display: flex; align-items: center; gap: 16px; max-width: var(--reading-width); margin-bottom: 16px; }
+.reading :deep(.article-heading) { grid-column: 1 / -1; }
+.reader-guide { grid-column: 1; grid-row: 2 / 4; }
+#reading-actions { display: flex; align-items: center; gap: 16px; margin-bottom: 23px; }
 .back { min-height: 44px; margin: 0 auto 0 0; }
 /* 仅为章节留出跳转间距，避免聚焦顶部悬停按钮时浏览器滚动整页。 */
 :global(html:has(.reading)) { scroll-padding-top: 0; }
 .reading :deep(.prose [id]) { scroll-margin-top: 32px; }
-footer { max-width: var(--reading-width); margin-top: 28px; border-top: 1px solid var(--line); padding-top: 24px; }
+footer { max-width: var(--reading-width); margin: 28px 0 0 auto; border-top: 1px solid var(--line); padding-top: 24px; }
 .reading.focused { max-width: var(--reading-width); }
+.focused :deep(.article-heading .artwork) { display: none; }
 .focused #reading-actions { display: none; }
 :global(.public-site:has(.reading.focused) > :is(.topbar, .bottom)) { display: none; }
-:global(.public-site:has(.reading.focused)) { background: #fbfcfe; }
+:global(.public-site:has(.reading.focused)) { background: var(--paper); }
 @media (max-width: 1000px) {
-  .reading { max-width: var(--reading-width); padding-top: 6px; }
+  .reading { max-width: var(--reading-width); padding-top: 12px; }
   .reading:not(.focused) article { display: block; }
   .reading :deep(.article-heading) { border: 0; padding-bottom: 0; margin-bottom: 18px; }
   #reading-actions { margin-bottom: 8px; }

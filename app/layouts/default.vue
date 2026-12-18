@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, ChevronDown, Menu, Search, SquarePen, X } from '@lucide/vue'
+import { ArrowUpRight, Menu, Search, SquarePen, X } from '@lucide/vue'
 import { navigation } from '~/data/site'
 
 const props = defineProps<{ previewPath?: string }>()
@@ -75,17 +75,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="public-site" :class="{ 'is-home': isHome }">
+  <div class="public-site">
     <a href="#content" class="skip-link">跳到主要内容</a>
     <header class="topbar shell">
-      <SiteMark />
-      <span v-if="isHome" class="site-headline">{{ site.headline }}</span>
+      <SiteMark stamp />
+      <span v-if="site.headline" class="site-headline">{{ site.headline }}</span>
       <div class="navigation">
-        <NuxtLink v-if="isHome" class="quick-about" to="/about" @click="menuOpen = false">{{ about }}</NuxtLink>
+        <NuxtLink class="quick-about" to="/about" :aria-current="path === '/about' ? 'page' : undefined" @click="menuOpen = false">{{ about }}</NuxtLink>
         <button ref="menuButton" class="menu-toggle" :disabled="!ready" aria-controls="main-nav" :aria-expanded="menuOpen"
           :aria-label="menuOpen ? '关闭导航' : '打开导航'" @click="menuOpen = !menuOpen">
-          <component :is="menuOpen ? X : Menu" v-if="isHome" :size="20" />
-          <template v-else>{{ links.find(link => link.current)?.label || '导航' }} <ChevronDown :size="16" /></template>
+          <component :is="menuOpen ? X : Menu" :size="20" />
         </button>
         <nav id="main-nav" :class="{ expanded: menuOpen }" aria-label="主导航">
           <NuxtLink v-for="link in links" :key="link.to" :to="link.to"
@@ -96,7 +95,7 @@ onUnmounted(() => {
         </nav>
         <button class="search-button" :disabled="!ready || !!previewPath" aria-label="搜索文章和项目" aria-keyshortcuts="Control+k Meta+k"
           :title="'搜索 (' + shortcut + ')'" @click="openSearch">
-          <Search :size="18" :stroke-width="1.7" /><span>搜索</span><kbd>{{ shortcut }}</kbd>
+          <Search :size="18" :stroke-width="1.7" />
         </button>
       </div>
     </header>
@@ -117,96 +116,62 @@ onUnmounted(() => {
 
 <style scoped>
 .public-site { min-height: 100svh; display: flex; flex-direction: column; }
-.is-home {
-  --site-width: 1080px; --gutter: 6vw; --ink: #192e4a; --muted: #596b84; --line: #dce4f0;
-  background: linear-gradient(163deg, #f5f8ff, #fbfcff 56%, #f9fbfe);
-}
-.is-home .topbar { height: 102px; border-bottom: 1px solid var(--line); }
-.is-home .topbar .site-mark { font: 750 25px/1.35 var(--serif); letter-spacing: .03em; }
+main { flex: 1; }
+.topbar { height: 108px; position: relative; z-index: 4; display: flex; align-items: center; }
+.topbar .site-mark { font: 760 28px/1.25 var(--serif); letter-spacing: .05em; gap: 12px; }
 .site-headline {
-  font-size: 13px; letter-spacing: .05em; color: var(--muted); max-width: 20vw; line-height: 1.4;
-  margin-left: 20px; padding-left: 20px; border-left: 1px solid #ccdaeb;
+  font: 14px/1.3 var(--serif); letter-spacing: .16em; color: var(--muted); max-width: 21vw;
+  margin-left: 13px; padding-left: 14px; border-left: 1px solid var(--line);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.is-home nav a { font-size: 14px; }
-.is-home .bottom { font-size: 12px; padding-block: 15px 18px; }
-.topbar { height: 96px; position: relative; z-index: 4; display: flex; align-items: center; }
-.topbar .site-mark { font-size: 22px; font-weight: 640; letter-spacing: .015em; }
 .navigation {
   container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: flex-end;
-  flex: 1; min-width: 136px; height: 100%; color: var(--secondary);
+  flex: 1; min-width: 148px; height: 100%;
 }
 nav, .search-button { display: flex; align-items: center; }
-nav { gap: 34px; margin-left: 14px; }
-nav a { position: relative; padding: 10px 0; font-size: 15px; }
-nav a[aria-current] { color: var(--accent); }
+nav { gap: clamp(22px, 2.65vw, 41px); margin-left: 14px; font: 560 15px/1.6 var(--serif); }
+nav a { position: relative; padding-block: 10px; white-space: nowrap; }
+nav a[aria-current], .quick-about[aria-current] { color: var(--accent); font-weight: 650; }
 nav a::after {
-  content: ''; position: absolute; inset: auto 0 2px; height: 2px; border-radius: 2px;
+  content: ''; position: absolute; inset: auto 0 5px; height: 1px;
   background: var(--accent); transform: scaleX(0); transition: transform .2s var(--ease);
 }
-nav a[aria-current]::after, nav a:hover::after { transform: scaleX(1); }
-.search-button {
-  gap: 8px; min-height: 38px; margin-left: 32px; padding: 0 8px 0 12px; font-size: 14px;
-  border: 1px solid var(--line); border-radius: 9px; background: var(--glass);
-}
-.search-button:enabled:hover { background: white; border-color: #b7caee; }
-kbd { margin-left: 12px; padding: 1px 6px; font: 12px/1.6 var(--mono); color: var(--muted); background: #edf2fa; border-radius: 4px; }
+nav a:hover::after { transform: scaleX(1); }
+.search-button { width: 44px; height: 44px; justify-content: center; margin: 0 -12px 0 44px; color: var(--secondary); position: relative; }
+.search-button::before { content: ''; position: absolute; left: -16px; height: 20px; width: 1px; background: var(--line); }
 .menu-toggle, .mobile-studio, .quick-about { display: none; }
-main { flex: 1; }
 .bottom {
-  display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 19px 0 28px;
-  border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: anywhere;
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 18px;
+  border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere;
 }
-.sample { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; }
-.footer-links { display: flex; align-items: center; gap: 22px; flex-shrink: 0; }
+.sample { margin-left: 18px; padding-left: 18px; border-left: 1px solid var(--line); white-space: nowrap; }
+.footer-links { display: flex; align-items: center; gap: 24px; flex-shrink: 0; }
 .footer-links > :deep(a) { display: inline-flex; gap: 7px; align-items: center; min-height: 36px; }
-@media (max-width: 1010px) {
+@media (max-width: 990px) {
+  .topbar { height: 84px; }
   .site-headline { display: none; }
-  .is-home { --gutter: 5vw; }
-  .is-home .topbar { height: 86px; }
 }
 @media (max-width: 760px) {
-  .is-home { --gutter: 22px; }
-  .is-home .topbar { height: 72px; }
-  .is-home .topbar .site-mark { font-size: 22px; gap: 6px; }
-  .is-home .navigation { max-width: 355px; margin-left: auto; }
-}
-@media (max-width: 850px) {
-  .topbar { height: 82px; }
-  .topbar .site-mark { font-size: 20px; }
-}
-@media (max-width: 620px) {
-  .topbar { height: 68px; }
-  .topbar .site-mark { font-size: 19px; gap: 7px; }
-  .topbar :deep(.site-mark span) { max-width: 52vw; }
-  .bottom { padding: 13px 0 18px; font-size: 12px; gap: 10px; }
-  .footer-links { gap: 14px; }
+  .topbar { height: 73px; }
+  .topbar .site-mark { font-size: 23px; gap: 9px; }
+  .navigation { max-width: 355px; margin-left: auto; }
+  .bottom { padding-block: 15px; font-size: 12px; gap: 10px; }
+  .footer-links { gap: 13px; }
   .sample { display: inline-block; margin-left: 8px; padding-left: 8px; }
 }
-@media (max-width: 365px) {
-  .is-home { --gutter: 16px; }
-}
-@container (max-width: 458px) {
-  nav { gap: 24px; }
-  .search-button { width: 44px; height: 44px; margin-inline: 14px -10px; padding: 0; justify-content: center; background: none; border: 0; }
-  .is-home .search-button { margin-right: 0; }
-  .search-button svg { width: 20px; height: 20px; }
-  .search-button span, kbd { display: none; }
-}
 @container (max-width: 355px) {
-  .menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; font-size: 14px; }
-  .menu-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
-  .is-home .menu-toggle { order: 1; width: 40px; justify-content: flex-end; }
-  .is-home .search-button { margin: 0 0 0 6px; }
-  .quick-about { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; white-space: nowrap; }
-  .search-button { margin-left: 12px; }
+  .menu-toggle, .quick-about { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+  .menu-toggle { order: 1; width: 44px; margin-right: -10px; }
+  .quick-about { font: 560 14px/1.6 var(--serif); white-space: nowrap; }
+  .search-button { margin: 0 0 0 6px; }
+  .search-button::before { display: none; }
   nav {
     display: none; position: absolute; inset: calc(100% - 5px) 0 auto auto; width: min(232px, 82vw);
     background: var(--paper); border: 1px solid var(--line); padding: 7px;
-    border-radius: 14px; box-shadow: 0 12px 36px #0f254617; max-height: calc(100dvh - 96px); overflow-y: auto;
+    border-radius: 10px; box-shadow: 0 12px 36px #0f254617; max-height: calc(100dvh - 96px); overflow-y: auto;
   }
   nav.expanded { display: grid; gap: 0; }
-  nav a { padding: 11px 15px; border-radius: 8px; }
+  nav a { padding: 11px 15px; border-radius: 6px; }
   nav a::after { display: none; }
   nav a[aria-current], nav a:hover { background: var(--pale); }
   .mobile-studio { display: flex; align-items: center; gap: 6px; }

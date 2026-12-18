@@ -21,9 +21,9 @@ const openResume = inject(previewResume, () => { showResume.value = true })
 .contacts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; font-size: 14.5px; color: var(--ink); }
 .contacts > :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
 .contacts > :is(a, button):first-child {
-  color: var(--accent); background: var(--pale); padding: 0 15px; border-radius: 9px; font-weight: 500;
+  color: white; background: var(--accent); padding: 0 15px; border-radius: 4px; font-weight: 500;
 }
-.contacts > :is(a, button):first-child:hover { background: #dce7fe; }
+.contacts > :is(a, button):first-child:hover { background: var(--ink); color: white; }
 .contacts > :is(a, button):not(:first-child):hover { text-decoration: underline; text-underline-offset: .3em; }
 svg { stroke-width: 1.5; }
 .contacts > .profile-links { display: contents; font-size: inherit; gap: inherit; }
