@@ -1,23 +1,60 @@
 export default defineNuxtPlugin(async app => {
-  const route = useRoute()
+  const router = useRouter()
   const { refreshPortfolio } = usePortfolio()
   if (import.meta.server || !app.payload.serverRendered) await refreshPortfolio()
 
   const updates = import.meta.client ? new BroadcastChannel('personal-blog:updates') : null
   if (updates) {
-    const { session, refreshSession } = useStudio()
+    const { session, managed, refreshSession } = useStudio()
+    const editing = () => {
+      const { path } = router.currentRoute.value
+      return path.startsWith('/admin') && path !== '/admin/login'
+    }
+
+    watch(() => session.value?.authenticated, (active, previous) => {
+      if (!previous || active) return
+      managed.value = []
+      clearNuxtData(key => key.startsWith('studio-'))
+      if (editing()) {
+        const next = studioDestination(router.currentRoute.value.fullPath)
+        router.replace({ path: '/admin/login', query: { next } })
+      }
+    })
+
+    async function recheckAuthor() {
+      const resuming = editing() && !session.value?.authenticated
+      if (await refreshSession() && resuming) await refreshPortfolio(true)
+    }
+
+    // 这些页面直接读取全局作品集，站内跳转不会重新执行初始化。
+    router.beforeResolve((to, from) => {
+      if (from.matched.length && to.path !== from.path && ['/', '/projects', '/about'].includes(to.path)) {
+        return refreshPortfolio()
+      }
+    })
+
+    // 其他浏览器的修改收不到广播，回到页面时重新核对。
+    async function resume() {
+      if (document.hidden || router.currentRoute.value.path === '/admin/login') return
+      if (editing()) return recheckAuthor()
+      if (session.value?.authenticated) refreshSession()
+      await Promise.all([refreshPortfolio(), refreshNuxtData()])
+    }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) resume()
+    })
+
     updates.onmessage = async ({ data }) => {
-      const editing = route.path.startsWith('/admin') && route.path !== '/admin/login'
       if (data === 'logout') {
         session.value = null
         return
       }
-      if (data === 'login') {
-        if (!editing) await refreshSession()
-        return
-      }
-      if (data === 'portfolio' || (data === 'articles' && route.path === '/admin/projects')) await refreshPortfolio(editing)
-      if (editing) await refreshNuxtData('studio-articles')
+      if (data === 'login') return recheckAuthor()
+      const author = editing()
+      if (author && !session.value?.authenticated) return
+      if (data === 'portfolio' || (data === 'articles' && router.currentRoute.value.path === '/admin/projects')) await refreshPortfolio(author)
+      if (author) await refreshNuxtData('studio-articles')
       else if (data !== 'draft') await refreshNuxtData()
     }
   }

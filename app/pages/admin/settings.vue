@@ -4,7 +4,7 @@ import { ArrowUpRight, KeyRound, Save } from '@lucide/vue'
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '站点设置' })
 const { site, projects, featured } = usePortfolio()
-const { form, save, restore, saving, dirty, error, saved } = usePortfolioForm(() => ({
+const { form, save, restore, saving, dirty, error, saved, locked } = usePortfolioForm(() => ({
   ...site.value, featuredId: featured.value?.id ?? null,
 }))
 const account = await $fetch<{ username: string, lastLoginAt: string }>('/api/admin/account')
@@ -20,7 +20,7 @@ function submit() {
 </script>
 
 <template>
-  <div class="settings inner">
+  <div v-if="!locked" class="settings inner">
     <DeskHeading title="站点设置">
       <template #caption>管理博客的公开信息和写作台登录账号。</template>
       <NuxtLink class="text-link" to="/">查看首页 <ArrowUpRight :size="16" /></NuxtLink>

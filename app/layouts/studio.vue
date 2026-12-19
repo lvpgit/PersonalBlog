@@ -2,7 +2,7 @@
 import { ArrowUpRight, BookOpenText, ChartNoAxesCombined, FolderKanban, Images, LogOut, Settings2, UserRound } from '@lucide/vue'
 
 const route = useRoute()
-const { send, finishSession } = useStudio()
+const { send, finishSession, session } = useStudio()
 const error = ref('')
 const sections = [
   { path: '/admin', label: '文章管理', icon: BookOpenText },
@@ -14,6 +14,7 @@ const sections = [
 ]
 const active = computed(() => route.path.startsWith('/admin/write/') ? '/admin' : route.path)
 const login = computed(() => route.path === '/admin/login')
+const locked = computed(() => !login.value && !session.value?.authenticated)
 
 async function signOut() {
   try {
@@ -27,7 +28,7 @@ async function signOut() {
 
 <template>
   <div class="studio">
-    <header class="shell" :class="{ login }">
+    <header v-if="!locked" class="shell" :class="{ login }">
       <SiteMark />
       <span class="studio-name">写作台</span>
       <nav v-if="!login" aria-label="写作台导航">
@@ -44,12 +45,21 @@ async function signOut() {
       </button>
     </header>
     <p v-if="error" role="alert" class="shell error-text">{{ error }}</p>
-    <main><slot /></main>
+    <main>
+      <section v-if="locked" class="inner locked" role="status">
+        <h1 class="heading">请重新登录</h1>
+        <p>请保留此页，登录后可继续编辑。</p>
+        <a class="primary" href="/admin/login" target="_blank" rel="noopener">在新标签页登录 <ArrowUpRight :size="16" /></a>
+      </section>
+      <slot />
+    </main>
   </div>
 </template>
 
 <style scoped>
 .studio { min-height: 100svh; background: radial-gradient(ellipse at 76% 0%, #e8f1ff, transparent 51%), linear-gradient(130deg, #f4f8ff, #f8fafe 60%, #f2f6ff); }
+.locked { text-align: center; padding-top: 22vh; }
+.locked p { margin: 12px 0 24px; color: var(--secondary); }
 header { display: flex; align-items: center; min-height: var(--bar); border-bottom: 1px solid var(--line); }
 .studio-name { flex-shrink: 0; font-size: 16px; line-height: 1.15; border-left: 1px solid #9ab0ce; margin-left: 19px; padding-left: 19px; color: var(--secondary); }
 .home-link, button, nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; font-size: 14px; color: var(--secondary); }

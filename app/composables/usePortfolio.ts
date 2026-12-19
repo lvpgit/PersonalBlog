@@ -5,7 +5,7 @@ import { groupExperiences, type Portfolio, type PortfolioChange } from '~/utils/
 
 export function usePortfolio() {
   const app = useNuxtApp()
-  const { send, managed } = useStudio()
+  const { send, managed, session } = useStudio()
   const data = useState<Portfolio>('portfolio')
   const site = computed(() => data.value.site)
   const projects = computed(() => data.value.projects)
@@ -27,6 +27,7 @@ export function usePortfolio() {
   const saving = ref(false)
 
   function acceptPrivate(result: Portfolio) {
+    if (!session.value?.authenticated) return
     managed.value = result.projects
     data.value = { ...result, projects: result.projects.filter(project => !project.hidden) }
   }

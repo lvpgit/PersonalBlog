@@ -39,6 +39,7 @@ const restored = ref('')
 const postId = isNew ? crypto.randomUUID() : id
 const snapshot = ref(JSON.stringify(form))
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value)
+const locked = useUnsavedChanges(dirty)
 const hidden = computed(() => managedById(form.project)?.hidden)
 const autoSaved = ref(false)
 const modes = [['write', '编辑', PenLine], ['split', '分屏', Columns2], ['preview', '预览', Eye]] as const
@@ -91,14 +92,14 @@ const previewPost = computed<Article | undefined>(last => mode.value === 'write'
 useHead(() => ({ title: entry.value ? '编辑文章' : '写文章' }))
 
 watch(form, () => { error.value = '' })
-watch([form, saving, uploading, editorDialog, creatingProject, showHistory], (_, __, onCleanup) => {
-  if (!dirty.value || !article.value.title || saving.value || uploading.value || editorDialog.value || creatingProject.value || showHistory.value || error.value) return
+watch([form, saving, uploading, editorDialog, creatingProject, showHistory, locked], (_, __, onCleanup) => {
+  if (locked.value || !dirty.value || !article.value.title || saving.value || uploading.value || editorDialog.value || creatingProject.value || showHistory.value || error.value) return
   const timer = setTimeout(() => submit(false, true), 3000)
   onCleanup(() => clearTimeout(timer))
 })
 
 async function submit(publish: boolean, automatic = false) {
-  if (saving.value || uploading.value) return
+  if (locked.value || saving.value || uploading.value) return
   error.value = ''
   if (!article.value.title) {
     error.value = '请先填写文章标题。'
@@ -167,29 +168,18 @@ function keydown(e: KeyboardEvent) {
   }
 }
 
-function beforeUnload(e: BeforeUnloadEvent) {
-  if (!dirty.value) return
-  e.preventDefault()
-  e.returnValue = true
-}
-
-onBeforeRouteLeave(() => {
-  if (dirty.value) return window.confirm('还有未保存的修改。确定放弃修改并离开吗？')
-})
 onMounted(() => {
   compact.addEventListener('change', singlePane)
   window.addEventListener('keydown', keydown)
-  window.addEventListener('beforeunload', beforeUnload)
 })
 onUnmounted(() => {
   compact.removeEventListener('change', singlePane)
   window.removeEventListener('keydown', keydown)
-  window.removeEventListener('beforeunload', beforeUnload)
 })
 </script>
 
 <template>
-  <div v-if="isNew || original" class="writer shell">
+  <div v-if="!locked && (isNew || original)" class="writer shell">
     <div class="file-actions">
       <NuxtLink class="back" to="/admin"><ArrowLeft :size="16" />返回文章管理</NuxtLink>
       <button v-if="blank" class="back" :disabled="uploading" @click="importing = true">
@@ -278,7 +268,7 @@ onUnmounted(() => {
       @close="closeHistory" @restored="restoreDraft" />
     <ProjectDialog v-if="creatingProject" in-editor @saved="form.project = $event.id" @close="creatingProject = false" />
   </div>
-  <div v-else class="inner empty">
+  <div v-else-if="!locked" class="inner empty">
     <p>未找到这篇文章。</p>
     <NuxtLink class="primary" to="/admin">返回文章管理</NuxtLink>
   </div>

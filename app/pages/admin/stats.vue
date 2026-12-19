@@ -8,7 +8,7 @@ const { statsEnabled } = usePortfolio()
 const { session } = useStudio()
 const period = ref(7)
 const help = ref(false)
-const { data, status, error, refresh, clear } = await useFetch<StatsOverview>('/api/admin/stats', {
+const { data, status, error, refresh } = await useFetch<StatsOverview>('/api/admin/stats', {
   key: 'studio-stats', query: { days: period }, lazy: true,
 })
 const loading = computed(() => status.value === 'pending')
@@ -22,11 +22,8 @@ const rankings = computed(() => data.value && [
   { title: '项目排行', path: '/projects/', list: data.value.projects, empty: '暂无项目浏览记录' },
 ])
 
-watch([session, error], () => {
-  if (!session.value?.authenticated || error.value?.statusCode === 401) {
-    clear()
-    navigateTo({ path: '/admin/login', query: { next: '/admin/stats' } }, { replace: true })
-  }
+watch(error, failure => {
+  if (failure?.statusCode === 401) session.value = null
 })
 </script>
 

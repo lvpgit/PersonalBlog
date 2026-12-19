@@ -42,10 +42,6 @@ function keydown(event: KeyboardEvent) {
   }
 }
 
-function recheckAuthor() {
-  if (document.visibilityState === 'visible' && showStudio.value) refreshSession()
-}
-
 function closeExpandedMenu() {
   if (menuOpen.value && !menuButton.value?.offsetWidth) menuOpen.value = false
 }
@@ -59,14 +55,12 @@ onMounted(() => {
   if (/Mac|iPhone|iPad/.test(navigator.platform)) shortcut.value = '⌘ K'
   ready.value = true
   if (hasSessionCookie.value && !session.value && !props.previewPath) refreshSession()
-  document.addEventListener('visibilitychange', recheckAuthor)
   window.addEventListener('keydown', keydown)
   window.addEventListener('resize', closeExpandedMenu)
   document.addEventListener('pointerdown', closeOutside)
   document.addEventListener('focusin', closeOutside)
 })
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', recheckAuthor)
   window.removeEventListener('keydown', keydown)
   window.removeEventListener('resize', closeExpandedMenu)
   document.removeEventListener('pointerdown', closeOutside)

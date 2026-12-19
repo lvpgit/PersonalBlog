@@ -92,7 +92,24 @@ test('only public sections appear as the first project, article and profile are 
   await expect(guest.locator('meta[property="og:title"]')).toHaveAttribute('content', record.title)
   await expect(guest.locator('meta[name=description]')).toHaveAttribute('content', '先看 索引，再看 Map。')
 
-  await put('projects', { revision: created.revision, featured: false, project: { ...project, hidden: true }, publishedCount: 1 })
+  async function visibility(revision: number, hidden: boolean) {
+    const updated = await put('projects', { revision, featured: false, project: { ...project, hidden }, publishedCount: 1 })
+    await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(guest.locator('h1')).toHaveText(hidden ? '找不到这一页' : record.title)
+    return updated.revision
+  }
+  const publicCover = await guest.request.get(cover)
+  expect(publicCover.status()).toBe(200)
+  expect(publicCover.headers()['cache-control']).toContain('no-store')
+  const hidden = await visibility(created.revision, true)
+  expect((await guest.request.get(cover)).status()).toBe(404)
+  expect((await page.request.get(cover)).headers()['cache-control']).toContain('no-store')
+  expect((await guest.request.get('/projects/notebook')).status()).toBe(404)
+  await expect(guest.locator('meta[property="og:image"]')).toHaveCount(0)
+  const visible = await visibility(hidden, false)
+  expect((await guest.request.get(cover)).status()).toBe(200)
+  expect((await guest.request.get('/projects/notebook')).status()).toBe(200)
+  await visibility(visible, true)
   const article = { id: 'notes', title: '第一篇手记', body: '独立文章' }
   await put('articles', { article, publish: true })
   await guest.goto('/')
@@ -122,7 +139,7 @@ test('only public sections appear as the first project, article and profile are 
   await expect(preview.locator('.links')).toHaveCount(0)
   await save.click()
   await expect(page.getByText(/资料已保存/)).toBeVisible()
-  await guest.goto('/')
+  // 访客在另一个浏览器中保持首页打开，经站内跳转读取新资料。
   await expect(guest.locator('main')).not.toContainText('苏沐')
   await expect(guest.locator('.summary, .skills, .role, .contacts')).toHaveCount(0)
   await guest.locator('.topbar a[href="/about"]:visible').click()

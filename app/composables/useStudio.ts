@@ -11,9 +11,12 @@ export function useStudio() {
   const session = useState<Session | null>('author-session')
 
   async function checkSession() {
+    const previous = session.value
     // 密码变更后，旧会话的第一次请求会被服务端注销。
-    session.value = await $fetch<Session>('/api/session', { retry: 1, retryStatusCodes: [401] })
-    return session.value.authenticated
+    const current = await $fetch<Session>('/api/session', { retry: 1, retryStatusCodes: [401] })
+    // 等待期间可能已收到另一个标签页的退出消息。
+    if (session.value === previous) session.value = current
+    return !!session.value?.authenticated
   }
 
   function refreshSession() {
@@ -43,8 +46,6 @@ export function useStudio() {
     await navigateTo(passwordChanged ? '/admin/login?changed=1' : '/admin/login', { replace: true })
     session.value = null
     app.$notify('logout')
-    managed.value = []
-    clearNuxtData('studio-articles')
   }
 
   return { session, checkSession, refreshSession, send, finishSession, managed, uploadFile }

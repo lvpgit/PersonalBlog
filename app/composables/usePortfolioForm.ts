@@ -30,16 +30,6 @@ export function usePortfolioForm<T extends object>(fields: () => T) {
     saved.value = !dirty.value
   }
 
-  onBeforeRouteLeave(() => {
-    if (dirty.value) return window.confirm('还有未保存的修改，确定放弃修改并离开吗？')
-  })
-  function beforeUnload(event: BeforeUnloadEvent) {
-    if (!dirty.value) return
-    event.preventDefault()
-    event.returnValue = true
-  }
-  onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-  onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
-
-  return { form, save, restore, saving, dirty, error, saved }
+  const locked = useUnsavedChanges(dirty)
+  return { form, save, restore, saving, dirty, error, saved, locked }
 }

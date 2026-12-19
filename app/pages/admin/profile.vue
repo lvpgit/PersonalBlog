@@ -21,7 +21,7 @@ function fields() {
     experiences: source?.experiences.map(item => ({ ...item })) ?? [],
   }
 }
-const { form, save, saving, dirty, saved, error } = usePortfolioForm(fields)
+const { form, save, saving, dirty, saved, error, locked } = usePortfolioForm(fields)
 const skills = computed(() => splitSkills(form.skills))
 const previewName = computed(() => form.name.trim() || '你的名字')
 
@@ -42,7 +42,7 @@ function submit() {
 </script>
 
 <template>
-  <div class="inner manage">
+  <div v-if="!locked" class="inner manage">
     <div class="top">
       <h1 class="heading">个人资料</h1>
       <button class="secondary" :disabled="saving || uploading" @click="preview = true"><Eye :size="16" />访客预览</button>
