@@ -102,3 +102,17 @@ compose.yaml       本机 MySQL 服务
 | `npm run test:e2e` | 使用已构建的前端和独立的 H2 测试库运行浏览器测试 |
 
 浏览器测试在 Windows 上默认使用 Edge，其他系统可先运行 `npx playwright install chromium`。测试服务使用 `3197` 和 `18087` 端口。
+
+### 本机压测
+
+先启动 Docker。若本机缺少 `mysql:8.0.46` 镜像，运行 `docker pull mysql:8.0.46`。两个脚本都在随机本机端口启动临时 MySQL、Java 和 Nuxt 服务，使用独立的示例数据，结束后自动清理。测速和端到端测试都可通过 `PLAYWRIGHT_CHANNEL` 指定浏览器。
+
+```bash
+mvn -f backend/pom.xml package
+npm run build
+npm run bench
+npm run bench:browser
+```
+
+- `bench` 分别测量 8 篇和 200 篇文章时的整页 HTML 响应，另测 200 篇时的 Java 接口。按组输出吞吐量，按路径列出 P50、P95 耗时，并检查并发保存冲突。
+- `bench:browser` 对比首次访问与重复访问的传输量、首次内容绘制（FCP）和最大内容绘制（LCP），各取三轮中位数。传输量含自动预取的资源。桌面使用本机网络，窄屏模拟下行 10 Mbps、上行 5 Mbps、延迟 40 ms，均使用本机 CPU。

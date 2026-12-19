@@ -2,6 +2,15 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
   telemetry: false,
+  nitro: { compressPublicAssets: true },
+  hooks: {
+    // 分享封面和共享组件引用的插画只在页面实际展示时加载。
+    'build:manifest'(manifest) {
+      for (const asset of Object.values(manifest)) {
+        if (asset.resourceType === 'image') asset.prefetch = false
+      }
+    },
+  },
   runtimeConfig: {
     apiBase: 'http://127.0.0.1:18086',
     public: { siteUrl: '', indexable: false },

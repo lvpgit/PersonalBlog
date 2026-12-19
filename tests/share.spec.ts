@@ -45,6 +45,31 @@ test.describe('server-rendered sharing metadata', () => {
   })
 })
 
+test('public pages request only their own illustrations and use compressed styles', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const images: string[] = []
+  page.on('request', req => {
+    if (/\/(landscape|writing-desk).*\.webp$/.test(req.url())) images.push(req.url())
+  })
+  for (const path of [article, project]) {
+    await page.goto(path, { waitUntil: 'networkidle' })
+  }
+  expect(images).toEqual([])
+
+  await page.goto('/', { waitUntil: 'networkidle' })
+  const src = await page.locator('.opening .illustration').evaluate((img: HTMLImageElement) => img.currentSrc)
+  await expect(page.locator('link[rel=preload][as=image]')).toHaveAttribute('imagesrcset', /landscape-small/)
+  expect(src).toContain('landscape-small')
+  expect(images).toEqual([src])
+
+  const css = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
+  for (const encoding of ['br', 'gzip']) {
+    const style = await request.get(css!, { headers: { 'Accept-Encoding': encoding } })
+    expect(style.headers()['content-encoding']).toBe(encoding)
+    expect(style.headers()['cache-control']).toContain('immutable')
+  }
+})
+
 test('copy and native share follow client navigation and ignore campaign and chapter parameters', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (url: string) => { window.name = url } } })

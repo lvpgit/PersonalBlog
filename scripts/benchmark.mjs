@@ -6,8 +6,8 @@ import { withBlog } from './bench-site.mjs'
 
 const sample = 'build-a-search-engine'
 const pages = [
-  ['/', 'class="intro"'], ['/about', '教育背景'], ['/articles', 'class="tools"'],
-  ['/articles/' + sample, '从零写一个全文搜索引擎'], ['/projects/needle', 'Needle'],
+  ['/', 'id="lead-title"'], ['/about', '教育背景'], ['/articles', 'class="tools"'],
+  ['/articles/' + sample, 'id="section-1"'], ['/projects/needle', 'id="structure"'],
 ]
 
 async function measure(base, paths, concurrency, count, warmup, interval = 0) {
@@ -40,14 +40,20 @@ async function measure(base, paths, concurrency, count, warmup, interval = 0) {
           const wait = start + i * interval - performance.now()
           if (wait > 0) await delay(wait)
         }
-        times.push(await run(i))
+        times[i] = await run(i)
       }
     })
     const rps = count * 1000 / (performance.now() - start)
-    times.sort((a, b) => a - b)
-    const pct = n => times[Math.ceil(n * count / 100) - 1].toFixed(1)
-    console.log(interval ? '每秒 5 次' : '并发 ' + concurrency, '成功', times.length,
-      'P50', pct(50), 'ms  P95', pct(95), 'ms  每秒', rps.toFixed(1))
+    const latency = values => {
+      const sorted = values.toSorted((a, b) => a - b)
+      const pct = n => sorted[Math.ceil(n * values.length / 100) - 1].toFixed(1)
+      return `P50 ${pct(50)} ms  P95 ${pct(95)} ms`
+    }
+    console.log(interval ? '每秒 5 次' : '并发 ' + concurrency, '成功', times.length, latency(times), '每秒', rps.toFixed(1))
+    paths.forEach(([path], route) => {
+      const samples = times.filter((_, i) => i % paths.length === route)
+      console.log(' ', path, samples.length, latency(samples))
+    })
   } finally {
     agent.destroy()
   }

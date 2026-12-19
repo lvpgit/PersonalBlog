@@ -80,6 +80,7 @@ test('only public sections appear as the first project, article and profile are 
   await guest.goto('/')
   await expect(guest.locator('.panels section')).toHaveCount(1)
   await expect(guest.locator('.spotlight')).toContainText(project.name)
+  await expect(guest.locator('link[rel=preload][imagesrcset*="landscape"]')).toHaveCount(0)
   await guest.locator('.spotlight').click()
   await expect(guest.locator('.stack')).toContainText('Go · SQLite')
   await expect(guest.locator('#log')).toHaveCount(0)

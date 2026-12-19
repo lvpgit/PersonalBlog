@@ -11,6 +11,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "bench": "node scripts/benchmark.mjs",
+    "bench:browser": "node scripts/measure-browser.mjs",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {

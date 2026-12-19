@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Star } from '@lucide/vue'
+import landscape from '~/assets/landscape.webp'
+import smallLandscape from '~/assets/landscape-small.webp'
 
 const { site, selected } = usePortfolio()
 usePublicHead(() => ({ path: '/' }))
@@ -11,6 +13,22 @@ const heading = computed(() => {
   if (highlights.value.every(post => post.featured)) return '精选文章'
   return lead.value?.featured ? '精选与近作' : '近期文章'
 })
+
+const illustration = {
+  src: landscape,
+  srcset: `${smallLandscape} 1180w, ${landscape} 1983w`,
+  sizes: '(max-width: 760px) min(100vw, 500px), min(60vw, 748px)',
+  width: 1983, height: 793, alt: '', fetchpriority: 'high',
+} as const
+
+if (lead.value || !selected.value.length) {
+  useServerHead({
+    link: [{
+      rel: 'preload', as: 'image', imagesrcset: illustration.srcset, imagesizes: illustration.sizes,
+      fetchpriority: 'high', tagPriority: 'high',
+    }],
+  })
+}
 </script>
 
 <template>
@@ -28,7 +46,7 @@ const heading = computed(() => {
           </div>
           <span class="read">阅读全文 <ArrowRight :size="20" /></span>
         </NuxtLink>
-        <img class="illustration" src="~/assets/landscape.webp" width="1983" height="793" alt="" fetchpriority="high">
+        <img class="illustration" v-bind="illustration">
       </section>
 
       <section v-if="recent.length" class="recent" aria-labelledby="recent-title">
@@ -60,7 +78,7 @@ const heading = computed(() => {
       <p>{{ site.headline }}</p>
       <p v-if="site.description" class="summary">{{ site.description }}</p>
     </div>
-    <img class="illustration" src="~/assets/landscape.webp" width="1983" height="793" alt="">
+    <img class="illustration" v-bind="illustration">
   </header>
 </template>
 
