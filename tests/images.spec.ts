@@ -52,7 +52,7 @@ test('only the author can browse uploads, view thumbnails and copy private image
   await page.keyboard.press('Escape')
   await expect(box).not.toBeVisible()
   const resume = await page.request.post('/api/admin/resumes', {
-    headers: await headers(page), multipart: { file: { name: '附件.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') } },
+    headers: await headers(page), multipart: { file: { name: '附件.pdf', mimeType: 'application/pdf', buffer: await page.pdf() } },
   })
   await expect(resume).toBeOK()
   expect(await (await page.request.get('/api/admin/images')).json()).not.toContainEqual(expect.objectContaining(await resume.json()))

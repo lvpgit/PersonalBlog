@@ -1,7 +1,6 @@
 package io.github.lvpgit.blog.controller;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.util.List;
 
 import io.github.lvpgit.blog.dto.LibraryImage;
@@ -40,23 +39,24 @@ public class MediaController {
 
     @PostMapping("/api/admin/images")
     Upload upload(@RequestParam MultipartFile file) throws IOException {
-        return new Upload(media.upload(file.getInputStream(), file.getOriginalFilename()));
+        return new Upload(media.upload(file.getBytes(), file.getOriginalFilename()));
     }
 
     @PostMapping("/api/admin/resumes")
     Upload resume(@RequestParam MultipartFile file) throws IOException {
-        return new Upload(media.uploadResume(file.getInputStream()));
+        return new Upload(media.uploadResume(file.getBytes()));
     }
 
     @GetMapping("/api/media/{name}")
     ResponseEntity<FileSystemResource> read(
             @PathVariable @Pattern(regexp = "[a-f0-9-]{36}\\.(jpg|png|gif|pdf)") String name,
-            Principal author, HttpServletRequest request) {
-        var file = new FileSystemResource(media.read(name, author != null));
+            HttpServletRequest request) {
+        boolean author = request.isUserInRole("AUTHOR");
+        var file = new FileSystemResource(media.read(name, author));
         var response = ResponseEntity.ok().contentType(MediaTypeFactory.getMediaType(name).orElseThrow());
         if (name.endsWith(".pdf")) {
             response.header("Content-Disposition", "attachment; filename=\"resume.pdf\"");
-            if (author == null && request.getMethod().equals("GET") && request.getHeader("Range") == null) {
+            if (!author && request.getMethod().equals("GET") && request.getHeader("Range") == null) {
                 stats.download();
             }
         }

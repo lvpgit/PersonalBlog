@@ -1,5 +1,6 @@
 package io.github.lvpgit.blog.service;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
@@ -14,17 +15,28 @@ import io.github.lvpgit.blog.entity.Article;
 import io.github.lvpgit.blog.entity.ImageLinks;
 import io.github.lvpgit.blog.entity.Profile;
 import io.github.lvpgit.blog.exception.ContentException;
+import jakarta.servlet.Filter;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
 
 import static io.github.lvpgit.blog.service.ArticleService.Action.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -42,7 +54,7 @@ class ImageLibraryTest {
 
     private String image() throws Exception {
         byte[] bytes = Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
-        return media.upload(new ByteArrayInputStream(bytes), "C:\\fakepath\\结构图.gif");
+        return media.upload(bytes, "C:\\fakepath\\结构图.gif");
     }
 
     private LibraryImage item(String url) throws Exception {
@@ -61,7 +73,14 @@ class ImageLibraryTest {
         String old = UUID.randomUUID() + ".png";
         Files.write(folder.resolve(old), new byte[] { 1, 2, 3 });
         Files.writeString(folder.resolve("note.png"), "other");
-        String pdf = media.uploadResume(new ByteArrayInputStream("%PDF-1.7".getBytes()));
+        var output = new ByteArrayOutputStream();
+        try (var document = new PDDocument()) {
+            document.addPage(new PDPage());
+            document.save(output);
+        }
+        String pdf = media.uploadResume(output.toByteArray());
+        assertThat(Files.readAllBytes(media.read(pdf.substring(ImageLinks.PREFIX.length()), true)))
+                .isEqualTo(output.toByteArray());
         String url = image();
         assertThat(item(url).name()).isEqualTo("结构图.gif");
         assertThat(item(ImageLinks.PREFIX + old).name()).isEqualTo(old);
@@ -71,11 +90,52 @@ class ImageLibraryTest {
     }
 
     @Test
+    void aSessionWithoutAuthorRoleCannotOpenPrivateImagesOrTheStudio(@Autowired WebApplicationContext app) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(app)
+                .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
+        var session = new MockHttpSession();
+        var visitor = new TestingAuthenticationToken("reader", null, "ROLE_READER");
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(visitor));
+
+        mvc.perform(get("/api/session").session(session)).andExpect(jsonPath("$.authenticated").value(false));
+        mvc.perform(get("/api/admin/images").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get(image()).session(session)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void imageFormatComesFromDecodedContent() throws Exception {
+        var picture = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(picture, "jpg", output);
+        assertThat(media.upload(output.toByteArray(), "camera.png")).endsWith(".jpg");
+        output.reset();
+        ImageIO.write(picture, "bmp", output);
+        assertThatThrownBy(() -> media.upload(output.toByteArray(), "photo.png"))
+                .isInstanceOf(ContentException.class).hasMessageContaining("JPG");
+    }
+
+    @Test
+    void unreadableOrOversizedFilesNeverReachStorage() throws Exception {
+        String[] existing = folder.toFile().list();
+        assertThatThrownBy(() -> media.upload("GIF89a".getBytes(), "broken.gif"))
+                .isInstanceOf(ContentException.class).hasMessageContaining("GIF");
+        assertThatThrownBy(() -> media.uploadResume("%PDF-1.7".getBytes()))
+                .isInstanceOf(ContentException.class).hasMessageContaining("PDF");
+        var wide = new BufferedImage(32769, 1, BufferedImage.TYPE_BYTE_GRAY);
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(wide, "png", bytes);
+        assertThatThrownBy(() -> media.upload(bytes.toByteArray(), "wide.png"))
+                .isInstanceOf(ContentException.class).hasMessageContaining("像素");
+        assertThat(folder.toFile().list()).containsExactlyInAnyOrder(existing);
+    }
+
+    @Test
     void thumbnailsAreBoundedWithoutOverwritingTheSource() throws Exception {
-        var original = new java.awt.image.BufferedImage(1920, 1080, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var original = new BufferedImage(1920, 1080, BufferedImage.TYPE_INT_ARGB);
         var output = new ByteArrayOutputStream();
         ImageIO.write(original, "png", output);
-        String url = media.upload(new ByteArrayInputStream(output.toByteArray()), "wide.png");
+        String url = media.upload(output.toByteArray(), "wide.png");
         String name = url.substring(ImageLinks.PREFIX.length());
         var preview = ImageIO.read(new ByteArrayInputStream(media.thumbnail(name)));
         assertThat(preview.getWidth()).isEqualTo(480);
