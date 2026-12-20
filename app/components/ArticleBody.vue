@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Clock3 } from '@lucide/vue'
 import type { Article } from '~/utils/notebook'
+import type { Project } from '~/utils/portfolio'
 import { renderMarkdown } from '~/utils/markdown'
 
-const { projectById, managedById } = usePortfolio()
-const props = defineProps<{ post: Article, html?: string, preview?: boolean, projectName?: string | null, representative?: boolean }>()
-const project = computed(() => (props.preview ? managedById : projectById)(props.post.project))
+const { managedById } = usePortfolio()
+const props = defineProps<{ post: Article, html?: string, preview?: boolean, project?: Project, projectName?: string | null, representative?: boolean }>()
+const project = computed(() => props.preview ? managedById(props.post.project) : props.project)
 const content = computed(() => props.html ?? renderMarkdown(props.post.body).html)
 
 const picture = shallowRef<HTMLImageElement>()

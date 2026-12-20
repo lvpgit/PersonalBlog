@@ -64,10 +64,44 @@ md.renderer.rules.list_item_open = (tokens, index, options, env, renderer) => {
 md.renderer.rules.table_open = () => '<div class="table-scroll"><table>'
 md.renderer.rules.table_close = () => '</table></div>'
 
+export interface ArticleImage {
+  src: string
+  alt: string
+  line: number
+  local: boolean
+}
+
+export function articleImages(body: string) {
+  const images: ArticleImage[] = []
+  if (!body.includes('![')) return images
+
+  // file: 会被渲染器当作普通文本，仅在检查用的副本中标记它，保留引用式图片和代码块的解析规则。
+  const source = body.replace(/(\]\(\s*<?|\]:\s*<?)file:(?=[\\/])/gi, '$1local-file:')
+  let line = 1
+  function add(src: string, alt: string) {
+    src = src.replace(/^local-file:/, 'file:')
+    const local = !/^(?:https?:\/\/|\/|data:)/i.test(src) || /^(?:https?:)?\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(src)
+    images.push({ src, alt, line, local })
+  }
+  for (const token of md.parse(source, {})) {
+    // 表格中的单元格没有单独的行号，使用所在行的起始位置。
+    if (token.map) line = token.map[0] + 1
+    for (const child of token.children ?? []) {
+      if (child.type.endsWith('break')) line++
+      if (child.type === 'image') add(child.attrGet('src') ?? '', child.content)
+      if (child.type === 'text' && child.content.includes('![')) {
+        // 未用尖括号包裹、带空格的本机路径会被解析成普通文字。
+        for (const match of child.content.matchAll(/!\[([^\]\n]*)\]\(\s*<?((?:local-file:|[a-z]:[\\/]|\.{1,2}[\\/])[^)>\n]+)>?\s*\)/gi)) {
+          add(match[2]!, match[1]!)
+        }
+      }
+    }
+  }
+  return images
+}
+
 export function hasLocalImages(body: string) {
-  if (!body.includes('![')) return false
-  return md.parse(body, {}).some(token => token.children?.some(child =>
-    child.type === 'image' && !/^(?:https?:|\/|data:)/i.test(child.attrGet('src') ?? '')))
+  return articleImages(body).some(image => image.local)
 }
 
 export function nextListItem(body: string, at: number) {

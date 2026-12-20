@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { ArrowLeft, Columns2, Eye, FileDown, FileUp, Globe, History, LockKeyhole, PenLine, Plus, Send } from '@lucide/vue'
+import {
+  ArrowLeft, ClipboardCheck, Columns2, Eye, FileDown, FileUp, Globe, History,
+  LoaderCircle, LockKeyhole, MonitorSmartphone, PenLine, Plus, Send,
+} from '@lucide/vue'
 import type { FetchError } from 'ofetch'
+import { articleImages } from '~/utils/markdown'
 import { downloadMarkdown, noteTags } from '~/utils/markdownFile'
+import { checkImages, type ImageReport } from '~/utils/publication'
 import type { Article, Entry } from '~/utils/notebook'
 
 // 首次自动保存会给新稿分配正式网址，保持编辑器实例以保留光标和输入法状态。
@@ -45,7 +50,9 @@ const autoSaved = ref(false)
 const modes = [['write', '编辑', PenLine], ['split', '分屏', Columns2], ['preview', '预览', Eye]] as const
 const mode = ref<typeof modes[number][0]>('write')
 const linked = ref(true)
-const editor = ref<{ sync: () => void, focus: () => void }>()
+const editor = ref<{ sync: () => void, focus: (line?: number) => void }>()
+const titleInput = ref<HTMLTextAreaElement>()
+const summaryInput = ref<HTMLTextAreaElement>()
 const paper = ref<HTMLElement>()
 const compact = window.matchMedia('(max-width: 1000px)')
 function singlePane() {
@@ -78,10 +85,16 @@ function enterBody(event: KeyboardEvent) {
 const error = ref('')
 const uploading = ref(false)
 const editorDialog = ref<'image' | 'table' | null>(null)
+const visiting = ref(false)
+const checking = ref(false)
+const report = shallowRef<ImageReport>()
+const busy = computed(() => saving.value || uploading.value || checking.value)
+const dialogOpen = computed(() => importing.value || creatingProject.value || !!editorDialog.value || showHistory.value || visiting.value || !!report.value)
+const publishLabel = computed(() => entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
 const article = computed<Article>(() => ({
   id: postId,
   title: form.title.replace(/\n+/g, ' ').trim(),
-  date: original?.date ?? localDate(new Date()),
+  date: entry.value?.published?.date ?? localDate(new Date()),
   tags: noteTags(form.tags),
   project: form.project || undefined,
   body: form.body,
@@ -92,14 +105,48 @@ const previewPost = computed<Article | undefined>(last => mode.value === 'write'
 useHead(() => ({ title: entry.value ? '编辑文章' : '写文章' }))
 
 watch(form, () => { error.value = '' })
-watch([form, saving, uploading, editorDialog, creatingProject, showHistory, locked], (_, __, onCleanup) => {
-  if (locked.value || !dirty.value || !article.value.title || saving.value || uploading.value || editorDialog.value || creatingProject.value || showHistory.value || error.value) return
+watch(locked, value => {
+  if (value) {
+    visiting.value = false
+    report.value = undefined
+  }
+})
+watch([form, busy, dialogOpen, locked], (_, __, onCleanup) => {
+  if (locked.value || !dirty.value || !article.value.title || busy.value || dialogOpen.value || error.value) return
   const timer = setTimeout(() => submit(false, true), 3000)
   onCleanup(() => clearTimeout(timer))
 })
 
+// 正常发布只在图片有问题时要求确认，未填写摘要仍可直接发布。
+async function inspect(publish: boolean) {
+  const current = article.value
+  const images = articleImages(current.body)
+  if (publish && !images.length) return submit(true)
+  checking.value = true
+  const result = await checkImages(images)
+  checking.value = false
+  if (locked.value || !editor.value) return
+  if (current !== article.value) {
+    error.value = '检查期间文章有修改，请重新检查或发布。'
+    return
+  }
+  if (publish && !result.problems.length) return submit(true)
+  report.value = result
+}
+
+function editIssue(field: 'title' | 'body' | 'summary', line?: number) {
+  report.value = undefined
+  mode.value = 'write'
+  // 先让全文预览恢复原来的滚动位置，再聚焦要修改的地方。
+  requestAnimationFrame(() => {
+    if (field === 'body') editor.value?.focus(line)
+    else (field === 'title' ? titleInput : summaryInput).value?.focus()
+  })
+}
+
 async function submit(publish: boolean, automatic = false) {
-  if (locked.value || saving.value || uploading.value) return
+  if (locked.value || busy.value) return
+  report.value = undefined
   error.value = ''
   if (!article.value.title) {
     error.value = '请先填写文章标题。'
@@ -164,7 +211,7 @@ function restoreDraft(result: Entry, message: string) {
 function keydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    if (!importing.value && !creatingProject.value && !editorDialog.value && !showHistory.value) submit(false)
+    if (!dialogOpen.value) submit(false)
   }
 }
 
@@ -203,18 +250,26 @@ onUnmounted(() => {
       <div class="controls">
         <div class="modes" role="group" aria-label="写作视图">
           <button v-for="[key, label, icon] in modes" :key="key" :class="key" :aria-pressed="mode === key"
-            :disabled="uploading" @click="mode = key"><component :is="icon" :size="16" />{{ label }}</button>
+            :title="key === 'preview' ? '快速预览正文' : undefined" :disabled="uploading" @click="mode = key"><component :is="icon" :size="16" />{{ label }}</button>
         </div>
         <div class="actions">
-          <button class="secondary" :disabled="saving || uploading" @click="submit(false)">保存草稿</button>
-          <button class="primary" :disabled="saving || uploading" aria-describedby="publish-visibility" @click="submit(true)">
-            <Send :size="15" />{{ entry?.published?.withdrawn ? '重新发布' : entry?.published ? '更新发布' : '发布文章' }}
+          <button class="secondary" :disabled="busy" @click="submit(false)">保存草稿</button>
+          <button class="primary" :disabled="busy" aria-describedby="publish-visibility" @click="inspect(true)">
+            <Send :size="15" />{{ publishLabel }}
           </button>
         </div>
       </div>
     </div>
     <div class="publication">
-      <button v-if="entry?.published" class="history-button" :disabled="saving || uploading" @click="showHistory = true">
+      <button class="visitor-button" title="查看电脑和手机上的文章页面" :disabled="busy" @click="visiting = true">
+        <MonitorSmartphone :size="16" />访客预览
+      </button>
+      <button :disabled="busy" @click="inspect(false)" aria-label="发布检查">
+        <LoaderCircle v-if="checking" class="spin" :size="16" /><ClipboardCheck v-else :size="16" />
+        <span role="status">{{ checking ? '检查图片中…' : '发布检查' }}</span>
+        <small v-if="!checking && form.body && !article.summary">未填摘要</small>
+      </button>
+      <button v-if="entry?.published" class="history-button" :disabled="busy" @click="showHistory = true">
         <History :size="16" />历史版本
       </button>
       <p id="publish-visibility" role="status" :class="{ private: hidden }">
@@ -228,7 +283,7 @@ onUnmounted(() => {
       <MarkdownEditor v-show="mode !== 'preview'" ref="editor" v-model="form.body" v-model:uploading="uploading" v-model:dialog="editorDialog"
         @scroll="scrollPreview" @error="error = $event">
         <div class="title" :data-title="form.title">
-          <textarea v-model="form.title" rows="1" maxlength="120" aria-label="文章标题" placeholder="文章标题"
+          <textarea ref="titleInput" v-model="form.title" rows="1" maxlength="120" aria-label="文章标题" placeholder="文章标题"
             @keydown.enter="enterBody" />
         </div>
       </MarkdownEditor>
@@ -248,7 +303,7 @@ onUnmounted(() => {
           <input v-model="form.tags" type="text" placeholder="多个标签用逗号分隔" maxlength="150">
         </label>
         <label class="field">摘要
-          <textarea v-model="form.summary" rows="4" maxlength="220" placeholder="用一两句话概括文章…"></textarea>
+          <textarea ref="summaryInput" v-model="form.summary" rows="4" maxlength="220" placeholder="用一两句话概括文章…"></textarea>
         </label>
         <p>填写标题后，停止输入 3 秒会自动保存草稿。已发布的文章在更新发布前保持原样。</p>
       </aside>
@@ -263,6 +318,9 @@ onUnmounted(() => {
         </div>
       </section>
     </div>
+    <LazyVisitorPreview v-if="visiting" :draft="{ article }" @close="visiting = false" />
+    <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
+      @close="report = undefined" @edit="editIssue" @publish="submit(true)" />
     <LazyMarkdownImport v-if="importing" :draft-id="postId" :project="form.project" @created="imported" @close="importing = false" />
     <LazyArticleHistory v-if="showHistory && entry" :entry="entry" :working="article" :dirty="dirty"
       @close="closeHistory" @restored="restoreDraft" />
@@ -287,7 +345,7 @@ onUnmounted(() => {
 .top { display: grid; align-items: center; grid-template-columns: 1fr auto 1fr; gap: 16px; }
 .controls { display: contents; }
 .top.reviewing, .reviewing .controls { position: sticky; top: 0; z-index: 1; padding-block: 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
-.publication { flex-wrap: wrap; gap: 6px 16px; margin: 7px 0 16px; }
+.publication { flex-wrap: wrap; gap: 4px 20px; margin: 9px 0 15px; }
 .headline { gap: 12px; flex-wrap: wrap; }
 .headline h1 { font: 650 clamp(28px, 3vw, 39px)/1.4 var(--serif); }
 .save-state { color: var(--muted); font-size: 13px; }
@@ -308,8 +366,11 @@ onUnmounted(() => {
 aside { padding: 23px; display: grid; gap: 20px; }
 aside h2 { font-size: 18px; font-weight: 550; }
 aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
-.history-button { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 14px; min-height: 32px; }
-.history-button:hover { color: var(--accent); }
+.publication button { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 14px; min-height: 34px; }
+.publication button:hover, .publication .visitor-button { color: var(--accent); }
+.publication small { color: #895018; font-size: 12px; padding: 1px 7px; background: #fcf0da; border-radius: 5px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 #publish-visibility { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 #publish-visibility.private { color: #895018; }
 .split .proof { align-self: stretch; display: flex; flex-direction: column; contain: size; overflow: hidden; }
@@ -332,11 +393,15 @@ aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
   .top { display: contents; }
   .headline { margin-bottom: 9px; }
   .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .history-button { font-size: 13px; }
+  .publication { column-gap: 16px; }
+  .publication button { font-size: 13px; min-height: 38px; }
+  #publish-visibility { width: 100%; }
   .title { font-size: 23px; }
 }
 @media (max-width: 620px) {
   .writer { width: calc(100% - 28px); }
+  .publication { column-gap: 12px; }
+  .publication button { gap: 4px; }
   .modes { padding: 3px; }
   .modes button { padding: 5px 9px; }
   .modes svg, .actions svg { display: none; }
@@ -345,6 +410,7 @@ aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
   aside { padding: 18px; }
 }
 @media (max-width: 365px) {
+  .publication:has(.history-button) small { width: 6px; height: 6px; padding: 0; background: #ba7716; font-size: 0; }
   .modes button, .actions button { padding-inline: 7px; font-size: 13px; }
 }
 </style>

@@ -125,7 +125,24 @@ function sync() {
   const field = input.value!
   emit('scroll', field.scrollTop / (field.scrollHeight - field.clientHeight || 1))
 }
-defineExpose({ sync, focus: () => input.value?.focus() })
+function focus(line?: number) {
+  const field = input.value!
+  if (!line) return field.focus()
+  const start = line === 1 ? 0 : field.value.split('\n', line - 1).join('\n').length + 1
+  const end = field.value.indexOf('\n', start)
+  field.focus({ preventScroll: true })
+  field.setSelectionRange(start, end < 0 ? field.value.length : end)
+
+  // 同一行在窄屏会折成多行。用等宽副本测量前文，不改变原文和撤销记录。
+  const before = field.cloneNode() as HTMLTextAreaElement
+  before.value = field.value.slice(0, start)
+  before.style.cssText = `position:absolute;visibility:hidden;overflow:hidden;width:${field.clientWidth}px;min-height:0;height:0`
+  field.after(before)
+  field.scrollTop = before.scrollHeight - field.clientHeight / 2
+  before.remove()
+  field.scrollIntoView({ block: 'center' })
+}
+defineExpose({ sync, focus })
 </script>
 
 <template>

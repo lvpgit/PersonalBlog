@@ -2,8 +2,8 @@
 import PublicLayout from '~/layouts/default.vue'
 import HomePage from '~/pages/index.vue'
 import AboutPage from '~/pages/about.vue'
-import type { ArticleLink } from '~/utils/notebook'
-import { previewProfile, type PreviewPage, type VisitorDraft } from '~/utils/visitorPreview'
+import type { ArticleDetail, ArticleLink, ArticleSummary } from '~/utils/notebook'
+import { previewArticle, previewProfile, type PreviewPage, type VisitorDraft } from '~/utils/visitorPreview'
 
 definePageMeta({ layout: false, middleware: 'author' })
 useHead({ title: '访客预览' })
@@ -12,13 +12,15 @@ const standalone = window.parent === window
 const draft = shallowRef<VisitorDraft>()
 const page = ref<PreviewPage>('about')
 const showResume = ref(false)
+const { managedById } = usePortfolio()
+const article = shallowRef<ArticleDetail>()
 const records = shallowRef<ArticleLink[]>([])
 const error = ref('')
 const notice = ref(false)
 let timer: number
 provide(previewProfile, computed(() => draft.value?.profile))
 provide(previewResume, () => tellEditor('resume'))
-const path = computed(() => page.value === 'home' ? '/' : page.value === 'project' ? '/projects' : '/about')
+const paths = { home: '/', project: '/projects', article: '/articles', about: '/about', resume: '/about' }
 
 function tellEditor(action: string) {
   window.parent.postMessage('preview:' + action, location.origin)
@@ -29,13 +31,22 @@ async function receive(event: MessageEvent) {
   const data = event.data
   if (data?.type === 'preview:open') {
     const snapshot: VisitorDraft = data.draft
-    if (snapshot.project?.id) {
-      try {
-        records.value = await $fetch<ArticleLink[]>('/api/admin/projects/' + encodeURIComponent(snapshot.project.id) + '/records')
-      } catch {
+    const projectId = snapshot.project?.id || snapshot.article?.project
+    try {
+      if (projectId) {
+        records.value = await $fetch<ArticleLink[]>('/api/admin/projects/' + encodeURIComponent(projectId) + '/records')
+      } else if (snapshot.article) {
+        const published = await $fetch<ArticleSummary[]>('/api/articles')
+        records.value = published.filter(post => !post.project).reverse()
+      }
+    } catch {
+      if (!snapshot.article) {
         error.value = '开发记录加载失败，请返回编辑后重试。'
         return
       }
+    }
+    if (snapshot.article) {
+      article.value = previewArticle(snapshot.article, records.value, managedById(projectId)?.leadArticleId)
     }
     draft.value = snapshot
   } else if (data?.type !== 'preview:page') return
@@ -51,9 +62,9 @@ function navigate(event: MouseEvent) {
   const link = (event.target as Element).closest('a')
   if (!link || link.hasAttribute('download')) return
   event.preventDefault()
-  event.stopPropagation()
   const href = link.getAttribute('href') || ''
   if (href.startsWith('#')) return document.getElementById(href.slice(1))?.scrollIntoView()
+  event.stopPropagation()
   if (draft.value?.profile && (href === '/' || href === '/about')) return tellEditor(href === '/' ? 'home' : 'about')
   notice.value = true
   clearTimeout(timer)
@@ -61,7 +72,7 @@ function navigate(event: MouseEvent) {
 }
 
 function keydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || document.querySelector('dialog[open], :popover-open, #main-nav.expanded')) return
+  if (event.key !== 'Escape' || document.querySelector('dialog[open], :popover-open, #main-nav.expanded, .reader-guide.expanded, .reading.focused')) return
   event.preventDefault()
   tellEditor('close')
 }
@@ -81,11 +92,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="standalone" class="empty">
-    请从<NuxtLink class="text-link" to="/admin/profile">个人资料</NuxtLink>或<NuxtLink class="text-link" to="/admin/projects">项目管理</NuxtLink>打开预览。
+    请从<NuxtLink class="text-link" to="/admin/profile">个人资料</NuxtLink>、<NuxtLink class="text-link" to="/admin/projects">项目管理</NuxtLink>或<NuxtLink class="text-link" to="/admin">文章管理</NuxtLink>打开预览。
   </div>
   <div v-else-if="draft" @click.capture="navigate" @auxclick.capture="navigate">
-    <PublicLayout :preview-path="path">
-      <ProjectDetails v-if="draft.project" :project="draft.project" :records="records" />
+    <PublicLayout :preview-path="paths[page]">
+      <ArticleReader v-if="article" :post="article" preview />
+      <ProjectDetails v-else-if="draft.project" :project="draft.project" :records="records" />
       <Suspense v-else>
         <HomePage v-if="page === 'home'" />
         <AboutPage v-else />

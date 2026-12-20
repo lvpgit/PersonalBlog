@@ -5,7 +5,7 @@ import type { PreviewPage, VisitorDraft } from '~/utils/visitorPreview'
 const props = defineProps<{ draft: VisitorDraft }>()
 const emit = defineEmits<{ close: [] }>()
 const tabs = { home: '首页', about: '关于我', resume: '网页版简历' } as const
-const page = ref<PreviewPage>(props.draft.profile ? 'about' : 'project')
+const page = ref<PreviewPage>(props.draft.profile ? 'about' : props.draft.article ? 'article' : 'project')
 const mobile = ref(matchMedia('(max-width: 700px)').matches)
 const dialog = ref<HTMLDialogElement>()
 const stage = ref<HTMLElement>()
@@ -56,11 +56,12 @@ onBeforeUnmount(() => {
       <header>
         <div class="back-group">
           <button type="button" class="return" autofocus @click="dialog?.close()"><ArrowLeft :size="18" />返回编辑</button>
-          <span><LockKeyhole :size="14" />仅自己可见</span>
+          <span v-if="!draft.article"><LockKeyhole :size="14" />仅自己可见</span>
         </div>
         <div v-if="draft.profile" class="pages" role="group" aria-label="预览页面">
           <button v-for="(label, key) in tabs" :key="key" type="button" :aria-pressed="page === key" @click="page = key">{{ label }}</button>
         </div>
+        <div v-else-if="draft.article" class="detail">文章预览<small>仅自己可见</small></div>
         <div v-else class="detail">项目详情<small v-if="draft.project.hidden">模拟公开后的效果</small></div>
         <div class="devices" role="group" aria-label="预览设备">
           <button type="button" :aria-pressed="!mobile" @click="mobile = false"><Monitor :size="16" />电脑</button>

@@ -3,7 +3,7 @@ import { ArrowUp, BookOpen, Maximize, Minimize } from '@lucide/vue'
 import ChapterGuide from './ChapterGuide.vue'
 import type { Chapter } from '~/utils/markdown'
 
-const props = defineProps<{ chapters: Chapter[], postId: string }>()
+const props = defineProps<{ chapters: Chapter[], postId: string, preview?: boolean }>()
 const focus = defineModel<boolean>('focus', { required: true })
 const size = defineModel<number>('size', { required: true })
 const guide = ref<InstanceType<typeof ChapterGuide>>()
@@ -43,6 +43,7 @@ function load(key: string) {
 }
 
 function save(key: string, value: number) {
+  if (props.preview) return
   try {
     if (value) localStorage.setItem(key, String(value))
     else localStorage.removeItem(key)
@@ -84,7 +85,7 @@ watch(() => props.chapters, measure, { flush: 'post' })
 onMounted(() => {
   article = guide.value!.root!.closest('article')!
   size.value = load(fontKey)
-  if (!location.hash) resumeAt.value = load(bookmark)
+  if (!props.preview && !location.hash) resumeAt.value = load(bookmark)
   measure()
   observer = new ResizeObserver(measure)
   observer.observe(article)

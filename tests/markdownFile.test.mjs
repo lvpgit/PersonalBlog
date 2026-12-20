@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { markdownFilename, markdownSource, readMarkdownFile } from '../app/utils/markdownFile.ts'
-import { hasLocalImages } from '../app/utils/markdown.ts'
+import { articleImages, hasLocalImages } from '../app/utils/markdown.ts'
 
 const read = (source, name = '本机笔记.md') => readMarkdownFile(new File([source], name))
 
@@ -61,6 +61,32 @@ test('only local image references in actual Markdown trigger the upload hint', (
   assert.equal(hasLocalImages('![画面][ref]\n\n[ref]: assets/figure.png'), true)
   assert.equal(hasLocalImages('![图片](/api/media/public.png)\n![远程](https://example.com/icon.png)'), false)
   assert.equal(hasLocalImages('~~~md\n![示例](a.png)\n~~~\n\n`![示例](b.png)`'), false)
+})
+
+test('image checks locate Markdown references and keep local paths out of network requests', () => {
+  const markdown = [
+    '~~~md', '![代码](no.png)', '~~~', '', '`![行内](no.png)`',
+    '![相对](./assets/a.png)', '![站内](/api/media/sample.png)', '',
+    '[![外链](https://img.example/a.png)](https://example.com)', '',
+    '![本机][photo]', '', '[photo]: file:///C:/photos/1.png',
+  ].join('\n')
+  assert.deepEqual(articleImages(markdown), [
+    { src: './assets/a.png', alt: '相对', line: 6, local: true },
+    { src: '/api/media/sample.png', alt: '站内', line: 7, local: false },
+    { src: 'https://img.example/a.png', alt: '外链', line: 9, local: false },
+    { src: 'file:///C:/photos/1.png', alt: '本机', line: 11, local: true },
+  ])
+  for (const path of ['C:\\notes\\img.png', 'http://localhost:3000/a.png', 'file:///D:/notes/img.png']) {
+    assert.equal(hasLocalImages('![本机](' + path + ')'), true)
+  }
+})
+
+test('table pictures use the source row and unquoted Windows paths still need uploading', () => {
+  const table = '| 图 | 资料 |\n| --- | --- |\n| ![示意图](./table.png) | ![说明](/public.png) |'
+  assert.deepEqual(articleImages(table).map(image => [image.line, image.local]), [[3, true], [3, false]])
+  assert.equal(hasLocalImages('![本机](D:\\work dir\\a.jpg)'), true)
+  assert.equal(hasLocalImages('![本机](file:///D:/work dir/a.jpg)'), true)
+  assert.equal(hasLocalImages('`![示例](D:\\work dir\\a.jpg)`'), false)
 })
 
 test('download names work with Windows filenames and long Unicode titles', () => {
