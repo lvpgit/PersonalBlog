@@ -1,5 +1,6 @@
 import type { InjectionKey } from 'vue'
 import { themeKey } from '~/data/themes'
+import { katexOptions, mermaidOptions } from '~/utils/markdown'
 
 export const typesettingKey: InjectionKey<() => Promise<unknown> | undefined> = Symbol('typesetting')
 
@@ -8,7 +9,7 @@ async function formulas(nodes: HTMLElement[]) {
   for (const node of nodes) {
     const source = node.textContent
     try {
-      katex.render(source, node, { displayMode: node.tagName === 'DIV', trust: false, maxSize: 20 })
+      katex.render(source, node, { ...katexOptions, displayMode: node.tagName === 'DIV' })
     } catch {
       node.textContent = source
       node.classList.add('invalid')
@@ -27,7 +28,7 @@ async function diagram(source: string, root: HTMLElement, dark: boolean) {
   const fill = color('pale')
   const renderer = createMermaid()
   renderer.initialize({
-    startOnLoad: false, securityLevel: 'stricter', theme: dark ? 'dark' : 'base',
+    ...mermaidOptions, theme: dark ? 'dark' : 'base',
     fontFamily: 'Microsoft YaHei, PingFang SC, sans-serif',
     themeVariables: {
       primaryColor: fill, primaryBorderColor: accent, primaryTextColor: ink, lineColor: accent,

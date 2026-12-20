@@ -19,6 +19,10 @@ for (const [name, language] of Object.entries(languages)) hljs.registerLanguage(
 hljs.registerAliases('vue', { languageName: 'xml' })
 export const codeLanguages = ['text', ...Object.keys(languages), 'html', 'vue']
 
+export const katexOptions = { trust: false, maxSize: 20 }
+export const mermaidOptions = { startOnLoad: false, securityLevel: 'stricter' } as const
+const fenceLanguage = (info: string) => info.trim().split(/\s+/, 1)[0] || 'text'
+
 export const alertTitles: Record<string, string> = {
   note: '说明', tip: '技巧', important: '重要', warning: '警告', caution: '危险',
 }
@@ -32,7 +36,7 @@ md.use(alert, {
 
 md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index) => {
   const token = tokens[index]!
-  const name = token.info.trim().split(/\s+/)[0] || 'text'
+  const name = fenceLanguage(token.info)
   if (name.toLowerCase() === 'mermaid') {
     return `<figure class="diagram">
       <figcaption><span>Mermaid</span>
@@ -71,6 +75,14 @@ md.use(tex, {
   },
 })
 
+// 金额后的代码示例可能也含 $，不让公式跨过反引号。
+md.inline.ruler.before('math_inline_dollar', 'currency', (state, silent) => {
+  if (state.src[state.pos] !== '$' || !/^\$\d[^$`]*`/.test(state.src.slice(state.pos))) return false
+  if (!silent) state.pending += '$'
+  state.pos++
+  return true
+})
+
 const image = md.renderer.rules.image!
 md.renderer.rules.image = (tokens, index, options, env, renderer) => {
   const html = image(tokens, index, options, env, renderer)
@@ -101,13 +113,39 @@ export interface ArticleImage {
   local: boolean
 }
 
-export function articleImages(body: string) {
-  const images: ArticleImage[] = []
-  if (!body.includes('![')) return images
+export interface SourcePosition {
+  line: number
+  range?: [number, number]
+}
 
+export interface Expression extends SourcePosition {
+  source: string
+  inline?: boolean
+  unclosed?: string
+}
+
+// 同一行可能先有转义的示例，再出现真正要检查的公式。
+function inlineStart(row: string, marker: string, from: number) {
+  for (let at = row.indexOf(marker, from); at >= 0; at = row.indexOf(marker, at + 1)) {
+    let start = at
+    while (row[start - 1] === '\\') start--
+    if ((at - start) % 2 === 0) return at
+  }
+  return -1
+}
+
+export function articleParts(body: string) {
+  const images: ArticleImage[] = []
+  const diagrams: Expression[] = []
+  const formulas: Expression[] = []
+  const parts = { images, diagrams, formulas }
+  if (!/!\[|\$|`{3}|~{3}/.test(body)) return parts
+
+  const rows = body.split(/\r\n?|\n/)
   // file: 会被渲染器当作普通文本，仅在检查用的副本中标记它，保留引用式图片和代码块的解析规则。
   const source = body.replace(/(\]\(\s*<?|\]:\s*<?)file:(?=[\\/])/gi, '$1local-file:')
   let line = 1
+  let column = 0
   function add(src: string, alt: string) {
     src = src.replace(/^local-file:/, 'file:')
     const local = !/^(?:https?:\/\/|\/|data:)/i.test(src) || /^(?:https?:)?\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(src)
@@ -115,9 +153,51 @@ export function articleImages(body: string) {
   }
   for (const token of md.parse(source, {})) {
     // 表格中的单元格没有单独的行号，使用所在行的起始位置。
-    if (token.map) line = token.map[0] + 1
+    if (token.map) {
+      const [start, end] = token.map
+      line = start + 1
+      column = 0
+      const fence = token.type === 'fence'
+      const diagram = fence && fenceLanguage(token.info).toLowerCase() === 'mermaid'
+      if (diagram || token.type === 'math_block' || (fence && token.info.trim() === 'math')) {
+        // 围栏结束标记须独占一行，解析器会把未闭合的最后一行留在正文内。$$ 可以同行。
+        const last = rows[end - 1]!.trimEnd()
+        const closed = fence
+          ? (!token.content || token.content.endsWith('\n')) && token.content.split('\n').length === end - line
+          : last.endsWith('$$') && (end > line || last.slice(0, -2).includes('$$'))
+        const items = diagram ? diagrams : formulas
+        if (!closed) items.push({ line, source: rows[start]!, unclosed: token.markup })
+        else {
+          const nextLine = fence || (end > line && rows[start]!.endsWith('$$'))
+          items.push({ line: nextLine && token.content.trim() ? line + 1 : line, source: token.content })
+        }
+      }
+    }
     for (const child of token.children ?? []) {
-      if (child.type.endsWith('break')) line++
+      if (child.type.endsWith('break')) {
+        line++
+        column = 0
+      }
+      if (child.type === 'code_inline') {
+        // 行内代码的换行已被解析器替换成空格，按原文的结束标记更新位置。
+        const mark = child.markup
+        const row = rows[line - 1]!
+        let end = row.indexOf(mark, inlineStart(row, mark, column) + mark.length)
+        while (end < 0 && token.map && line < token.map[1]) end = rows[line++]!.indexOf(mark)
+        column = end + mark.length
+      }
+      if (child.type === 'math_inline') {
+        const formula: Expression = { line, source: child.content, inline: true }
+        const at = inlineStart(rows[line - 1]!, '$' + child.content + '$', column)
+        if (at >= 0) {
+          formula.range = [at + 1, at + 1 + child.content.length]
+          column = formula.range[1] + 1
+        } else {
+          line += child.content.split('\n').length - 1
+          column = 0
+        }
+        formulas.push(formula)
+      }
       if (child.type === 'image') add(child.attrGet('src') ?? '', child.content)
       if (child.type === 'text' && child.content.includes('![')) {
         // 未用尖括号包裹、带空格的本机路径会被解析成普通文字。
@@ -127,7 +207,11 @@ export function articleImages(body: string) {
       }
     }
   }
-  return images
+  return parts
+}
+
+export function articleImages(body: string) {
+  return body.includes('![') ? articleParts(body).images : []
 }
 
 export function hasLocalImages(body: string) {

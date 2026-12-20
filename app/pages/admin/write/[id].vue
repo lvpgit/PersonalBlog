@@ -4,9 +4,9 @@ import {
   LoaderCircle, LockKeyhole, MonitorSmartphone, PenLine, Plus, Send,
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
-import { articleImages } from '~/utils/markdown'
+import type { SourcePosition } from '~/utils/markdown'
 import { downloadMarkdown, noteTags } from '~/utils/markdownFile'
-import { checkImages, type ImageReport } from '~/utils/publication'
+import { checkPublication, type PublicationReport } from '~/utils/publication'
 import type { Article, Entry } from '~/utils/notebook'
 
 // 首次自动保存会给新稿分配正式网址，保持编辑器实例以保留光标和输入法状态。
@@ -54,7 +54,7 @@ const autoSaved = ref(false)
 const modes = [['write', '编辑', PenLine], ['split', '分屏', Columns2], ['preview', '预览', Eye]] as const
 const mode = ref<typeof modes[number][0]>('write')
 const linked = ref(true)
-const editor = ref<{ sync: () => void, focus: (line?: number) => void }>()
+const editor = ref<{ sync: () => void, focus: (target?: SourcePosition) => void }>()
 const titleInput = ref<HTMLTextAreaElement>()
 const summaryInput = ref<HTMLTextAreaElement>()
 const paper = ref<HTMLElement>()
@@ -91,7 +91,7 @@ const uploading = ref(false)
 const editorDialog = ref<'image' | 'table' | null>(null)
 const visiting = ref(false)
 const checking = ref(false)
-const report = shallowRef<ImageReport>()
+const report = shallowRef<PublicationReport>()
 const busy = computed(() => saving.value || uploading.value || checking.value)
 const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || visiting.value || !!report.value)
 const publishLabel = computed(() => entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
@@ -122,29 +122,35 @@ watch([form, busy, dialogOpen, locked], (_, __, onCleanup) => {
   onCleanup(() => clearTimeout(timer))
 })
 
-// 正常发布只在图片有问题时要求确认，未填写摘要仍可直接发布。
+// 图片或排版有问题才二次确认，未填写摘要仍可直接发布。
 async function inspect(publish: boolean) {
   const current = article.value
-  const images = articleImages(current.body)
-  if (publish && !images.length) return submit(true)
   checking.value = true
-  const result = await checkImages(images)
-  checking.value = false
+  error.value = ''
+  let result: PublicationReport
+  try {
+    result = await checkPublication(current.body)
+  } catch {
+    error.value = '发布检查未完成，请稍后重试。仍可保存草稿。'
+    return
+  } finally {
+    checking.value = false
+  }
   if (locked.value || !editor.value) return
   if (current !== article.value) {
     error.value = '检查期间文章有修改，请重新检查或发布。'
     return
   }
-  if (publish && !result.problems.length) return submit(true)
+  if (publish && !result.hasProblems) return submit(true)
   report.value = result
 }
 
-function editIssue(field: 'title' | 'body' | 'summary', line?: number) {
+function editIssue(field: 'title' | 'body' | 'summary', target?: SourcePosition) {
   report.value = undefined
   mode.value = 'write'
   // 先让全文预览恢复原来的滚动位置，再聚焦要修改的地方。
   requestAnimationFrame(() => {
-    if (field === 'body') editor.value?.focus(line)
+    if (field === 'body') editor.value?.focus(target)
     else (field === 'title' ? titleInput : summaryInput).value?.focus()
   })
 }
@@ -271,7 +277,7 @@ onUnmounted(() => {
       </button>
       <button :disabled="busy" @click="inspect(false)" aria-label="发布检查">
         <LoaderCircle v-if="checking" class="spin" :size="16" /><ClipboardCheck v-else :size="16" />
-        <span role="status">{{ checking ? '检查图片中…' : '发布检查' }}</span>
+        <span role="status">{{ checking ? '正在检查…' : '发布检查' }}</span>
         <small v-if="!checking && form.body && !article.summary">未填摘要</small>
       </button>
       <button v-if="entry?.published" class="history-button" :disabled="busy" @click="showHistory = true">

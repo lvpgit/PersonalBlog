@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatMarkdown as format, markdownTable } from '../app/utils/formatMarkdown.ts'
-import { alertTitles, articleImages, nextListItem, renderMarkdown } from '../app/utils/markdown.ts'
+import { alertTitles, articleImages, articleParts, nextListItem, renderMarkdown } from '../app/utils/markdown.ts'
 
 function formatMarkdown(text, ...args) {
   const { from, to, insert, start, end } = format(text, ...args)
@@ -210,4 +210,53 @@ test('alerts support Chinese labels, multi-paragraph selections and normal Markd
   assert.match(renderMarkdown('> [!other]\n> 文字').html, /<blockquote>/)
   assert.match(renderMarkdown('~~~md\n> [!TIP]\n> 示例\n~~~').html, /<pre/)
   assert.equal(articleImages('> [!note]\n> ![图](file:/tmp/x.png)')[0].line, 2)
+})
+
+test('publication uses the renderer tokens, preserving absolute lines, table cells and same-line occurrences', () => {
+  const body = [
+    '> [!NOTE]', '> 估算 $p$。', '> 计算 $\\alpha$。',
+    '', '~~~MeRmAiD graph', 'flowchart TD', '  A --> B[示例', '~~~', '',
+    '$$x^2$$', '', '$$', 'a+b', '\\bad', '$$', '',
+    '```math', 'x^2', '```', '',
+    '| 左 | 右 |', '|---|---|', '| `$\\bad$` $\\bad$ | $\\bad$ |',
+  ]
+  const { diagrams, formulas } = articleParts(body.join('\r\n'))
+  assert.deepEqual(diagrams, [{ line: 6, source: 'flowchart TD\n  A --> B[示例\n' }])
+  assert.deepEqual(formulas.map(x => x.line), [2, 3, 10, 13, 18, 23, 23])
+  assert.deepEqual(formulas.slice(-2).map(x => x.range[0]),
+    [body[22].indexOf('$\\bad$', 6) + 1, body[22].lastIndexOf('$\\bad$') + 1])
+})
+
+test('code examples, escaped text and prices do not count as publication issues', () => {
+  const body = '````md\n~~~mermaid\nwrong\n~~~\n$\\bad$\n````\n\n`$ignored$`，单价 $5 和 $8，\\$x\\$。'
+  assert.deepEqual(articleParts(body), { images: [], diagrams: [], formulas: [] })
+  const price = '价格 $5 和 $9，示例 `$\\bad$`，计算 $9+2$。'
+  assert.deepEqual(articleParts(price).formulas.map(item => item.source), ['9+2'])
+  assert.ok(renderMarkdown(price).html.includes('<code>$\\bad$</code>'))
+  const text = '`跨行\n代码` 后 $\\bad$\n第二段 $x$ 和 $a\n+b$ ![图](./test.png)'
+  const { images, formulas } = articleParts(text)
+  assert.deepEqual(formulas.map(item => item.line), [2, 3, 3])
+  assert.equal(images[0].line, 4)
+})
+
+test('source selection skips escaped examples and keeps paired backslashes', () => {
+  const body = String.raw`\$\bad$ 和 $\bad$，\\$x$`
+  const { formulas } = articleParts(body)
+  assert.deepEqual(formulas.map(f => f.range[0]), [body.lastIndexOf('$\\bad$') + 1, body.indexOf('$x$') + 1])
+})
+
+test('an unterminated diagram or display formula points back to the opening delimiter', () => {
+  for (const [marker, kind, text] of [['~~~', 'diagrams', 'mermaid\nflowchart TD'], ['```', 'formulas', 'math\na+b'], ['$$', 'formulas', '\na+b']]) {
+    const parts = articleParts('说明\n\n' + marker + text)
+    assert.equal(parts[kind][0].line, 3)
+    assert.equal(parts[kind][0].unclosed, marker)
+  }
+  for (const suffix of ['', '\n']) {
+    assert.equal(articleParts('~~~mermaid\nA --> B~~~' + suffix).diagrams[0].unclosed, '~~~')
+  }
+  for (const empty of ['$$$$', '> $$ $$', '$$\n$$', '~~~math\n~~~']) {
+    const formula = articleParts(empty).formulas[0]
+    assert.equal(formula.unclosed, undefined)
+    assert.equal(formula.source.trim(), '')
+  }
 })

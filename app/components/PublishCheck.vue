@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { ArrowUpRight, CircleAlert, CircleCheck, Globe, LockKeyhole, Send } from '@lucide/vue'
 import type { Article } from '~/utils/notebook'
-import type { ImageReport } from '~/utils/publication'
+import type { SourcePosition } from '~/utils/markdown'
+import type { PublicationReport } from '~/utils/publication'
 
-const props = defineProps<{ article: Article, report: ImageReport, hidden?: boolean, action: string }>()
+const props = defineProps<{ article: Article, report: PublicationReport, hidden?: boolean, action: string }>()
 defineEmits<{
   close: []
-  edit: [field: 'title' | 'body' | 'summary', line?: number]
+  edit: [field: 'title' | 'body' | 'summary', target?: SourcePosition]
   publish: []
 }>()
 const missing = computed(() => !props.article.title ? 'title' : !props.article.body.trim() ? 'body' : undefined)
-const problems = computed(() => props.report.problems)
 </script>
 
 <template>
@@ -21,6 +21,7 @@ const problems = computed(() => props.report.problems)
         <template v-if="hidden"><LockKeyhole :size="14" />所属项目已隐藏，项目公开后访客才能阅读。</template>
         <template v-else><Globe :size="14" />发布后所有访客可见</template>
       </p>
+      <p v-if="report.syntaxIssues" class="hint">点击问题可定位到正文。无法排版的内容将显示源码。</p>
       <div class="row" :class="{ required: missing }">
         <component :is="missing ? CircleAlert : CircleCheck" :size="18" />
         <h3>标题与正文</h3>
@@ -36,27 +37,29 @@ const problems = computed(() => props.report.problems)
           <p>摘要选填。留空时，分享卡片会取正文片段或文章标题。</p>
         </template>
       </div>
-      <div class="row" :class="{ warning: problems.length }">
-        <component :is="problems.length ? CircleAlert : CircleCheck" :size="18" />
-        <h3>正文图片</h3>
-        <span v-if="problems.length" class="warning">{{ problems.length }} 处待确认</span>
-        <span v-else>{{ report.total ? report.total + ' 张均已加载' : '未使用图片' }}</span>
-        <p v-if="problems.length">点击下方条目定位到正文。{{ problems.some(item => item.local) ? '本机图片请先上传，再替换路径。' : '请确认地址或稍后重试。' }}</p>
-      </div>
-      <ul v-if="problems.length">
-        <li v-for="(issue, index) in problems" :key="index">
-          <button @click="$emit('edit', 'body', issue.line)">
-            <span>第 {{ issue.line }} 行</span>
-            <strong>{{ issue.alt || (issue.src.startsWith('data:') ? '内嵌图片' : issue.src.split(/[?#]/)[0]) || '未命名图片' }}</strong>
-            <span class="warning">{{ issue.issue }}</span><ArrowUpRight :size="15" />
-          </button>
-        </li>
-      </ul>
+      <template v-for="group in report.groups" :key="group.title">
+        <div class="row" :class="{ warning: group.problems.length }">
+          <component :is="group.problems.length ? CircleAlert : CircleCheck" :size="18" />
+          <h3>{{ group.title }}</h3>
+          <span v-if="group.problems.length" class="warning">{{ group.problems.length }} 处待确认</span>
+          <span v-else>{{ group.passed }}</span>
+          <p v-if="group.problems.length && group.hint">{{ group.hint }}</p>
+        </div>
+        <ul v-if="group.problems.length" :aria-label="group.title">
+          <li v-for="(problem, index) in group.problems" :key="index">
+            <button @click="$emit('edit', 'body', problem)">
+              <span>第 {{ problem.line }} 行</span>
+              <strong :title="problem.label">{{ problem.label }}</strong>
+              <span class="warning">{{ problem.issue }}</span><ArrowUpRight :size="15" />
+            </button>
+          </li>
+        </ul>
+      </template>
     </section>
     <footer>
       <button class="secondary" @click="$emit('close')">返回编辑</button>
       <button class="primary" :disabled="!!missing" @click="$emit('publish')">
-        <Send :size="15" />{{ problems.length ? '仍然发布' : action }}
+        <Send :size="15" />{{ report.hasProblems ? '仍然发布' : action }}
       </button>
     </footer>
   </ShowcaseDialog>
@@ -68,6 +71,7 @@ h2 { font: 650 23px/1.5 var(--serif); }
 .visibility, button, footer { display: flex; align-items: center; gap: 7px; }
 .visibility, .row span, .row p { color: var(--muted); font-size: 13px; }
 .visibility { margin: 7px 0 16px; }
+.hint { margin: -7px 0 14px; font-size: 13px; color: var(--secondary); line-height: 1.65; }
 section { min-height: 0; overflow-y: auto; scrollbar-width: thin; scroll-padding: 6px; border-bottom: 1px solid var(--line); }
 .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 10px; padding: 12px 0; min-height: 56px; border-top: 1px solid var(--hairline); }
 .row > svg { color: #17735b; }
@@ -77,18 +81,23 @@ section { min-height: 0; overflow-y: auto; scrollbar-width: thin; scroll-padding
 .row button:hover { text-decoration: underline; }
 .required > svg { color: #ae332b; }
 .warning, .row.warning > svg, .row span.warning { color: #895018; }
-ul { padding: 0; list-style: none; margin-bottom: 16px; }
-li button { width: 100%; text-align: left; font-size: 13px; min-height: 42px; gap: 10px; padding-inline: 8px; border-radius: 6px; }
+ul { padding: 0; list-style: none; margin: -3px 0 12px; }
+li + li { margin-top: 4px; }
+li svg { color: var(--accent); }
+li button { width: 100%; text-align: left; font-size: 13px; min-height: 42px; gap: 10px; padding-inline: 10px; background: color-mix(in srgb, var(--pale) 55%, transparent); border-radius: 6px; }
 li button:hover { background: var(--pale); }
 li button:focus-visible { outline-offset: -2px; }
 li span { color: var(--muted); flex: none; }
-li strong { font-weight: 500; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+li strong { font: 500 13px/1.65 var(--mono); flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 footer { flex: none; justify-content: flex-end; gap: 12px; padding-top: 18px; }
 @media (max-width: 520px) {
   h2 { font-size: 20px; }
   .row { min-height: 48px; padding: 9px 0; }
   .row p { margin-top: 2px; }
-  li button { gap: 6px; padding: 0; min-height: 44px; }
+  li button { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; padding: 7px 9px; min-height: 44px; }
+  li strong { grid-column: 1 / 3; grid-row: 2; }
+  li button svg { grid-column: 3; grid-row: 1 / 3; }
+  li .warning { overflow-wrap: anywhere; }
   footer { gap: 8px; padding-top: 14px; }
   footer button { padding-inline: 12px; }
 }

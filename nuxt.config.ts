@@ -8,6 +8,10 @@ export default defineNuxtConfig({
     'build:manifest'(manifest) {
       for (const asset of Object.values(manifest)) {
         if (asset.resourceType === 'image') asset.prefetch = false
+        // 拆包后写作页等入口可能没有源码路径，Nuxt 无法按路由排除，留到导航时再加载。
+        if (asset.isEntry) {
+          asset.dynamicImports = asset.dynamicImports?.filter(id => manifest[id]?.src)
+        }
       }
     },
   },
