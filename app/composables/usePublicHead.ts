@@ -40,7 +40,6 @@ export function usePublicHead(read: () => PublicPage | null | undefined) {
         { rel: 'alternate', type: 'application/rss+xml', title: name + ' RSS', href: rssUrl },
       ],
       meta: [
-        { name: 'theme-color', content: '#f8fbfe' },
         { name: 'robots', content: allowIndex && !current.noindex ? 'index, follow' : 'noindex, nofollow' },
         { name: 'description', content: description },
         { property: 'og:site_name', content: name },

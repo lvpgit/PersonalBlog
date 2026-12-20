@@ -39,7 +39,7 @@ a, span { justify-content: center; min-height: 42px; }
 .numbers a, [aria-current=page] { width: 42px; border-radius: 50%; }
 a:hover { color: var(--accent); }
 .numbers a:hover { background: var(--pale); }
-[aria-current=page] { background: var(--accent); color: white; }
+[aria-current=page] { background: var(--accent); color: var(--on-accent); }
 [aria-disabled], .numbers [aria-hidden] { color: var(--muted); opacity: .6; }
 .compact { display: none; }
 @media (max-width: 580px) {

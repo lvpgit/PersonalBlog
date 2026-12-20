@@ -76,7 +76,7 @@ async function adjust(step: number) {
 }
 
 function escape(event: KeyboardEvent) {
-  if (event.key === 'Escape' && focus.value && !document.querySelector('dialog[open]')) adjust(0)
+  if (event.key === 'Escape' && focus.value && !document.querySelector('dialog[open], :popover-open')) adjust(0)
 }
 
 watch(() => props.chapters, measure, { flush: 'post' })
@@ -112,6 +112,7 @@ onBeforeUnmount(() => {
         :title="focus ? '退出专注阅读 (Esc)' : '专注阅读'" @click="adjust(0)">
         <Minimize v-if="focus" :size="17" /><Maximize v-else :size="16" /><span>{{ focus ? '退出专注' : '专注' }}</span>
       </button>
+      <ThemePicker compact />
       <button :disabled="!progress" aria-label="回到顶部" title="回到顶部" @click="moveTo(0)"><ArrowUp :size="17" /></button>
     </div>
     <Teleport v-if="resumeAt && progress < 5 && !focus" to="#reading-actions">
@@ -124,16 +125,19 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .controls, button { display: flex; align-items: center; }
-.controls { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 16px; gap: 3px; }
-button { font: 14px/1.5 var(--sans); min-width: 34px; min-height: 38px; gap: 5px; justify-content: center; border-radius: 4px; white-space: nowrap; }
+.controls { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 16px; gap: 1px; flex-shrink: 0; }
+button { font: 14px/1.5 var(--sans); min-width: 31px; min-height: 38px; gap: 5px; justify-content: center; border-radius: 4px; white-space: nowrap; }
 button:not(:disabled):hover { background-color: var(--pale); }
 .controls button:nth-child(2) { font-size: 16px; }
-.controls .focus-button { margin-inline: auto; padding-inline: 4px; }
+.controls .focus-button { margin-inline: auto; padding-inline: 2px; }
 .resume { font-size: 13px; color: var(--accent); padding-inline: 6px; }
 .compact .controls button:not(.focus-button) { display: none; }
 @media (min-width: 1001px) {
-  .compact .controls { margin: 0; padding: 0; border: none; }
+  .compact .controls { margin: 0; padding: 0; border: none; gap: 8px; }
   .compact .focus-button { padding-inline: 12px; background: var(--glass); border: 1px solid var(--hairline); }
+}
+@media (1000px < width < 1080px) {
+  .compact .controls { flex-direction: column; align-items: flex-end; }
 }
 @media (max-width: 1000px) {
   button { min-width: 42px; min-height: 44px; }
@@ -142,7 +146,7 @@ button:not(:disabled):hover { background-color: var(--pale); }
 @media (max-width: 470px) {
   .reader-guide:not(.compact) .focus-button span { display: none; }
   .compact .focus-button { padding-inline: 5px; font-size: 13px; }
-  .controls { gap: 1px; }
+  .controls { gap: 0; }
 }
 @media (max-width: 360px) {
   button { min-width: 36px; }

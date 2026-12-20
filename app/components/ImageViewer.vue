@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-dialog { width: fit-content; max-width: calc(100% - 56px); max-height: none; padding: 0; background: #f8faff; color: var(--ink); border: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 80px #11285244; }
+dialog { width: fit-content; max-width: calc(100% - 56px); max-height: none; padding: 0; background: var(--panel, #f8faff); color: var(--ink); border: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 80px #11285244; }
 dialog::backdrop { background: #142e5266; backdrop-filter: blur(7px); }
 header, .zoom { display: flex; align-items: center; }
 header { padding: 5px 8px 5px 20px; gap: 10px; font-size: 14px; border-bottom: 1px solid var(--line); }

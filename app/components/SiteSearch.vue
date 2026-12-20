@@ -108,7 +108,7 @@ defineExpose({ open })
 </template>
 
 <style scoped>
-dialog { padding: 0; border: 0; background: var(--paper); width: min(630px, 92vw); max-height: 84dvh; margin: 11dvh auto auto;
+dialog { padding: 0; border: 0; background: var(--panel); width: min(630px, 92vw); max-height: 84dvh; margin: 11dvh auto auto;
   border-radius: 10px; color: var(--ink); box-shadow: 0 24px 100px #13275040; }
 dialog::backdrop { background: #192e5544; backdrop-filter: blur(9px); }
 .search-field { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 22px; border-bottom: 1px solid var(--line); }

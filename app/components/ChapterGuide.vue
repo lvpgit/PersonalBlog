@@ -108,6 +108,6 @@ h2 svg { color: var(--accent); }
 @media (max-width: 470px) {
   .guide-title { gap: 8px; }
   .named .percent { display: none; }
-  .named .toc-toggle svg:first-child { display: none; }
+  .named .toc-toggle svg:first-child, .reader-guide:has(.theme-picker) .toc-toggle svg:first-child { display: none; }
 }
 </style>

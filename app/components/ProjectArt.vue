@@ -45,8 +45,8 @@ const seed = computed(() => parseInt(props.project.slice(0, 6), 16) || 0)
 .folio { color: #08766c; background: radial-gradient(ellipse at 35% 18%,#effbf6,#cfe8e5); }
 .rill { color: #b0522b; background: radial-gradient(ellipse at 35% 18%,#fff8ec,#f9dfd2); }
 .public-site .artwork { color: var(--accent); border-radius: 6px; }
-.public-site .folio { color: #427d84; }
-.public-site .rill { color: #476492; }
+.public-site .folio { color: var(--folio); }
+.public-site .rill { color: var(--rill); }
 .artwork.icon { aspect-ratio: 1; background: none; border-radius: 4px; }
 .public-site .artwork:not(.icon):has(svg) { background: var(--art-background, color-mix(in srgb, currentColor 5%, transparent)); }
 .public-site .artwork svg { stroke-width: var(--art-stroke, 1.15); }

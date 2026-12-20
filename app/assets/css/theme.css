@@ -8,6 +8,11 @@
   --line: #cfdbee;
   --hairline: rgb(81 116 181 / 20%);
   --glass: rgb(255 255 255 / 66%);
+  --on-accent: white;
+  --syntax-keyword: #6341a2;
+  --syntax-function: #2559a1;
+  --syntax-number: #95400e;
+  --syntax-string: #04695e;
   --system-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   --serif: "Noto Serif SC Variable", "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -55,25 +60,51 @@ button[data-zoom] { position: relative; display: block; max-width: 100%; margin-
 [data-zoom] img { max-height: min(68svh, 680px); object-fit: contain; }
 [data-zoom] span {
   position: absolute; right: 8px; bottom: 8px; padding: 4px 9px; border: 1px solid var(--hairline);
-  border-radius: 6px; background: #ffffffed; color: var(--secondary); font: 12px/1.5 var(--sans);
+  border-radius: 6px; background: var(--panel, #ffffffed); color: var(--secondary); font: 12px/1.5 var(--sans);
 }
 [data-zoom]:is(:hover, :focus-visible) span { color: var(--accent); border-color: var(--accent); }
 .sr-only, .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip-link:focus { position: fixed; left: 12px; top: 12px; background: white; padding: 10px 18px; z-index: 10; }
+.skip-link:focus { position: fixed; left: 12px; top: 12px; background: var(--panel, white); padding: 10px 18px; z-index: 10; }
 .shell { width: min(var(--site-width), 100% - 2 * var(--gutter)); margin-inline: auto; }
 .inner { width: min(var(--inner-width, 1100px), 100% - 2 * var(--gutter)); margin-inline: auto; padding-block: clamp(44px, 6vw, 96px) 82px; }
 .public-site, .draft-preview { --sans: "Noto Sans SC Variable", var(--system-sans); }
+/* 前台页面和选色菜单共用配色。打印时沿用浅底深字。 */
+[data-theme] {
+  --paper: #f8fbfe; --ink: #172f42; --secondary: #3d5365; --muted: #586f80;
+  --line: #d6e1e9; --rule: #b7cbd8; --hairline: #e0e9ef;
+  --accent: #0e6174; --pale: #e6f1f6; --code: #eef4f9; --selection: #cde5ee;
+  --stamp: #17647b; --panel: #fff; --folio: #427d84; --rill: #476492;
+  --scene: none; --blend: multiply; --shadow: #132e481c;
+}
+@media screen {
+  [data-theme=warm] {
+    --paper: #fbf6ea; --ink: #3d2c22; --secondary: #5c4736; --muted: #79624d;
+    --line: #e5d9c3; --rule: #ceba9f; --hairline: #ede0cb;
+    --accent: #97451f; --pale: #f3e6d0; --code: #f5eddf; --selection: #efd5ac;
+    --stamp: #9a4828; --panel: #fffaf1; --folio: #946438; --rill: #766342;
+    --syntax-keyword: #93412d; --syntax-function: #5e4e94; --syntax-number: #985210; --syntax-string: #32604c;
+    --scene: url(#ink-warm); --blend: normal; --shadow: #48270d21;
+  }
+  [data-theme=sage] {
+    --paper: #e8efe3; --ink: #203b30; --secondary: #3c5949; --muted: #506a5b;
+    --line: #c6d7c6; --rule: #a6c0ab; --hairline: #d3dfce;
+    --accent: #236347; --pale: #d8e6d6; --code: #dfeadc; --selection: #bfdbc1;
+    --stamp: #326c50; --panel: #f2f7ed; --folio: #546d39; --rill: #3c6766;
+    --syntax-keyword: #684b81; --syntax-function: #2a5575; --syntax-number: #8d471e; --syntax-string: #216344;
+    --scene: url(#ink-sage); --blend: normal; --shadow: #122d2021;
+  }
+  [data-theme=night] {
+    --paper: #152332; --ink: #deebf1; --secondary: #b9cedb; --muted: #9eb5c5;
+    --line: #2e4355; --rule: #425e72; --hairline: #2a4051;
+    --accent: #8bd5d3; --pale: #21394a; --code: #1c3042; --selection: #34546a;
+    --stamp: #8acbcd; --panel: #1b2c3c; --folio: #8bbecc; --rill: #9cbae7;
+    --syntax-keyword: #d8b7f9; --syntax-function: #9ecdf9; --syntax-number: #f1c291; --syntax-string: #94dbb2;
+    --scene: url(#ink-night); --blend: normal; --shadow: #040f1e64;
+    --on-accent: var(--paper); color-scheme: dark;
+  }
+}
 .public-site {
-  --paper: #f8fbfe;
-  --ink: #172f42;
-  --secondary: #3d5365;
-  --muted: #586f80;
-  --line: #d6e1e9;
-  --rule: #b7cbd8;
-  --hairline: #e0e9ef;
-  --accent: #0e6174;
-  --pale: #e6f1f6;
-  --code: #eef4f9;
+  --glass: var(--panel);
   --site-width: 1100px;
   --gutter: clamp(32px, 6vw, 90px);
   --inner-width: 820px;
@@ -82,12 +113,13 @@ button[data-zoom] { position: relative; display: block; max-width: 100%; margin-
   font: 400 16px/1.75 var(--sans);
 }
 .public-site .icon-button:hover { background: var(--pale); }
-.public-site ::selection { background: #cde5ee; color: var(--ink); }
+.public-site input::placeholder { color: var(--muted); }
+.public-site ::selection { background: var(--selection); color: var(--ink); }
 .public-site :where(h1, h2, h3, h4) { font-family: var(--serif); font-weight: 600; }
 .public-site .heading { font: 650 clamp(30px, 3vw, 38px)/1.45 var(--serif); }
 .public-site .numerals { font-family: "Times New Roman", var(--serif); letter-spacing: .025em; }
 :where(.public-site) .inner { padding-block: 42px 62px; }
-.public-site .illustration { mix-blend-mode: multiply; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 93%, transparent); }
+.public-site .illustration { mix-blend-mode: var(--blend); filter: var(--scene); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 93%, transparent); }
 .public-site .eyebrow {
   display: inline-flex; align-items: center; gap: 12px; color: var(--accent); font: 600 14px/1.5 var(--serif); letter-spacing: .12em;
 }

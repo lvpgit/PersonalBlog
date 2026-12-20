@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, Menu, Search, SquarePen, X } from '@lucide/vue'
 import { navigation } from '~/data/site'
+import { themes, themeKey, type Theme } from '~/data/themes'
 
 const props = defineProps<{ previewPath?: string }>()
 const { site, profile, isSample } = usePortfolio()
@@ -25,8 +26,21 @@ const searchBox = ref<{ open: () => void }>()
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement>()
 
+// 首次渲染就使用读者选定的配色。写作台里的访客预览只在当前预览内切换。
+const savedTheme = useCookie<string>('blog-theme', { maxAge: 365 * 86400, sameSite: 'lax' })
+const preference = props.previewPath ? ref(savedTheme.value) : savedTheme
+const theme = computed<Theme>({
+  get: () => themes.find(item => item.id === preference.value) ?? themes[0],
+  set: item => { preference.value = item.id },
+})
+provide(themeKey, theme)
+useHead(() => ({
+  htmlAttrs: { 'data-theme': theme.value.id },
+  meta: [{ name: 'theme-color', content: theme.value.paper }],
+}))
+
 function openSearch() {
-  if (document.querySelector('dialog[open], [aria-haspopup="dialog"][aria-expanded="true"]')) return
+  if (document.querySelector('dialog[open], :popover-open, [aria-haspopup="dialog"][aria-expanded="true"]')) return
   menuOpen.value = false
   searchBox.value?.open()
 }
@@ -70,6 +84,7 @@ onUnmounted(() => {
 
 <template>
   <div class="public-site">
+    <ThemeFilters />
     <a href="#content" class="skip-link">跳到主要内容</a>
     <header class="topbar shell">
       <SiteMark stamp />
@@ -91,6 +106,7 @@ onUnmounted(() => {
           :title="'搜索 (' + shortcut + ')'" @click="openSearch">
           <Search :size="18" :stroke-width="1.7" />
         </button>
+        <ThemePicker />
       </div>
     </header>
     <main id="content">
@@ -131,7 +147,7 @@ nav a::after {
   background: var(--accent); transform: scaleX(0); transition: transform .2s var(--ease);
 }
 nav a:hover::after { transform: scaleX(1); }
-.search-button { width: 44px; height: 44px; justify-content: center; margin: 0 -12px 0 44px; color: var(--secondary); position: relative; }
+.search-button { width: 44px; height: 44px; justify-content: center; margin: 0 0 0 40px; color: var(--secondary); position: relative; }
 .search-button::before { content: ''; position: absolute; left: -16px; height: 20px; width: 1px; background: var(--line); }
 .menu-toggle, .mobile-studio, .quick-about { display: none; }
 .bottom {
@@ -153,11 +169,11 @@ nav a:hover::after { transform: scaleX(1); }
   .footer-links { gap: 13px; }
   .sample { display: inline-block; margin-left: 8px; padding-left: 8px; }
 }
-@container (max-width: 355px) {
+@container (max-width: 450px) {
   .menu-toggle, .quick-about { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
   .menu-toggle { order: 1; width: 44px; margin-right: -10px; }
   .quick-about { font: 560 14px/1.6 var(--serif); white-space: nowrap; }
-  .search-button { margin: 0 0 0 6px; }
+  .search-button { margin: 0 0 0 5px; }
   .search-button::before { display: none; }
   nav {
     display: none; position: absolute; inset: calc(100% - 5px) 0 auto auto; width: min(232px, 82vw);
@@ -169,5 +185,8 @@ nav a:hover::after { transform: scaleX(1); }
   nav a::after { display: none; }
   nav a[aria-current], nav a:hover { background: var(--pale); }
   .mobile-studio { display: flex; align-items: center; gap: 6px; }
+}
+@media (max-width: 360px) {
+  .search-button, .menu-toggle { width: 37px; }
 }
 </style>

@@ -15,7 +15,7 @@ useHead(() => {
 </script>
 
 <template>
-  <NuxtLoadingIndicator :color="studio ? '#2057e9' : '#17647b'" :height="2" />
+  <NuxtLoadingIndicator :color="studio ? '#2057e9' : 'var(--accent)'" :height="2" />
   <NuxtRouteAnnouncer />
   <NuxtLayout>
     <NuxtPage />

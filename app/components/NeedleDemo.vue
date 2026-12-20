@@ -41,11 +41,11 @@ function search(value: string) { query.value = input.value = value }
           </div>
         </div>
         <svg class="connection" aria-hidden="true" viewBox="0 0 180 84" preserveAspectRatio="none" fill="none">
-          <g stroke="#528898" stroke-width="1.4">
+          <g stroke="var(--muted)" stroke-width="1.4">
             <path :d="single ? 'M1 42H169' : 'M1 17C80 17 58 42 115 42H169 M1 67C80 67 58 42 115 42'" />
             <path d="M162 35L170 42L162 49" />
           </g>
-          <circle cx="111" cy="42" r="4.8" fill="var(--accent)" stroke="#fff" stroke-width="2" />
+          <circle cx="111" cy="42" r="4.8" fill="var(--accent)" stroke="var(--paper)" stroke-width="2" />
         </svg>
         <div>
           <h4>{{ single ? '查询结果' : '同时命中' }}</h4>
@@ -67,14 +67,14 @@ function search(value: string) { query.value = input.value = value }
 <style scoped>
 .lab { margin-top: 22px; border: 1px solid var(--line); border-radius: 6px; background: var(--code); overflow: hidden; }
 .query { display: flex; align-items: center; gap: 29px; padding: 24px 30px 21px; }
-.queryline { display: flex; align-items: center; flex: 1; gap: 14px; padding: 0 10px 0 17px; min-width: 0; height: 49px; background: #fff; border-radius: 9px; color: var(--accent); border: 1px solid var(--rule); box-shadow: 0 4px 16px #18394808; }
+.queryline { display: flex; align-items: center; flex: 1; gap: 14px; padding: 0 10px 0 17px; min-width: 0; height: 49px; background: var(--panel); border-radius: 9px; color: var(--accent); border: 1px solid var(--rule); box-shadow: 0 4px 16px #18394808; }
 .queryline:focus-within { border-color: var(--accent); }
 .queryline input { flex: 1; min-width: 0; color: var(--ink); outline: 0; border: 0; background: none; font-size: 17px; word-spacing: .6em; }
 #run { color: var(--muted); padding: 8px; }
 .options { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; font-size: 14px; color: var(--muted); }
 .options button { color: var(--accent); height: 36px; white-space: nowrap; }
 .options button:hover { text-decoration: underline; text-underline-offset: 5px; }
-#flow { background: radial-gradient(#44788725 .8px, transparent 1px) center/15px 15px; position: relative; border-top: 1px solid var(--line); }
+#flow { background: radial-gradient(color-mix(in srgb, var(--accent) 13%, transparent) .8px, transparent 1px) center/15px 15px; position: relative; border-top: 1px solid var(--line); }
 .trip { display: grid; grid-template-columns: 1fr 1.35fr 1.3fr; min-height: 164px; padding: 21px 5.3% 25px; position: relative; align-items: start; }
 .trip > div { display: grid; align-content: space-between; gap: 8px; position: relative; }
 .trip h4 { font-weight: 400; font-size: 13px; color: var(--muted); margin: 0 0 2px; letter-spacing: .05em; }

@@ -61,7 +61,7 @@ function navigate(event: MouseEvent) {
 }
 
 function keydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || document.querySelector('dialog[open], #main-nav.expanded')) return
+  if (event.key !== 'Escape' || document.querySelector('dialog[open], :popover-open, #main-nav.expanded')) return
   event.preventDefault()
   tellEditor('close')
 }
@@ -100,6 +100,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .notice {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); border-radius: 10px;
-  padding: 10px 18px; color: white; background: var(--ink); font-size: 14px; white-space: nowrap;
+  padding: 10px 18px; color: var(--paper); background: var(--ink); font-size: 14px; white-space: nowrap;
 }
 </style>

@@ -117,7 +117,7 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 @media (forced-colors: none) {
   .prose .task-item > input { appearance: none; border: 1px solid var(--muted); border-radius: .22em; display: grid; place-items: center; }
   .prose .task-item > input:checked { border-color: var(--accent); background: var(--accent); }
-  .prose .task-item > input:checked::after { content: ''; width: .24em; height: .48em; border: solid white; border-width: 0 .12em .12em 0; transform: translateY(-.05em) rotate(45deg); }
+  .prose .task-item > input:checked::after { content: ''; width: .24em; height: .48em; border: solid var(--on-accent); border-width: 0 .12em .12em 0; transform: translateY(-.05em) rotate(45deg); }
 }
 .prose blockquote { color: var(--secondary); border-left: 2px solid var(--accent); background: var(--pale); padding: .5em 1.08em; }
 .prose img { border-radius: 8px; margin: auto; }
@@ -144,11 +144,11 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose .wrapped code { white-space: pre-wrap; overflow-wrap: anywhere; width: auto; }
 .prose .folded pre > * { max-height: calc(12 * var(--row)); overflow: clip; }
 .prose [data-fold] { width: 100%; padding: 7px; border-top: 1px solid var(--line); }
-.prose .hljs-keyword, .prose .hljs-literal, .prose .hljs-attr { color: #6341a2; }
-.prose .hljs-title, .prose .hljs-name { color: #2559a1; }
-.prose .hljs-number { color: #95400e; }
+.prose .hljs-keyword, .prose .hljs-literal, .prose .hljs-attr { color: var(--syntax-keyword); }
+.prose .hljs-title, .prose .hljs-name { color: var(--syntax-function); }
+.prose .hljs-number { color: var(--syntax-number); }
 .prose .hljs-comment { color: var(--muted); }
-.prose .hljs-type, .prose .hljs-string, .prose .hljs-built_in { color: #04695e; }
+.prose .hljs-type, .prose .hljs-string, .prose .hljs-built_in { color: var(--syntax-string); }
 @media (max-width: 760px) {
   .prose { font-size: calc(16.5px + var(--text-offset, 0px)); line-height: 1.93; }
   .prose h2 { font-size: 1.24em; padding-left: .68em; }

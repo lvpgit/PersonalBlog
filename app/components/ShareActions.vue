@@ -51,7 +51,7 @@ button { gap: 6px; font-size: 14px; min-height: 40px; white-space: nowrap; }
 .copied { color: var(--accent); }
 input {
   display: block; width: 100%; min-width: 0; padding: 11px 12px; font: 14px/1.6 var(--sans);
-  color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 7px;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 7px;
 }
 @media (max-width: 700px) {
   .share-actions { gap: 14px; }

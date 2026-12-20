@@ -2,33 +2,7 @@
 import { Ellipsis } from '@lucide/vue'
 
 defineProps<{ label: string, disabled?: boolean }>()
-const id = useId()
-const trigger = ref<HTMLButtonElement>()
-const menu = ref<HTMLElement>()
-
-function dismiss() {
-  menu.value?.hidePopover()
-}
-
-function unlisten() {
-  window.removeEventListener('scroll', dismiss)
-  window.removeEventListener('resize', dismiss)
-}
-
-function place(event: Event) {
-  if ((event as ToggleEvent).newState === 'closed') return unlisten()
-  const { top, bottom, right } = trigger.value!.getBoundingClientRect()
-  const above = innerHeight - bottom < menu.value!.scrollHeight + 16 && top > innerHeight - bottom
-  Object.assign(menu.value!.style, {
-    right: Math.max(10, document.documentElement.clientWidth - right) + 'px',
-    top: above ? 'auto' : bottom + 4 + 'px',
-    bottom: above ? innerHeight - top + 4 + 'px' : 'auto',
-    maxHeight: Math.max(100, (above ? top : innerHeight - bottom) - 16) + 'px',
-  })
-  window.addEventListener('scroll', dismiss)
-  window.addEventListener('resize', dismiss)
-}
-onBeforeUnmount(unlisten)
+const { id, trigger, menu, place, dismiss } = useAnchoredMenu()
 </script>
 
 <template>

@@ -18,6 +18,6 @@ const { site } = usePortfolio()
 .site-mark span { overflow: hidden; text-overflow: ellipsis; max-width: min(32vw, 12em); }
 .site-mark img { flex: none; width: 1.24em; height: 1.24em; transition: transform .5s var(--ease); }
 .site-mark .custom { object-fit: contain; border-radius: .25em; }
-.public-site .site-mark img:not(.custom) { width: 1.08em; height: 1.08em; transform: rotate(-4deg); }
+.public-site .site-mark img:not(.custom) { width: 1.08em; height: 1.08em; transform: rotate(-4deg); filter: url(#theme-stamp); }
 .site-mark:hover img:not(.custom) { transform: rotate(90deg); }
 </style>

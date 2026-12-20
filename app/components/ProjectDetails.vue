@@ -60,7 +60,7 @@ watch(chapters, markChapter, { flush: 'post' })
       <slot />
     </template>
     <template #art>
-      <img v-if="project.searchDemo" class="intersection" src="~/assets/intersection.svg" alt="笔记 01、02 包含分词，02、03 包含排序，同时命中的是 02。">
+      <SearchDiagram v-if="project.searchDemo" class="intersection" />
       <ProjectArt v-else class="symbol" :project="project.id" />
     </template>
     <template #kicker>
@@ -167,8 +167,8 @@ watch(chapters, markChapter, { flush: 'post' })
 .stack { color: var(--muted); font-size: 14px; margin-top: 15px; word-spacing: .25em; }
 .period { font-variant-numeric: tabular-nums; word-spacing: normal; }
 .stack span + span::before { display: inline-block; content: ''; width: 18px; vertical-align: middle; height: 1px; background: var(--rule); margin-right: 14px; }
-.bright { background: var(--accent); color: white; border-radius: 4px; padding-inline: 15px; }
-.bright:hover { background: var(--ink); color: white; }
+.bright { background: var(--accent); color: var(--on-accent); border-radius: 4px; padding-inline: 15px; }
+.bright:hover { background: var(--ink); color: var(--on-accent); }
 .highlight { margin: -13px 0 34px; }
 .metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 18px; margin: 24px 0 16px; overflow-wrap: anywhere; }
 .metrics > div + div { border-left: 1px solid var(--line); padding-left: clamp(14px, 2vw, 32px); }
