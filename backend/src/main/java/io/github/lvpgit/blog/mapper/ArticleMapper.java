@@ -1,6 +1,7 @@
 package io.github.lvpgit.blog.mapper;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -14,6 +15,8 @@ import io.github.lvpgit.blog.dto.RssFeed;
 import io.github.lvpgit.blog.dto.Sitemap;
 import io.github.lvpgit.blog.entity.Article;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.ResultMap;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
@@ -31,25 +34,29 @@ public interface ArticleMapper extends BaseMapper<Article> {
         return rows.select(Article.class, field -> !field.getProperty().equals("body"));
     }
 
-    private QueryWrapper<Article> matching(String query) {
+    private List<String> terms(String query) {
+        return Arrays.stream(query.toLowerCase(Locale.ROOT).split("(?U)\\s+"))
+                .filter(word -> !word.isEmpty()).distinct().toList();
+    }
+
+    private QueryWrapper<Article> matching(List<String> words) {
         var rows = visible();
-        if (!query.isBlank()) {
-            for (String word : query.strip().toLowerCase(Locale.ROOT).split("\\s+")) {
-                rows.apply("""
-                        LOCATE({0}, LOWER(CONCAT_WS(' ', title, summary, tags, body,
-                            (SELECT name FROM project WHERE project.id = article.project)))) > 0
-                        """, word);
-            }
+        for (String word : words) {
+            rows.apply("""
+                    LOCATE({0}, LOWER(CONCAT_WS(' ', title, summary, tags, body,
+                        (SELECT name FROM project WHERE project.id = article.project)))) > 0
+                    """, word);
         }
         return rows;
     }
 
     default List<Article> publishedSummaries(String query) {
-        return selectList(summaries(matching(query)).orderByDesc(CHRONOLOGY));
+        return selectList(summaries(matching(terms(query))).orderByDesc(CHRONOLOGY));
     }
 
     default ArticlePage page(int page, String type, String tag, String query) {
-        var rows = matching(query)
+        var words = terms(query);
+        var rows = matching(words)
                 .eq(type.equals("featured"), "featured", true)
                 .isNull(type.equals("notes"), "project")
                 .isNotNull(type.equals("projects"), "project")
@@ -57,10 +64,35 @@ public interface ArticleMapper extends BaseMapper<Article> {
         long total = selectCount(rows);
         int current = (int) Math.min(page, Math.max(1, Math.ceilDiv(total, PAGE_SIZE)));
         long offset = (long) (current - 1) * PAGE_SIZE;
-        var items = selectList(summaries(rows).orderByDesc(query.isBlank(), "pinned")
-                .orderByDesc(CHRONOLOGY).last("LIMIT " + PAGE_SIZE + " OFFSET " + offset));
+        var items = words.isEmpty()
+                ? selectList(summaries(rows).orderByDesc("pinned").orderByDesc(CHRONOLOGY)
+                        .last("LIMIT " + PAGE_SIZE + " OFFSET " + offset))
+                : search(summaries(rows), words, PAGE_SIZE, offset);
         return new ArticlePage(items, total, current, PAGE_SIZE);
     }
+
+    // 仅截取正文中首个命中词的上下文。字段和公开条件复用列表查询，搜索词始终绑定为参数。
+    @Select("""
+            <script>
+            SELECT ${ew.sqlSelect},
+                SUBSTRING(body, GREATEST(1, COALESCE(
+                    <foreach collection="words" item="word" separator=",">
+                        NULLIF(LOCATE(#{word}, LOWER(body)), 0)
+                    </foreach>, NULL) - 56), 212) AS snippet
+            FROM article ${ew.customSqlSegment}
+            ORDER BY
+                <foreach collection="words" item="word" separator=" + ">
+                    CASE WHEN LOCATE(#{word}, LOWER(title)) > 0 THEN 5
+                         WHEN LOCATE(#{word}, LOWER(tags)) > 0 THEN 3
+                         WHEN LOCATE(#{word}, LOWER(summary)) > 0 THEN 1
+                         ELSE 0 END
+                </foreach> DESC, post_date DESC, changed_at DESC, id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    @ResultMap("mybatis-plus_Article")
+    List<Article> search(@Param("ew") QueryWrapper<Article> rows, @Param("words") List<String> words,
+                         @Param("limit") int limit, @Param("offset") long offset);
 
     default List<Article> recent(boolean featuredFirst) {
         return selectList(summaries(visible()).orderByDesc(featuredFirst, "featured")

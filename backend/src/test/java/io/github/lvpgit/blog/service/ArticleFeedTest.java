@@ -62,6 +62,52 @@ class ArticleFeedTest {
     }
 
     @Test
+    void searchRanksAllMatchesBeforePagingAndReturnsOnlyTheMatchingWindow() {
+        for (int i = 1; i <= 14; i++) {
+            var item = post(i);
+            item.body = "不用返回的开头" + "段落文字".repeat(400) + "\n@Transactional(readOnly = true)\n"
+                    + "段落文字".repeat(400) + "不用返回的末尾";
+            item.pinned = i == 14;
+            if (i == 1) item.title = "使用 @Transactional";
+            if (i == 2) item.tags = List.of("@Transactional", "Java");
+            if (i == 3) item.summary = "学会 @Transactional";
+            if (i == 4) item.draft = true;
+            if (i == 5) item.withdrawn = true;
+            mapper.insert(item);
+        }
+        var result = articles.page(1, "", "", "  @transactional  ");
+        assertThat(result.total()).isEqualTo(12);
+        assertThat(result.items()).extracting(a -> a.id)
+                .startsWith("feed-001", "feed-002", "feed-003", "feed-014");
+        assertThat(result.items()).allSatisfy(a -> {
+            assertThat(a.body).isNull();
+            assertThat(a.snippet).contains("@Transactional(readOnly = true)").hasSizeLessThanOrEqualTo(212)
+                    .doesNotContain("不用返回");
+            assertThat(a.date).isEqualTo(LocalDate.of(2030, 1, 2));
+        });
+        assertThat(result.items().get(1).tags).containsExactly("@Transactional", "Java");
+        assertThat(articles.page(2, "", "", "@Transactional").items()).extracting(a -> a.id)
+                .containsExactly("feed-007", "feed-006");
+        assertThat(articles.page(1, "", "Java", "Java readonly").items()).singleElement()
+                .satisfies(a -> assertThat(a.snippet).contains("readOnly"));
+        assertThat(articles.page(1, "", "", "").items()).allMatch(a -> a.snippet == null && a.body == null);
+    }
+
+    @Test
+    void searchTreatsPunctuationLiterallyAndOmitsUnrelatedBodyText() {
+        var item = post(1);
+        item.title = "C++ 与 50%_ 折扣";
+        item.body = "不应展示的无关段落";
+        mapper.insert(item);
+        assertThat(articles.page(1, "", "", "C++　50%_ c++").items()).singleElement().satisfies(hit -> {
+            assertThat(hit.snippet).isNull();
+            assertThat(hit.body).isNull();
+        });
+        assertThat(articles.page(1, "", "", "50%a").items()).isEmpty();
+        assertThat(articles.page(1, "", "", "C++ 缺少词").items()).isEmpty();
+    }
+
+    @Test
     void subscriptionKeepsFirstPublicationAndSitemapTracksOnlyPublishedRevisions() {
         var first = articles.save(post(1), true, null, null);
         var edit = post(1);

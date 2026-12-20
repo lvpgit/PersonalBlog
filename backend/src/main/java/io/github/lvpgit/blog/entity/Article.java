@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 
 @TableName(autoResultMap = true)
@@ -31,6 +32,9 @@ public class Article {
     public String summary = "";
     @NotNull @Size(max = 1_000_000)
     public String body;
+    @TableField(exist = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String snippet;
     @NotNull @Size(max = 32)
     @TableField(typeHandler = Jackson3TypeHandler.class)
     public List<@Size(max = 64) String> tags = List.of();

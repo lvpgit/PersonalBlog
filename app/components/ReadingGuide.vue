@@ -7,6 +7,7 @@ import { readingPosition, readSetting, rememberReading, saveSetting } from '~/ut
 const props = defineProps<{ chapters: Chapter[], postId: string, seriesId?: string, preview?: boolean }>()
 const focus = defineModel<boolean>('focus', { required: true })
 const size = defineModel<number>('size', { required: true })
+const router = useRouter()
 const guide = ref<InstanceType<typeof ChapterGuide>>()
 const active = ref('')
 const progress = ref(0)
@@ -59,12 +60,34 @@ function backToTop() {
   window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
-async function resume() {
+function resume() {
   const position = resumeAt.value
-  const jump = () => {
+  locate(() => {
     measure()
     window.scrollTo({ top: distance * position / 100, behavior: 'instant' })
-  }
+  })
+}
+
+function openMatch() {
+  const word = history.state?.findText
+  if (!word || props.preview || router.currentRoute.value.path !== '/articles/' + props.postId) return
+  history.replaceState({ ...history.state, findText: null }, '')
+  CSS.highlights?.delete('article-match')
+  const range = articleMatch(article.querySelector('.prose')!, word)
+  if (!range) return window.scrollTo({ top: 0, behavior: 'instant' })
+  const parent = range.startContainer.parentElement!
+  parent.closest('.code-block.folded')?.querySelector<HTMLButtonElement>('button[data-fold]')?.click()
+  if (CSS.highlights) CSS.highlights.set('article-match', new Highlight(range))
+  else window.getSelection()?.addRange(range)
+  locate(() => {
+    window.scrollBy({ top: range.getBoundingClientRect().top - innerHeight / 3, behavior: 'instant' })
+    measure()
+    // 仅查看搜索命中时保留之前的阅读进度。
+    lastSaved = exactProgress
+  })
+}
+
+async function locate(jump: () => void) {
   jump()
 
   // 先定位，等配图和字体撑开正文后再校准。读者已经滚动时保留新位置。
@@ -94,10 +117,13 @@ async function adjust(step: number) {
 }
 
 function escape(event: KeyboardEvent) {
-  if (event.key === 'Escape' && focus.value && !document.querySelector('dialog[open], :popover-open')) adjust(0)
+  if (event.key !== 'Escape' || document.querySelector('dialog[open], :popover-open')) return
+  if (CSS.highlights?.delete('article-match')) return
+  if (focus.value) adjust(0)
 }
 
 watch(() => props.chapters, measure, { flush: 'post' })
+watch(router.currentRoute, openMatch, { flush: 'post' })
 
 onMounted(() => {
   article = guide.value!.root!.closest('article')!
@@ -105,7 +131,8 @@ onMounted(() => {
   if (!props.preview && !location.hash) {
     refreshBookmark()
     window.addEventListener('storage', refreshBookmark)
-    if (history.state?.resumeReading) {
+    if (history.state?.findText) nextTick(openMatch)
+    else if (history.state?.resumeReading) {
       // 只消费这次续读操作。刷新、前进和后退交还浏览器处理。
       history.replaceState({ ...history.state, resumeReading: false }, '')
       nextTick(resume)
@@ -122,6 +149,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   remember()
+  CSS.highlights?.delete('article-match')
   observer.disconnect()
   window.removeEventListener('storage', refreshBookmark)
   window.removeEventListener('scroll', track)

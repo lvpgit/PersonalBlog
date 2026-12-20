@@ -99,6 +99,7 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 
 <style>
 .prose { font: 500 calc(18px + var(--text-offset, 0px))/2 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.prose ::highlight(article-match) { color: var(--panel); background-color: var(--accent); }
 .prose > * + * { margin-top: 1.15em; }
 .prose :is(h1, h2, h3, h4, h5, h6) { margin: 1.68em 0 .7em; font: 620 1.36em/1.6 var(--serif); color: var(--ink); }
 .prose h2 { position: relative; }

@@ -4,7 +4,12 @@ import type { ArticleLink, ArticleSummary } from '~/utils/notebook'
 
 const { projectById } = usePortfolio()
 type Post = ArticleLink & Partial<ArticleSummary>
-defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: boolean, leadId?: string }>()
+const props = defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: boolean, leadId?: string, query?: string }>()
+const words = computed(() => searchWords(props.query || ''))
+const rows = computed(() => props.articles.map(post => {
+  const { to, snippet } = articleResult(post, words.value, 36)
+  return { post, to, description: snippet || post.summary }
+}))
 </script>
 
 <template>
@@ -15,17 +20,19 @@ defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: b
     </NuxtLink>
   </div>
   <div v-else class="post-list">
-    <article v-for="post in articles" :key="post.id" class="post-item">
-      <NuxtLink class="post-link" :to="'/articles/' + post.id">
-        <h2>{{ post.title }}</h2>
-        <p v-if="post.summary">{{ post.summary }}</p>
+    <article v-for="{ post, to, description } in rows" :key="post.id" class="post-item">
+      <NuxtLink class="post-link" :to="to">
+        <h2><SearchText :text="post.title" :words="words" /></h2>
+        <p v-if="description"><SearchText :text="description" :words="words" /></p>
       </NuxtLink>
       <div class="tags">
         <time class="numerals" :datetime="post.date">{{ post.date.replaceAll('-', '.') }}</time>
         <span v-if="showPins && post.pinned" class="mark"><Pin :size="13" />置顶</span>
         <span v-if="post.featured" class="mark"><Star :size="13" />精选</span>
-        <NuxtLink v-if="post.project" class="mark" :to="'/projects/' + post.project">{{ projectById(post.project)?.name }}</NuxtLink>
-        <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#{{ tag }}</NuxtLink>
+        <NuxtLink v-if="post.project" class="mark" :to="'/projects/' + post.project">
+          <SearchText :text="projectById(post.project)?.name || ''" :words="words" />
+        </NuxtLink>
+        <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#<SearchText :text="tag" :words="words" /></NuxtLink>
       </div>
     </article>
   </div>
@@ -36,7 +43,7 @@ defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: b
 .post-item { padding: 29px 0 23px; border-top: 1px solid var(--line); }
 .post-item:last-child { border-bottom: 1px solid var(--line); }
 .tags { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; margin-top: 9px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.tags a { display: inline-flex; align-items: center; min-height: 36px; }
+.tags a { display: inline-block; line-height: 36px; }
 .tags a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
 h2 { font-size: 24px; letter-spacing: 0; }
@@ -55,7 +62,7 @@ time { font-size: 14px; white-space: nowrap; color: var(--muted); }
   .entry { gap: 10px; padding: 13px 0; min-height: 54px; }
   .post-item { padding: 22px 0 15px; }
   .tags { font-size: 13px; gap: 0 13px; margin-top: 5px; }
-  .tags a { min-height: 40px; }
+  .tags a { line-height: 40px; }
   h2 { font-size: 20px; }
   p { font-size: 15px; }
 }

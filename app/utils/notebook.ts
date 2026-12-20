@@ -12,7 +12,7 @@ export interface Article {
   withdrawn?: boolean
 }
 
-export type ArticleSummary = Omit<Article, 'body'>
+export type ArticleSummary = Omit<Article, 'body'> & { snippet?: string }
 
 export type ArticleLink = Pick<Article, 'id' | 'title' | 'date'>
 

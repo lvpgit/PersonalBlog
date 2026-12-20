@@ -51,7 +51,7 @@ usePublicHead(() => {
     </div>
     <p v-if="error" class="empty">暂时无法加载文章，请稍后再试。</p>
     <template v-else-if="feed?.items.length">
-      <PostList :articles="feed.items" show-pins />
+      <PostList :articles="feed.items" :query="keyword" show-pins />
       <ArticlePager :page="feed.page" :pages="Math.ceil(feed.total / feed.pageSize)" />
     </template>
     <div v-else-if="filtered" class="empty">
