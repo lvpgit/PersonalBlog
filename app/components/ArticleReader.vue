@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, BookOpenText } from '@lucide/vue'
 import { renderMarkdown } from '~/utils/markdown'
+import { rememberReading } from '~/utils/reading'
 import type { ArticleDetail } from '~/utils/notebook'
 
 const props = defineProps<{ post: ArticleDetail | null | undefined, preview?: boolean }>()
@@ -35,6 +36,12 @@ const shareUrl = usePublicHead(() => {
   }
 })
 
+// 短文可能一屏就能看完。主动从页尾翻篇或回目录时才记为已读。
+function finishShortChapter() {
+  const current = post.value
+  if (current?.seriesId && !props.preview && !scrollY) rememberReading(current.id, 100, current.seriesId)
+}
+
 const router = useRouter()
 const back = ref({ to: '/articles', label: '全部文章' })
 // 进入文章时记住列表来源，后续章节跳转不会覆盖它。
@@ -64,12 +71,15 @@ onMounted(() => {
           <BookOpenText :size="15" /><span>{{ post.series.name }} · 第 {{ post.series.number }} / {{ post.series.total }} 篇</span>
         </NuxtLink>
       </template>
-      <ReadingGuide v-model:focus="focused" v-model:size="size" :chapters="content.headings" :post-id="post.id" :preview="preview" />
+      <ReadingGuide v-model:focus="focused" v-model:size="size" :chapters="content.headings"
+        :post-id="post.id" :series-id="post.seriesId" :preview="preview" />
     </ArticleBody>
     <footer v-if="post.series || project || links.length">
       <div v-if="post.series" class="related">
         <h2>{{ post.series.name }}</h2>
-        <NuxtLink class="text-link" :to="'/series/' + post.seriesId">专栏目录 <ArrowRight :size="16" /></NuxtLink>
+        <NuxtLink class="text-link" :to="'/series/' + post.seriesId" @click="finishShortChapter">
+          专栏目录 <ArrowRight :size="16" />
+        </NuxtLink>
       </div>
       <div v-else-if="project" class="related">
         <h2 v-if="lead || links.length">同项目阅读</h2>
@@ -79,7 +89,7 @@ onMounted(() => {
       </div>
       <ProjectLead v-if="lead && !post.series" :article="lead" :direction="direction" />
       <nav v-if="links.length" :aria-label="post.series ? '专栏阅读' : '继续阅读'">
-        <NuxtLink v-for="{ article, label } in links" :key="label" :to="'/articles/' + article?.id">
+        <NuxtLink v-for="{ article, label } in links" :key="label" :to="'/articles/' + article?.id" @click="finishShortChapter">
           <span>{{ label }}</span>{{ article?.title }}
         </NuxtLink>
       </nav>

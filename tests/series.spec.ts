@@ -207,3 +207,136 @@ test('Markdown import and revision comparisons keep draft changes out of the liv
   await page.getByRole('dialog', { name: '恢复为草稿？' }).getByText('恢复为草稿', { exact: true }).click()
   await expect(page.getByLabel('所属专栏')).toHaveValue(id)
 })
+
+const experiments = Array.from({ length: 12 }, (_, i) => '## 实验 ' + (i + 1) + '\n\n' + '记录实验的步骤和结果。\n\n'.repeat(6)).join('')
+
+async function readingSeries(page: Page, body = experiments) {
+  const auth = await headers(page)
+  const result = await page.request.put('/api/admin/series', {
+    headers: auth, data: { name: '测试专栏 · 续读', summary: '按目录顺序阅读' },
+  })
+  await expect(result).toBeOK()
+  const { id } = await result.json()
+  const ids = ['read-start', 'read-middle', 'read-end']
+  for (const [index, postId] of ids.entries()) {
+    const article = { id: postId, seriesId: id, title: '专栏测试 · 实验 ' + (index + 1), body }
+    await expect(await page.request.put('/api/admin/articles', { headers: auth, data: { article, publish: true } })).toBeOK()
+  }
+  return { path: '/series/' + id, auth, ids }
+}
+
+test('a phone reader can resume a chapter in one step and continue to the next after finishing', async ({ page }) => {
+  const { path } = await readingSeries(page)
+  await page.setViewportSize({ width: 390, height: 760 })
+  await page.goto(path)
+  await expect(page.locator('.search-button')).toBeEnabled()
+  await page.getByRole('link', { name: '从第一篇读起' }).click()
+  await button(page, '增大字号').click()
+  await checkWidth(page)
+  const section = page.locator('#section-6')
+  const offset = () => section.evaluate(el => el.getBoundingClientRect().top)
+  await section.evaluate(el => el.scrollIntoView())
+  const progress = page.getByRole('progressbar')
+  await expect(progress).toHaveAttribute('aria-valuenow', /^[3-6]\d$/)
+  const before = await offset()
+  const percent = await progress.getAttribute('aria-valuenow')
+  await page.goBack()
+  const resume = page.getByRole('link', { name: '继续阅读 · 第 1 篇' })
+  await expect(resume).toHaveAttribute('href', '/articles/read-start')
+  await expect(page.locator('ol li').first()).toContainText('读到 ' + percent + '%')
+  await page.reload()
+  await resume.click()
+  await expect(page).toHaveURL(/\/articles\/read-start$/)
+  await expect(progress).toHaveAttribute('aria-valuenow', percent!)
+  await expect.poll(async () => Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(progress).toHaveAttribute('aria-valuenow', '100')
+  await page.getByRole('link', { name: '专栏目录' }).click()
+  await expect(page.getByText('已读 1 / 3 篇')).toBeVisible()
+  await expect(page.getByRole('link', { name: '继续阅读 · 第 2 篇' })).toHaveAttribute('href', '/articles/read-middle')
+  await checkWidth(page)
+  await button(page, '清除进度').click()
+  await button(page, '取消').click()
+  await expect(page.getByText('已读 1 / 3 篇')).toBeVisible()
+  await button(page, '清除进度').click()
+  await button(page, '清除阅读进度').click()
+  await page.reload()
+  await expect(page.locator('.search-button')).toBeEnabled()
+  await expect(page.getByRole('link', { name: '从第一篇读起' })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('personal-blog:font'))).toBe('2')
+})
+
+test('a second tab updates the current public catalog and a normal chapter link still opens at the top', async ({ page, context }) => {
+  const { path, auth, ids } = await readingSeries(page)
+  await page.goto(path)
+  await expect(page.locator('.search-button')).toBeEnabled()
+  const article = await context.newPage()
+  await article.goto('/articles/read-middle#section-5')
+  await expect(article.locator('#section-5')).toBeInViewport()
+  await button(article, '回到顶部').click()
+  await expect(article.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+  const resume = page.getByRole('link', { name: /继续阅读 · 第/ })
+  await expect(resume).toHaveText('继续阅读 · 第 2 篇')
+  await article.close()
+  async function reorder(before: string[], after: string[]) {
+    await expect(await page.request.put('/api/admin' + path + '/chapters', {
+      headers: auth, data: { before, ids: after },
+    })).toBeOK()
+    await page.reload()
+    await expect(page.locator('.search-button')).toBeEnabled()
+  }
+  const changed = [ids[1]!, ids[0]!, ids[2]!]
+  await reorder(ids, changed)
+  await expect(resume).toHaveText('继续阅读 · 第 1 篇')
+  await expect(resume).toHaveAttribute('href', '/articles/read-middle')
+  await page.locator('ol li a').first().click()
+  await expect(page.getByRole('button', { name: /继续上次阅读/ })).toBeVisible()
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+  await page.getByRole('link', { name: '返回专栏' }).click()
+  await expect(page).toHaveURL(path)
+  await reorder(changed, changed.slice(1))
+  await expect(page.locator('ol li')).toHaveCount(2)
+  await expect(page.locator('a[href="/articles/read-middle"]')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '从第一篇读起' })).toBeVisible()
+})
+
+test('following the footer advances a one-screen article, but a quick visit does not', async ({ page }) => {
+  const { path } = await readingSeries(page, '一篇很短的文章。')
+  await page.setViewportSize({ width: 1440, height: 1080 })
+  await page.goto(path)
+  await expect(page.locator('.search-button')).toBeEnabled()
+  await page.getByRole('link', { name: '从第一篇读起' }).click()
+  const next = page.getByRole('link', { name: /下一篇/ })
+  await expect(next).toBeInViewport()
+  await next.click()
+  await expect(page.locator('.series-link')).toContainText('第 2 / 3 篇')
+  await page.locator('.series-link').click()
+  await expect(page.getByText('已读 1 / 3 篇')).toBeVisible()
+  await expect(page.getByRole('link', { name: '继续阅读 · 第 2 篇' })).toHaveAttribute('href', '/articles/read-middle')
+})
+
+test('an existing bookmark waits for the final image height without overriding a new scroll', async ({ page }) => {
+  const { path } = await readingSeries(page, experiments + '\n\n![实验配图](/stamp.svg?article)')
+  await page.goto(path)
+  for (const moved of [false, true]) {
+    await page.evaluate(() => localStorage.setItem('personal-blog:reading:read-start', '47.25'))
+    await page.reload()
+    const loading = Promise.withResolvers<void>()
+    await page.route('**/stamp.svg?article', async route => {
+      await loading.promise
+      await route.continue()
+    }, { times: 1 })
+    await page.getByRole('link', { name: '继续阅读 · 第 1 篇' }).click()
+    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '47')
+    if (moved) await page.evaluate(() => window.scrollBy(0, 240))
+    const top = await page.evaluate(() => scrollY)
+    loading.resolve()
+    await page.getByRole('img', { name: '实验配图' }).evaluate((img: HTMLImageElement) => img.decode())
+    const error = () => page.locator('.reading article').evaluate((el, target) => {
+      const distance = el.getBoundingClientRect().bottom + scrollY - innerHeight + 24
+      return Math.abs(scrollY - (target ?? distance * 0.4725))
+    }, moved ? top : null)
+    await expect.poll(error).toBeLessThanOrEqual(1)
+    await page.goto(path)
+  }
+})

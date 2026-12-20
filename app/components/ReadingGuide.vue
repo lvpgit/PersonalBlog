@@ -2,15 +2,15 @@
 import { ArrowUp, BookOpen, Maximize, Minimize } from '@lucide/vue'
 import ChapterGuide from './ChapterGuide.vue'
 import type { Chapter } from '~/utils/markdown'
+import { readingPosition, readSetting, rememberReading, saveSetting } from '~/utils/reading'
 
-const props = defineProps<{ chapters: Chapter[], postId: string, preview?: boolean }>()
+const props = defineProps<{ chapters: Chapter[], postId: string, seriesId?: string, preview?: boolean }>()
 const focus = defineModel<boolean>('focus', { required: true })
 const size = defineModel<number>('size', { required: true })
 const guide = ref<InstanceType<typeof ChapterGuide>>()
 const active = ref('')
 const progress = ref(0)
 const resumeAt = ref(0)
-const bookmark = 'personal-blog:reading:' + props.postId
 const fontKey = 'personal-blog:font'
 let article: HTMLElement
 let sections: { id: string, top: number }[]
@@ -18,6 +18,7 @@ let observer: ResizeObserver
 let distance = 0
 let inset = 0
 let exactProgress = 0
+let lastSaved = 0
 
 function measure() {
   distance = Math.max(0, article.getBoundingClientRect().bottom + scrollY - innerHeight + 24)
@@ -37,27 +38,43 @@ function track() {
   active.value = (bottom && scrollY > 0 ? sections.at(-1) : current)?.id || ''
 }
 
-function load(key: string) {
-  try { return Number(localStorage.getItem(key)) }
-  catch { return 0 }
-}
-
-function save(key: string, value: number) {
-  if (props.preview) return
-  try {
-    if (value) localStorage.setItem(key, String(value))
-    else localStorage.removeItem(key)
-  } catch {
-    // 禁用网站存储时，字号和进度仅在当前页生效。
-  }
-}
-
 function remember() {
-  if (progress.value >= 8) save(bookmark, progress.value < 95 ? exactProgress : 0)
+  if (props.preview || !scrollY || lastSaved === exactProgress) return
+  rememberReading(props.postId, exactProgress, props.seriesId)
+  lastSaved = exactProgress
 }
 
-function moveTo(percent: number) {
-  window.scrollTo({ top: distance * percent / 100, behavior: 'instant' })
+function saveOnHide() {
+  if (document.hidden) remember()
+}
+
+function refreshBookmark() {
+  const saved = readingPosition(props.postId)
+  resumeAt.value = saved < 100 ? saved : 0
+}
+
+function backToTop() {
+  remember()
+  if (!props.preview && !location.hash) refreshBookmark()
+  window.scrollTo({ top: 0, behavior: 'instant' })
+}
+
+async function resume() {
+  const position = resumeAt.value
+  const jump = () => {
+    measure()
+    window.scrollTo({ top: distance * position / 100, behavior: 'instant' })
+  }
+  jump()
+
+  // 先定位，等配图和字体撑开正文后再校准。读者已经滚动时保留新位置。
+  const pending = [...article.querySelectorAll('img')].filter(img => !img.complete)
+  if (!pending.length && document.fonts.status === 'loaded') return
+  const top = scrollY
+  article.style.overflowAnchor = 'none'
+  await Promise.allSettled([document.fonts.ready, ...pending.map(img => img.decode())])
+  article.style.overflowAnchor = ''
+  if (article.isConnected && scrollY === top) jump()
 }
 
 // 调整字号和专注模式时，保持视窗内同一段落的位置。
@@ -67,7 +84,7 @@ async function adjust(step: number) {
   if (step) {
     const next = size.value + step
     size.value = next
-    save(fontKey, next)
+    if (!props.preview) saveSetting(fontKey, next)
   } else {
     focus.value = !focus.value
   }
@@ -84,8 +101,16 @@ watch(() => props.chapters, measure, { flush: 'post' })
 
 onMounted(() => {
   article = guide.value!.root!.closest('article')!
-  size.value = load(fontKey)
-  if (!props.preview && !location.hash) resumeAt.value = load(bookmark)
+  size.value = Number(readSetting(fontKey))
+  if (!props.preview && !location.hash) {
+    refreshBookmark()
+    window.addEventListener('storage', refreshBookmark)
+    if (history.state?.resumeReading) {
+      // 只消费这次续读操作。刷新、前进和后退交还浏览器处理。
+      history.replaceState({ ...history.state, resumeReading: false }, '')
+      nextTick(resume)
+    }
+  }
   measure()
   observer = new ResizeObserver(measure)
   observer.observe(article)
@@ -93,14 +118,17 @@ onMounted(() => {
   window.addEventListener('resize', measure)
   window.addEventListener('keydown', escape)
   window.addEventListener('pagehide', remember)
+  document.addEventListener('visibilitychange', saveOnHide)
 })
 onBeforeUnmount(() => {
   remember()
   observer.disconnect()
+  window.removeEventListener('storage', refreshBookmark)
   window.removeEventListener('scroll', track)
   window.removeEventListener('resize', measure)
   window.removeEventListener('keydown', escape)
   window.removeEventListener('pagehide', remember)
+  document.removeEventListener('visibilitychange', saveOnHide)
 })
 </script>
 
@@ -114,10 +142,10 @@ onBeforeUnmount(() => {
         <Minimize v-if="focus" :size="17" /><Maximize v-else :size="16" /><span>{{ focus ? '退出专注' : '专注' }}</span>
       </button>
       <ThemePicker compact />
-      <button :disabled="!progress" aria-label="回到顶部" title="回到顶部" @click="moveTo(0)"><ArrowUp :size="17" /></button>
+      <button :disabled="!progress" aria-label="回到顶部" title="回到顶部" @click="backToTop"><ArrowUp :size="17" /></button>
     </div>
     <Teleport v-if="resumeAt && progress < 5 && !focus" to="#reading-actions">
-      <button class="resume" @click="moveTo(resumeAt)">
+      <button class="resume" @click="resume">
         <BookOpen :size="15" />继续上次阅读 · {{ Math.round(resumeAt) }}%
       </button>
     </Teleport>

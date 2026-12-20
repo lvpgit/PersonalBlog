@@ -19,7 +19,7 @@ onBeforeUnmount(() => dialog.value?.close())
 </template>
 
 <style scoped>
-dialog { max-width: none; width: min(420px, 100% - 32px); border: 1px solid var(--hairline); border-radius: 18px; color: var(--ink); padding: 27px; box-shadow: 0 24px 80px #12345b24; }
+dialog { max-width: none; width: min(420px, 100% - 32px); border: 1px solid var(--hairline); border-radius: 18px; background: var(--panel, white); color: var(--ink); padding: 27px; box-shadow: 0 24px 80px #12345b24; }
 dialog::backdrop { background: #152f5840; backdrop-filter: blur(5px); }
 h2 { font: 650 25px/1.4 var(--serif); }
 .name { color: var(--ink); font-size: 16px; margin: 15px 0 6px -7px; }

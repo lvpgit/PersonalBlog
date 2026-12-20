@@ -152,8 +152,8 @@ button[data-zoom] { position: relative; display: block; max-width: 100%; margin-
 .back { font-size: 14px; color: var(--secondary); margin-bottom: 32px; }
 .back:hover svg { transform: translateX(-3px); }
 .primary, .secondary { padding: 9px 18px; border-radius: 9px; font-size: 14px; font-weight: 500; min-height: 42px; line-height: 1.48; }
-.primary { background: var(--accent); color: white; border: 1px solid transparent; }
-.primary:is(a, button):not(:disabled):hover { background: #133fae; color: white; }
+.primary { background: var(--accent); color: var(--on-accent); border: 1px solid transparent; }
+.primary:is(a, button):not(:disabled):hover { background: var(--stamp, #133fae); color: var(--on-accent); }
 .secondary { border: 1px solid var(--line); background: var(--glass); color: var(--ink); }
 .secondary:hover { border-color: #9fb5de; }
 .icon-button { width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: 50%; flex-shrink: 0; }

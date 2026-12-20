@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { ArticleDetail } from '~/utils/notebook'
 
+// 从专栏续读时，由阅读工具按正文高度定位。
+definePageMeta({ scrollToTop: () => !history.state?.resumeReading })
+
 const id = String(useRoute().params.id)
 const { data: post, error } = await useFetch<ArticleDetail>(usePublicApi('articles/' + encodeURIComponent(id)), {
   key: 'public:article:' + id,
