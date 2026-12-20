@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { History, RotateCcw, X } from '@lucide/vue'
-import type { Article, Entry, RevisionSummary } from '~/utils/notebook'
+import type { Article, Entry, ManagedSeries, RevisionSummary } from '~/utils/notebook'
 
 type Version = RevisionSummary & { label: string, time: string }
-const props = defineProps<{ entry: Entry, working: Article, dirty: boolean }>()
+const props = defineProps<{ entry: Entry, series: ManagedSeries[], working: Article, dirty: boolean }>()
 const emit = defineEmits<{ close: [], restored: [entry: Entry, message: string] }>()
 const { send } = useStudio()
 const initialVersion = Number(useRoute().query.version)
@@ -25,15 +25,18 @@ const hasWorking = computed(() => props.dirty || !!props.entry.draft)
 const alternatives = computed(() => versions.value.filter(v => v.id !== selected.value?.id))
 const post = computed(() => selected.value && articles.value[selected.value.id])
 const deletedProject = computed(() => selected.value?.project && !managedById(selected.value.project))
+const seriesName = (id?: string) => props.series.find(s => s.id === id)?.name
+const deletedSeries = computed(() => selected.value?.seriesId && !seriesName(selected.value.seriesId))
 const sides = computed(() => {
   const v = selected.value
   if (!comparing.value || !v || !post.value) return
   const other = versions.value.find(item => item.id === target.value)
   const content = other ? articles.value[other.id] : props.working
   if (!content) return
-  const a = { post: post.value, label: v.label, project: v.projectName || '独立笔记' }
+  const a = { post: post.value, label: v.label, project: v.projectName || '独立笔记', series: v.seriesName }
   const b = {
     post: content, label: other?.label || workingLabel.value,
+    series: other ? other.seriesName : seriesName(content.seriesId),
     project: (other ? other.projectName : managedById(content.project)?.name) || '独立笔记',
   }
   return other && other.id < v.id ? { before: b, after: a } : { before: a, after: b }
@@ -47,7 +50,7 @@ function select(version: Version) {
 async function loadHistory() {
   failed.value = ''
   try {
-    const [list] = await Promise.all([$fetch<RevisionSummary[]>('/api/' + path), refreshPortfolio(true)])
+    const [list] = await Promise.all([$fetch<RevisionSummary[]>('/api/' + path), refreshPortfolio(true), refreshNuxtData('studio-series')])
     versions.value = list.map((item, index) => {
       const date = item.publishedAt == null ? null : new Date(item.publishedAt)
       return {
@@ -90,7 +93,8 @@ async function restore() {
       version: props.entry.changedAt, replaceDraft: !!props.entry.draft,
     }, 'POST')
     const detached = version.project && !result.draft?.project
-    emit('restored', result, version.label + '已恢复为草稿' + (detached ? '，原项目已删除，现为独立笔记。' : ''))
+    const removed = version.seriesId && !result.draft?.seriesId
+    emit('restored', result, version.label + '已恢复为草稿' + (detached ? '，原项目已删除，现为独立笔记。' : '') + (removed ? ' 原专栏已删除。' : ''))
   } catch (error) {
     restoreError.value = saveMessage(error)
   } finally {
@@ -153,6 +157,7 @@ onBeforeUnmount(() => dialog.value?.close())
           <p v-if="restoreError" role="alert" class="error-text">{{ restoreError }}</p>
           <div ref="paper" class="paper" tabindex="0" aria-label="历史稿正文">
             <p v-if="deletedProject" class="note">原项目「{{ selected.projectName }}」已删除，恢复后将作为独立草稿。</p>
+            <p v-if="selected.seriesName" class="note">所属专栏 · {{ selected.seriesName }}{{ deletedSeries ? '（已删除，恢复后不加入专栏）' : '' }}</p>
             <RevisionDiff v-if="sides" v-bind="sides" />
             <div v-else-if="post && !comparing" class="reading">
               <ArticleBody :key="selected.id" :post="post" :project-name="selected.projectName" preview />
@@ -170,6 +175,7 @@ onBeforeUnmount(() => dialog.value?.close())
       :busy="busy" :danger="hasWorking" @cancel="confirming = false" @confirm="restore">
       <strong v-if="hasWorking">{{ dirty ? '编辑器中的未保存内容' : '现有草稿' }}{{ dirty && entry.draft ? '和现有草稿' : '' }}将被替换。</strong>
       <template v-if="deletedProject">原项目已删除，将恢复为独立草稿。</template>
+      <template v-if="deletedSeries">原专栏已删除，恢复后不加入专栏。</template>
       恢复不会更改发布稿或公开状态。确认内容后可在编辑器中发布。
     </ConfirmAction>
   </dialog>

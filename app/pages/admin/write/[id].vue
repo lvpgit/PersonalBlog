@@ -17,6 +17,9 @@ const { send } = useStudio()
 const saving = ref(false)
 const { managed: projects, managedById, refreshPortfolio } = usePortfolio()
 const creatingProject = ref(false)
+const creatingSeries = ref(false)
+const { data: series, error: seriesError } = await useManagedSeries()
+if (seriesError.value) throw seriesError.value
 const id = String(route.params.id)
 const isNew = id === 'new'
 const entry = ref<Entry>()
@@ -33,6 +36,7 @@ function fields(post?: Article) {
     body: post?.body ?? '',
     summary: post?.summary ?? '',
     project: post?.project ?? (!post && isNew ? managedById(String(route.query.project))?.id : '') ?? '',
+    seriesId: post?.seriesId ?? (!post && isNew ? series.value.find(s => s.id === route.query.series)?.id : '') ?? '',
     tags: post?.tags.join('，') ?? '',
   }
 }
@@ -89,7 +93,7 @@ const visiting = ref(false)
 const checking = ref(false)
 const report = shallowRef<ImageReport>()
 const busy = computed(() => saving.value || uploading.value || checking.value)
-const dialogOpen = computed(() => importing.value || creatingProject.value || !!editorDialog.value || showHistory.value || visiting.value || !!report.value)
+const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || visiting.value || !!report.value)
 const publishLabel = computed(() => entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
 const article = computed<Article>(() => ({
   id: postId,
@@ -97,6 +101,7 @@ const article = computed<Article>(() => ({
   date: entry.value?.published?.date ?? localDate(new Date()),
   tags: noteTags(form.tags),
   project: form.project || undefined,
+  seriesId: form.seriesId || undefined,
   body: form.body,
   summary: form.summary.trim(),
 }))
@@ -299,6 +304,17 @@ onUnmounted(() => {
             <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}{{ p.hidden ? '（已隐藏）' : '' }}</option>
           </select>
         </div>
+        <div class="field">
+          <div class="project-label">
+            <label for="series">所属专栏（选填）</label>
+            <button type="button" @click="creatingSeries = true"><Plus :size="15" />新建专栏</button>
+          </div>
+          <select id="series" v-model="form.seriesId">
+            <option value="">不加入专栏</option>
+            <option v-if="form.seriesId && !series.some(s => s.id === form.seriesId)" disabled :value="form.seriesId">原专栏已删除，请重选</option>
+            <option v-for="item in series" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+        </div>
         <label class="field">标签
           <input v-model="form.tags" type="text" placeholder="多个标签用逗号分隔" maxlength="150">
         </label>
@@ -321,9 +337,10 @@ onUnmounted(() => {
     <LazyVisitorPreview v-if="visiting" :draft="{ article }" @close="visiting = false" />
     <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
       @close="report = undefined" @edit="editIssue" @publish="submit(true)" />
-    <LazyMarkdownImport v-if="importing" :draft-id="postId" :project="form.project" @created="imported" @close="importing = false" />
-    <LazyArticleHistory v-if="showHistory && entry" :entry="entry" :working="article" :dirty="dirty"
+    <LazyMarkdownImport v-if="importing" :draft-id="postId" :project="form.project" :series="series" :series-id="form.seriesId" @created="imported" @close="importing = false" />
+    <LazyArticleHistory v-if="showHistory && entry" :entry="entry" :series="series" :working="article" :dirty="dirty"
       @close="closeHistory" @restored="restoreDraft" />
+    <LazySeriesDialog v-if="creatingSeries" @close="creatingSeries = false" @saved="form.seriesId = $event.id; creatingSeries = false" />
     <ProjectDialog v-if="creatingProject" in-editor @saved="form.project = $event.id" @close="creatingProject = false" />
   </div>
   <div v-else-if="!locked" class="inner empty">
@@ -363,7 +380,7 @@ onUnmounted(() => {
 .title::after, .title textarea { grid-area: 1 / 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .title::after { content: attr(data-title) ' '; visibility: hidden; }
 .title textarea { width: 100%; padding: 0; border: 0; background: transparent; resize: none; outline: none; }
-aside { padding: 23px; display: grid; gap: 20px; }
+aside { padding: 23px; display: grid; gap: 17px; }
 aside h2 { font-size: 18px; font-weight: 550; }
 aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
 .publication button { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 14px; min-height: 34px; }

@@ -2,9 +2,18 @@ package io.github.lvpgit.blog.dto;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import io.github.lvpgit.blog.entity.Article;
 
 public record ArticleEntry(Article published, Article draft, Long changedAt) {
+    @JsonProperty
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Integer seriesPosition() {
+        return published == null || published.seriesId == null ? null : published.seriesPosition;
+    }
+
     public static ArticleEntry from(List<Article> versions) {
         Article published = null, draft = null;
         Long changedAt = null;

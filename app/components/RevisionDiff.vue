@@ -3,9 +3,9 @@ import { ArrowRight, Equal } from '@lucide/vue'
 import { bodyChanges, changedFields } from '~/utils/articleDiff'
 import type { Article } from '~/utils/notebook'
 
-type Side = { post: Article, project: string, label: string }
+type Side = { post: Article, project: string, series?: string | null, label: string }
 const props = defineProps<{ before: Side, after: Side }>()
-const fields = computed(() => changedFields(props.before.post, props.after.post, props.before.project, props.after.project))
+const fields = computed(() => changedFields(props.before.post, props.after.post, props.before.project, props.after.project, props.before.series, props.after.series))
 const changes = computed(() => bodyChanges(props.before.post.body, props.after.post.body))
 </script>
 

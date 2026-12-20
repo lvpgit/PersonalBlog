@@ -57,6 +57,7 @@ async function contentAction(event: MouseEvent) {
         <span v-else-if="projectName || project">{{ projectName || project?.name }} · 项目记录</span>
         <span v-else>技术笔记</span>
         <span class="duration"><Clock3 :size="14" />{{ readMinutes(post.body) }} 分钟</span>
+        <slot name="meta" />
       </div>
       <p v-if="post.summary">{{ post.summary }}</p>
     </header>

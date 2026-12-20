@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, BookOpenText } from '@lucide/vue'
 import { renderMarkdown } from '~/utils/markdown'
 import type { ArticleDetail } from '~/utils/notebook'
 
@@ -20,7 +20,7 @@ const adjacent = computed(() => [
   { label: '下一篇', article: post.value?.next },
 ].filter(link => link.article))
 const direction = computed(() => adjacent.value.find(link => link.article?.id === lead.value?.id)?.label)
-const links = computed(() => adjacent.value.filter(link => link.article?.id !== lead.value?.id))
+const links = computed(() => post.value?.series ? adjacent.value : adjacent.value.filter(link => link.article?.id !== lead.value?.id))
 const shareUrl = usePublicHead(() => {
   const article = post.value
   if (!article) return
@@ -46,6 +46,7 @@ onMounted(() => {
   if (url.origin !== location.origin) return
   const to = url.pathname + url.search + url.hash
   if (url.pathname === '/articles' && url.search) back.value = { to, label: '返回文章列表' }
+  else if (post.value?.seriesId && url.pathname === '/series/' + post.value.seriesId) back.value = { to, label: '返回专栏' }
   else if (url.pathname === '/archive') back.value = { to, label: '返回归档' }
   else if (project.value && url.pathname === '/projects/' + project.value.id) back.value = { to, label: '返回项目' }
 })
@@ -58,21 +59,34 @@ onMounted(() => {
       <ShareActions v-if="!preview" :url="shareUrl" :title="post.title" />
     </div>
     <ArticleBody :post="post" :project="project" :html="content.html" :representative="post.projectLead?.id === post.id">
+      <template #meta>
+        <NuxtLink v-if="post.series" class="series-link" :to="'/series/' + post.seriesId">
+          <BookOpenText :size="15" /><span>{{ post.series.name }} · 第 {{ post.series.number }} / {{ post.series.total }} 篇</span>
+        </NuxtLink>
+      </template>
       <ReadingGuide v-model:focus="focused" v-model:size="size" :chapters="content.headings" :post-id="post.id" :preview="preview" />
     </ArticleBody>
-    <footer v-if="project || links.length">
-      <div v-if="project" class="related">
+    <footer v-if="post.series || project || links.length">
+      <div v-if="post.series" class="related">
+        <h2>{{ post.series.name }}</h2>
+        <NuxtLink class="text-link" :to="'/series/' + post.seriesId">专栏目录 <ArrowRight :size="16" /></NuxtLink>
+      </div>
+      <div v-else-if="project" class="related">
         <h2 v-if="lead || links.length">同项目阅读</h2>
         <NuxtLink class="text-link" :to="'/projects/' + project.id + '#log'">
           {{ project.name }} · 全部开发记录 <ArrowRight :size="16" />
         </NuxtLink>
       </div>
-      <ProjectLead v-if="lead" :article="lead" :direction="direction" />
-      <nav v-if="links.length" aria-label="继续阅读">
+      <ProjectLead v-if="lead && !post.series" :article="lead" :direction="direction" />
+      <nav v-if="links.length" :aria-label="post.series ? '专栏阅读' : '继续阅读'">
         <NuxtLink v-for="{ article, label } in links" :key="label" :to="'/articles/' + article?.id">
           <span>{{ label }}</span>{{ article?.title }}
         </NuxtLink>
       </nav>
+      <div v-if="post.series && project" class="project-links">
+        <NuxtLink :to="'/projects/' + project.id + '#log'">{{ project.name }} · 全部开发记录</NuxtLink>
+        <NuxtLink v-if="lead && !direction" :to="'/articles/' + lead.id">代表文章 · {{ lead.title }}</NuxtLink>
+      </div>
     </footer>
   </div>
   <MissingItem v-else />
@@ -122,6 +136,9 @@ footer { max-width: var(--reading-width); margin: 28px 0 0 auto; border-top: 1px
 @media (max-width: 340px) {
   #reading-actions :deep(.resume svg) { display: none; }
 }
+.series-link { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); min-width: 0; }
+.series-link svg { flex: none; }
+.project-links { display: flex; flex-wrap: wrap; gap: 10px 20px; border-top: 1px solid var(--hairline); padding-top: 16px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 nav { display: flex; gap: 28px; justify-content: space-between; }
 .related { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .related h2 { font: 550 19px/1.6 var(--serif); }

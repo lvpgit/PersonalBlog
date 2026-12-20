@@ -14,6 +14,7 @@ import io.github.lvpgit.blog.exception.ContentException;
 import io.github.lvpgit.blog.mapper.ArticleMapper;
 import io.github.lvpgit.blog.mapper.ProfileMapper;
 import io.github.lvpgit.blog.mapper.ProjectMapper;
+import io.github.lvpgit.blog.mapper.SeriesMapper;
 import io.github.lvpgit.blog.mapper.SiteSettingMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -30,16 +31,19 @@ public class PortfolioService {
     private final MediaService media;
     private final ProjectMapper projects;
     private final ArticleMapper articles;
+    private final SeriesMapper series;
     private final Profile sampleProfile;
     private final StatsService stats;
 
     public PortfolioService(SiteSettingMapper settings, ProfileMapper profiles, MediaService media,
-                            ProjectMapper projects, ArticleMapper articles, Samples samples, StatsService stats) {
+                            ProjectMapper projects, ArticleMapper articles, SeriesMapper series, Samples samples,
+                            StatsService stats) {
         this.settings = settings;
         this.profiles = profiles;
         this.media = media;
         this.projects = projects;
         this.articles = articles;
+        this.series = series;
         this.sampleProfile = samples.profile();
         this.stats = stats;
     }
@@ -165,7 +169,7 @@ public class PortfolioService {
         var profile = profiles.selectById(1);
         if (profile != null) profile.experiences = profiles.experiences();
         return new PortfolioView(site.revision, site, profile, projects.byPosition(includeHidden),
-                site.featuredId, stats.enabled(), profile == null ? sampleProfile : null);
+                site.featuredId, stats.enabled(), series.published(), profile == null ? sampleProfile : null);
     }
 
     private SiteSetting nextRevision(long version) {

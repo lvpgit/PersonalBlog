@@ -1,3 +1,5 @@
+import type { SeriesSummary } from './notebook'
+
 export const projectStatuses = ['开发中', '迭代中', '已完成', '已归档'] as const
 
 export interface ProjectMetric {
@@ -90,6 +92,7 @@ export interface Portfolio {
   profile: Profile | null
   sampleProfile?: Profile
   projects: Project[]
+  series: SeriesSummary[]
   featuredId: string | null
 }
 

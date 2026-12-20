@@ -36,6 +36,11 @@ public class Article {
     public List<@Size(max = 64) String> tags = List.of();
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     public String project;
+    @Pattern(regexp = "[a-z0-9-]{1,64}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    public String seriesId;
+    @JsonIgnore
+    public int seriesPosition;
     @TableField("post_date")
     public LocalDate date;
 }

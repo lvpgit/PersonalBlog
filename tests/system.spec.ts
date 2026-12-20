@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test('site metadata, logo and featured project follow a save, including across browsers', async ({ page, browser, request, baseURL }) => {
   const initial = await (await request.get('/api/portfolio')).json()
-  const keys = ['featuredId', 'profile', 'projects', 'revision', 'site', 'statsEnabled']
+  const keys = ['featuredId', 'profile', 'projects', 'revision', 'series', 'site', 'statsEnabled']
   if (!initial.profile) keys.push('sampleProfile')
   expect(Object.keys(initial).sort()).toEqual(keys.sort())
   expect(Object.keys(initial.site).sort()).toEqual(['description', 'headline', 'logo', 'name'])

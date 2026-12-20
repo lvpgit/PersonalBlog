@@ -3,7 +3,7 @@ import { checkWidth, signIn } from './studio'
 
 test('an empty blog serves site details without a sample identity or author links', async ({ page, request }) => {
   const data = await (await request.get('/api/portfolio')).json()
-  expect(data).toMatchObject({ profile: null, featuredId: null, projects: [] })
+  expect(data).toMatchObject({ profile: null, featuredId: null, projects: [], series: [] })
   expect(data).not.toHaveProperty('sampleProfile')
   const rss = await request.get('/rss.xml')
   expect(rss.headers()['x-robots-tag']).toBe('noindex, nofollow')
@@ -13,10 +13,11 @@ test('an empty blog serves site details without a sample identity or author link
   expect(sitemap.headers()['x-robots-tag']).toBe('noindex, nofollow')
   expect((await sitemap.text()).match(/<loc>/g)).toHaveLength(5)
   expect(await (await request.get('/robots.txt')).text()).not.toContain('Sitemap:')
-  for (const path of ['/', '/about', '/articles', '/projects', '/archive']) {
+  for (const path of ['/', '/about', '/articles', '/projects', '/archive', '/series']) {
     const response = await page.goto(path)
     expect(response?.status()).toBe(200)
     expect(await response!.text()).not.toMatch(/林舟|示例资料|示例大学|hello@example|Needle|写作台|href="\/admin/)
+    await expect(page.locator('#main-nav a[href="/series"]')).toHaveCount(0)
     await expect(page.locator('.search-button')).toBeEnabled()
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow')
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', page.url())

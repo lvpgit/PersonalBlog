@@ -25,7 +25,7 @@ test('visitor previews place edits last on their original day and never link to 
 })
 
 test('login returns only to known editor pages', () => {
-  for (const path of ['/admin/projects', '/admin/projects?edit=needle', '/admin/images', '/admin/stats', '/admin/profile', '/admin/settings', '/admin/write/post-1', '/admin/write/post-1?history=1', '/admin/write/post-1?history=1&version=23', '/admin/write/new?project=needle']) {
+  for (const path of ['/admin/projects', '/admin/series', '/admin/write/new?series=java-1', '/admin/projects?edit=needle', '/admin/images', '/admin/stats', '/admin/profile', '/admin/settings', '/admin/write/post-1', '/admin/write/post-1?history=1', '/admin/write/post-1?history=1&version=23', '/admin/write/new?project=needle']) {
     assert.equal(studioDestination(path), path)
   }
   for (const path of ['//example.com', '/admin/login', '/admin/write/post-1?history=1&next=x', '/admin/../', ['admin'], undefined]) {

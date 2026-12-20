@@ -35,21 +35,24 @@ public interface ArticleRevisionMapper {
     void addImages(long rowId, long revisionId, List<String> links);
 
     @Insert("""
-            INSERT INTO article_revision (article_row, published_at, title, summary, body, tags, project, project_name)
-            SELECT a.row_id, a.changed_at, a.title, a.summary, a.body, a.tags, a.project, p.name
-            FROM article a LEFT JOIN project p ON p.id = a.project WHERE a.row_id = #{rowId}
+            INSERT INTO article_revision (article_row, published_at, title, summary, body, tags, project, project_name,
+                                          series_id, series_name)
+            SELECT a.row_id, a.changed_at, a.title, a.summary, a.body, a.tags, a.project, p.name,
+                   a.series_id, s.name
+            FROM article a LEFT JOIN project p ON p.id = a.project
+            LEFT JOIN article_series s ON s.id = a.series_id WHERE a.row_id = #{rowId}
             """)
     void capture(long rowId);
 
     @Select("""
-            SELECT r.id, r.published_at, r.title, r.project, r.project_name
+            SELECT r.id, r.published_at, r.title, r.project, r.project_name, r.series_id, r.series_name
             FROM article_revision r JOIN article a ON a.row_id = r.article_row
             WHERE a.id = #{articleId} AND a.draft = FALSE ORDER BY r.id DESC
             """)
     List<RevisionSummary> list(String articleId);
 
     @Select("""
-            SELECT a.id, a.post_date, r.title, r.summary, r.body, r.tags, r.project
+            SELECT a.id, a.post_date, r.title, r.summary, r.body, r.tags, r.project, r.series_id
             FROM article_revision r JOIN article a ON a.row_id = r.article_row
             WHERE a.id = #{articleId} AND r.id = #{revisionId}
             """)

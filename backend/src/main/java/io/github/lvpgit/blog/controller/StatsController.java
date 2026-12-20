@@ -18,7 +18,7 @@ public class StatsController {
         this.stats = stats;
     }
 
-    record PageView(@NotNull @Pattern(regexp = "/(?:about|archive|(?:articles|projects)(?:/[a-z0-9-]{1,64})?)?") String path) {}
+    record PageView(@NotNull @Pattern(regexp = "/(?:about|archive|(?:articles|projects|series)(?:/[a-z0-9-]{1,64})?)?") String path) {}
 
     @PostMapping(value = "/api/views", consumes = "application/json")
     @ResponseStatus(HttpStatus.NO_CONTENT)

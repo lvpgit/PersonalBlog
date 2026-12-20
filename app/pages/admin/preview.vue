@@ -2,7 +2,7 @@
 import PublicLayout from '~/layouts/default.vue'
 import HomePage from '~/pages/index.vue'
 import AboutPage from '~/pages/about.vue'
-import type { ArticleDetail, ArticleLink, ArticleSummary } from '~/utils/notebook'
+import type { ArticleDetail, ArticleLink, ArticleNavigation, ArticleSummary } from '~/utils/notebook'
 import { previewArticle, previewProfile, type PreviewPage, type VisitorDraft } from '~/utils/visitorPreview'
 
 definePageMeta({ layout: false, middleware: 'author' })
@@ -32,21 +32,34 @@ async function receive(event: MessageEvent) {
   if (data?.type === 'preview:open') {
     const snapshot: VisitorDraft = data.draft
     const projectId = snapshot.project?.id || snapshot.article?.project
+    let navigation: ArticleNavigation | undefined
     try {
+      if (snapshot.article?.seriesId) {
+        navigation = await $fetch<ArticleNavigation>('/api/admin/series/' + snapshot.article.seriesId + '/preview', {
+          query: { article: snapshot.article.id },
+        })
+      }
       if (projectId) {
         records.value = await $fetch<ArticleLink[]>('/api/admin/projects/' + encodeURIComponent(projectId) + '/records')
-      } else if (snapshot.article) {
+      } else if (snapshot.article && !navigation) {
         const published = await $fetch<ArticleSummary[]>('/api/articles')
         records.value = published.filter(post => !post.project).reverse()
       }
     } catch {
+      if (snapshot.article?.seriesId) {
+        error.value = '专栏目录加载失败，请返回编辑并检查所属专栏。'
+        return
+      }
       if (!snapshot.article) {
         error.value = '开发记录加载失败，请返回编辑后重试。'
         return
       }
     }
     if (snapshot.article) {
-      article.value = previewArticle(snapshot.article, records.value, managedById(projectId)?.leadArticleId)
+      article.value = {
+        ...previewArticle(snapshot.article, records.value, managedById(projectId)?.leadArticleId),
+        ...navigation,
+      }
     }
     draft.value = snapshot
   } else if (data?.type !== 'preview:page') return

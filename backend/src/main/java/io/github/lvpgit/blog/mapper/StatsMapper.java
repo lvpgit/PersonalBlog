@@ -23,6 +23,10 @@ public interface StatsMapper {
     @Insert(INSERT + "SELECT #{date}, CONCAT('/projects/', id) FROM project WHERE id = #{id} AND NOT hidden" + INCREMENT)
     void project(LocalDate date, String id);
 
+    @Insert(INSERT + "SELECT #{date}, CONCAT('/series/', id) FROM article_series WHERE id = #{id}"
+            + " AND EXISTS (SELECT 1 FROM article WHERE series_id = article_series.id AND " + ArticleMapper.VISIBLE + ")" + INCREMENT)
+    void series(LocalDate date, String id);
+
     @Select("SELECT COALESCE(SUM(hits), 0) FROM daily_stats WHERE path <> 'resume'")
     long totalViews();
 

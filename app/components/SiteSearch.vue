@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ArrowUpRight, CircleX, FileText, Layers, Search } from '@lucide/vue'
+import { ArrowUpRight, BookMarked, CircleX, FileText, Layers, Search } from '@lucide/vue'
 
 import type { ArticlePage, ArticleSummary } from '~/utils/notebook'
 
-const { projects } = usePortfolio()
+const { projects, series } = usePortfolio()
 const router = useRouter()
 const dialog = ref<HTMLDialogElement>()
 const input = ref<HTMLInputElement>()
@@ -28,7 +28,10 @@ const results = computed(() => {
     title: [project.name, project.title].filter(Boolean).join(' · '), to: '/projects/' + project.id, kind: '项目',
     terms: [project.name, project.title, project.summary, project.note, ...project.stack],
   }))
-  return [...articles, ...works.filter(item => {
+  const collections = series.value.map(item => ({
+    title: item.name, to: '/series/' + item.id, kind: '专栏', terms: [item.name, item.summary],
+  }))
+  return [...articles, ...[...collections, ...works].filter(item => {
     const text = item.terms.join(' ').toLowerCase()
     return words.every(word => text.includes(word))
   })]
@@ -38,7 +41,7 @@ const hint = computed(() => {
   if (searching.value) return '正在搜索…'
   if (status.value === 'error') return '文章搜索暂时不可用'
   if (!results.value.length) return query.value.trim() ? '没有匹配的内容，换个关键词试试。' : '暂时没有可以搜索的文章或项目。'
-  return query.value.trim() ? '找到 ' + (results.value.length + more.value) + ' 条结果' : '最近文章与项目'
+  return query.value.trim() ? '找到 ' + (results.value.length + more.value) + ' 条结果' : series.value.length ? '最近文章、专栏与项目' : '最近文章与项目'
 })
 
 function open() {
@@ -82,8 +85,8 @@ defineExpose({ open })
     <div class="search-inner">
       <div class="search-field">
         <Search :size="21" />
-        <input ref="input" v-model="query" type="text" enterkeyhint="search" maxlength="100" placeholder="搜索文章、标签和项目"
-          aria-label="搜索文章、标签和项目" autocomplete="off" role="combobox" aria-expanded="true"
+        <input ref="input" v-model="query" type="text" enterkeyhint="search" maxlength="100" :placeholder="series.length ? '搜索文章、标签、专栏和项目' : '搜索文章、标签和项目'"
+          :aria-label="series.length ? '搜索文章、标签、专栏和项目' : '搜索文章、标签和项目'" autocomplete="off" role="combobox" aria-expanded="true"
           aria-controls="matches" :aria-activedescendant="results.length ? 'match-' + cursor : undefined"
           @keydown="onKey">
         <button v-if="query" class="icon-button" aria-label="清空关键词" @click="query = ''; input?.focus()">
@@ -96,7 +99,9 @@ defineExpose({ open })
         <NuxtLink v-for="(item, index) in results" :id="'match-' + index" :key="item.to"
           :to="item.to" :aria-selected="cursor === index" tabindex="-1" role="option"
           @pointermove="cursor = index" @click="dialog?.close()">
-          <FileText v-if="item.kind === '文章'" :size="17" /><Layers v-else :size="17" />
+          <FileText v-if="item.kind === '文章'" :size="17" />
+          <BookMarked v-else-if="item.kind === '专栏'" :size="17" />
+          <Layers v-else :size="17" />
           <span>{{ item.title }}</span><small>{{ item.kind }}</small><ArrowUpRight :size="15" />
         </NuxtLink>
       </div>

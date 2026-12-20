@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ArrowUpRight, BookOpenText, ChartNoAxesCombined, FolderKanban, Images, LogOut, Settings2, UserRound } from '@lucide/vue'
+import { ArrowUpRight, BookMarked, BookOpenText, ChartNoAxesCombined, FolderKanban, Images, LogOut, Settings2, UserRound } from '@lucide/vue'
 
 const route = useRoute()
 const { send, finishSession, session } = useStudio()
 const error = ref('')
 const sections = [
   { path: '/admin', label: '文章管理', icon: BookOpenText },
+  { path: '/admin/series', label: '专栏管理', icon: BookMarked },
   { path: '/admin/projects', label: '项目管理', icon: FolderKanban },
   { path: '/admin/images', label: '图片库', icon: Images },
   { path: '/admin/stats', label: '数据概览', icon: ChartNoAxesCombined },
@@ -74,13 +75,13 @@ nav a { position: relative; gap: 8px; font-size: 15px; }
 .short { display: none; }
 nav a[aria-current=page] { font-weight: 600; }
 nav a[aria-current=page]::after { position: absolute; content: ''; height: 2px; inset: auto 0 -1px; background: var(--accent); }
-@media (max-width: 1220px) {
+@media (max-width: 1350px) {
   header:not(.login) { flex-wrap: wrap; padding-top: 12px; }
   nav { width: 100%; order: 1; justify-content: center; gap: clamp(14px, 3vw, 42px); margin-top: 6px; }
   nav a { min-height: 50px; }
 }
-@media (max-width: 700px) {
-  nav { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; }
+@media (max-width: 820px) {
+  nav { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0; }
   nav a { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; font-size: 13px; }
 }
 @media (max-width: 620px) {

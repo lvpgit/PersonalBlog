@@ -28,7 +28,7 @@ export default defineNuxtPlugin(async app => {
 
     // 这些页面直接读取全局作品集，站内跳转不会重新执行初始化。
     router.beforeResolve((to, from) => {
-      if (from.matched.length && to.path !== from.path && ['/', '/projects', '/about'].includes(to.path)) {
+      if (from.matched.length && to.path !== from.path && ['/', '/projects', '/series', '/about'].includes(to.path)) {
         return refreshPortfolio()
       }
     })
@@ -53,13 +53,16 @@ export default defineNuxtPlugin(async app => {
       if (data === 'login') return recheckAuthor()
       const author = editing()
       if (author && !session.value?.authenticated) return
-      if (data === 'portfolio' || (data === 'articles' && router.currentRoute.value.path === '/admin/projects')) await refreshPortfolio(author)
-      if (author) await refreshNuxtData('studio-articles')
+      if (data === 'portfolio' || (!author && data !== 'draft') || (data === 'articles' && router.currentRoute.value.path === '/admin/projects')) {
+        await refreshPortfolio(author)
+      }
+      if (author) await refreshNuxtData(data === 'series' ? ['studio-series', 'studio-articles'] : 'studio-articles')
       else if (data !== 'draft') await refreshNuxtData()
     }
   }
-  function notify(section: 'articles' | 'portfolio' | 'draft' | 'login' | 'logout') {
-    if (section === 'articles' || section === 'portfolio') clearNuxtData(key => key.startsWith('public:'))
+  function notify(section: 'articles' | 'portfolio' | 'series' | 'draft' | 'login' | 'logout') {
+    if (section === 'articles' || section === 'series') refreshPortfolio()
+    if (section === 'articles' || section === 'portfolio' || section === 'series') clearNuxtData(key => key.startsWith('public:'))
     updates?.postMessage(section)
   }
   return { provide: { notify } }

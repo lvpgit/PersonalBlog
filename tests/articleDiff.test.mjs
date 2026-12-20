@@ -28,4 +28,7 @@ test('article comparisons include changed metadata and skip identical fields', (
   const changed = changedFields(old, { ...old, title: '二', tags: ['Vue', 'Go'] }, '笔记', '项目')
   assert.deepEqual(changed.map(field => field.label), ['标题', '所属项目', '标签'])
   assert.equal(changed[2].after, 'Vue、Go')
+  assert.deepEqual(changedFields(old, old, '笔记', '笔记', null, '检索入门'), [
+    { label: '所属专栏', before: '', after: '检索入门' },
+  ])
 })

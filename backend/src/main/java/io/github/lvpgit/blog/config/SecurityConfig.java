@@ -38,7 +38,7 @@ class SecurityConfig {
                                  @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
-                                "/api/feed", "/api/feed/*", "/api/portfolio", "/api/projects/*", "/api/media/*").permitAll()
+                                "/api/feed", "/api/feed/*", "/api/portfolio", "/api/projects/*", "/api/series/*", "/api/media/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/views").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("AUTHOR")
                         .anyRequest().denyAll())

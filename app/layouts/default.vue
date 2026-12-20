@@ -4,7 +4,7 @@ import { navigation } from '~/data/site'
 import { themes, themeKey, type Theme } from '~/data/themes'
 
 const props = defineProps<{ previewPath?: string }>()
-const { site, profile, isSample } = usePortfolio()
+const { site, profile, isSample, series } = usePortfolio()
 const about = computed(() => profile.value ? '关于我' : '关于本站')
 const { session, refreshSession } = useStudio()
 const showStudio = computed(() => !props.previewPath && session.value?.authenticated)
@@ -16,7 +16,7 @@ const route = useRoute()
 const ready = ref(false)
 const path = computed(() => props.previewPath ?? route.path)
 const isHome = computed(() => path.value === '/')
-const links = computed(() => navigation.map(link => ({
+const links = computed(() => navigation.filter(link => link.to !== '/series' || series.value.length).map(link => ({
   ...link,
   label: link.to === '/about' ? about.value : link.label,
   current: path.value === link.to || path.value.startsWith(link.to + '/'),
@@ -102,7 +102,7 @@ onUnmounted(() => {
           </NuxtLink>
           <NuxtLink v-if="showStudio" class="mobile-studio" to="/admin">写作台 <ArrowUpRight :size="16" /></NuxtLink>
         </nav>
-        <button class="search-button" :disabled="!ready || !!previewPath" aria-label="搜索文章和项目" aria-keyshortcuts="Control+k Meta+k"
+        <button class="search-button" :disabled="!ready || !!previewPath" :aria-label="series.length ? '搜索文章、专栏和项目' : '搜索文章和项目'" aria-keyshortcuts="Control+k Meta+k"
           :title="'搜索 (' + shortcut + ')'" @click="openSearch">
           <Search :size="18" :stroke-width="1.7" />
         </button>
@@ -169,7 +169,7 @@ nav a:hover::after { transform: scaleX(1); }
   .footer-links { gap: 13px; }
   .sample { display: inline-block; margin-left: 8px; padding-left: 8px; }
 }
-@container (max-width: 450px) {
+@container (max-width: 518px) {
   .menu-toggle, .quick-about { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
   .menu-toggle { order: 1; width: 44px; margin-right: -10px; }
   .quick-about { font: 560 14px/1.6 var(--serif); white-space: nowrap; }

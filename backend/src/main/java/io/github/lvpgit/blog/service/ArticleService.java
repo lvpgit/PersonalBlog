@@ -20,6 +20,7 @@ import io.github.lvpgit.blog.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.mapper.ProjectMapper;
 import io.github.lvpgit.blog.mapper.SiteSettingMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import static io.github.lvpgit.blog.exception.ContentException.Reason.*;
@@ -33,13 +34,15 @@ public class ArticleService {
     private final ArticleRevisionMapper revisions;
     private final ProjectMapper projects;
     private final SiteSettingMapper settings;
+    private final SeriesService series;
 
     public ArticleService(ArticleMapper articles, ArticleRevisionMapper revisions, ProjectMapper projects,
-                          SiteSettingMapper settings) {
+                          SiteSettingMapper settings, SeriesService series) {
         this.articles = articles;
         this.revisions = revisions;
         this.projects = projects;
         this.settings = settings;
+        this.series = series;
     }
 
     public List<Article> published(String query) {
@@ -63,7 +66,7 @@ public class ArticleService {
     @Transactional(readOnly = true)
     public Sitemap sitemap() {
         var pages = articles.sitemap();
-        return new Sitemap(projects.publicIds(), pages, Math.ceilDiv(pages.size(), ArticleMapper.PAGE_SIZE));
+        return new Sitemap(projects.publicIds(), series.publicIds(), pages, Math.ceilDiv(pages.size(), ArticleMapper.PAGE_SIZE));
     }
 
     @Transactional(readOnly = true)
@@ -86,7 +89,11 @@ public class ArticleService {
         var article = articles.published(id);
         if (article == null) throw new ContentException(NOT_FOUND, "文章未发布或不存在。");
         var lead = article.project == null ? null : articles.projectLead(article.project);
-        return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead);
+        if (article.seriesId != null) {
+            var nav = series.navigation(article.seriesId, id);
+            return new ArticleDetail(article, nav.previous(), nav.next(), lead, nav.series());
+        }
+        return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead, null);
     }
 
     public Map<String, ArticleEntry> list() {
@@ -131,7 +138,7 @@ public class ArticleService {
         return hidden;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArticleEntry save(Article post, boolean publish, Long version, Boolean projectHidden) {
         if (publish && post.body.isBlank()) {
             throw new ContentException(INVALID, "写些正文后再发布，或者先保存为草稿。");
@@ -144,6 +151,9 @@ public class ArticleService {
                 throw new ContentException(CONFLICT, "项目的公开状态已改变，本次未发布。请核对可见范围后再发布。");
             }
         }
+        if (post.seriesId != null && !series.lock(post.seriesId)) {
+            throw new ContentException(INVALID, "请选择已有的专栏。");
+        }
         return write(post, publish, lock(post.id, version));
     }
 
@@ -152,6 +162,7 @@ public class ArticleService {
         var post = revision(id, revisionId);
         // 与发布保持相同的加锁顺序。已删除项目的历史稿只能恢复成独立草稿。
         if (post.project != null && projects.lockVisibility(post.project) == null) post.project = null;
+        if (post.seriesId != null && !series.lock(post.seriesId)) post.seriesId = null;
         var entry = lock(id, version);
         if (entry.draft() != null && !replaceDraft) {
             throw new ContentException(CONFLICT, "已有未发布的修改，请确认是否替换草稿。");
@@ -167,6 +178,7 @@ public class ArticleService {
         post.withdrawn = false;
         post.pinned = publish && published != null && published.pinned;
         post.featured = publish && published != null && published.featured;
+        post.seriesPosition = publish && post.seriesId != null ? series.position(post.seriesId, published) : 0;
         post.changedAt = nextVersion(entry.changedAt());
         post.date = published == null ? LocalDate.now(ZoneId.of("Asia/Shanghai")) : published.date;
 

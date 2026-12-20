@@ -2,15 +2,16 @@
 import { FileText, FileUp } from '@lucide/vue'
 import { hasLocalImages } from '~/utils/markdown'
 import { readMarkdownFile, type MarkdownNote } from '~/utils/markdownFile'
-import type { Entry } from '~/utils/notebook'
+import type { Entry, ManagedSeries } from '~/utils/notebook'
 
-const props = defineProps<{ draftId?: string, project?: string }>()
+const props = defineProps<{ draftId?: string, project?: string, series: ManagedSeries[], seriesId?: string }>()
 const emit = defineEmits<{ close: [], created: [entry: Entry] }>()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
 const { managed: projects } = usePortfolio()
 const id = props.draftId ?? crypto.randomUUID()
 const project = ref(props.project ?? '')
+const seriesId = ref(props.seriesId ?? '')
 const picker = ref<HTMLInputElement>()
 const note = ref<MarkdownNote>()
 const filename = ref('')
@@ -51,7 +52,7 @@ async function create() {
   saving.value = true
   error.value = ''
   try {
-    const article = { ...note.value, id, title: note.value.title.trim(), project: project.value || undefined }
+    const article = { ...note.value, id, title: note.value.title.trim(), project: project.value || undefined, seriesId: seriesId.value || undefined }
     const entry = await send<Entry>('admin/articles', { article, publish: false })
     $notify('draft')
     emit('created', entry)
@@ -95,6 +96,12 @@ async function create() {
           <select v-model="project" :disabled="saving">
             <option value="">不关联项目（技术笔记）</option>
             <option v-for="item in projects" :key="item.id" :value="item.id">{{ item.name }}{{ item.hidden ? '（已隐藏）' : '' }}</option>
+          </select>
+        </label>
+        <label v-if="series.length" class="field">所属专栏（选填）
+          <select v-model="seriesId" :disabled="saving">
+            <option value="">不加入专栏</option>
+            <option v-for="item in series" :key="item.id" :value="item.id">{{ item.name }}</option>
           </select>
         </label>
       </template>

@@ -34,6 +34,7 @@ public class StatsService {
         var today = LocalDate.now(ZONE);
         if (path.startsWith("/articles/")) stats.article(today, path.substring("/articles/".length()));
         else if (path.startsWith("/projects/")) stats.project(today, path.substring("/projects/".length()));
+        else if (path.startsWith("/series/")) stats.series(today, path.substring("/series/".length()));
         else stats.increment(today, path);
     }
 

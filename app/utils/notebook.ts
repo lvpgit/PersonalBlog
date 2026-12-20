@@ -5,6 +5,7 @@ export interface Article {
   date: string
   tags: string[]
   project?: string
+  seriesId?: string
   body: string
   pinned?: boolean
   featured?: boolean
@@ -15,9 +16,32 @@ export type ArticleSummary = Omit<Article, 'body'>
 
 export type ArticleLink = Pick<Article, 'id' | 'title' | 'date'>
 
-export interface ArticleDetail extends Article {
+export interface Series {
+  id: string
+  name: string
+  summary: string
+}
+
+export interface ManagedSeries extends Series {
+  revision: number
+}
+
+export interface SeriesSummary extends Series {
+  total: number
+  latest: string
+}
+
+export interface SeriesDetail extends Series {
+  chapters: (ArticleLink & { summary: string })[]
+}
+
+export interface ArticleNavigation {
+  series?: { name: string, number: number, total: number } | null
   previous: ArticleLink | null
   next: ArticleLink | null
+}
+
+export interface ArticleDetail extends Article, ArticleNavigation {
   projectLead: ArticleLink | null
 }
 
@@ -40,11 +64,14 @@ export interface RevisionSummary {
   title: string
   project: string | null
   projectName: string | null
+  seriesId: string | null
+  seriesName: string | null
 }
 
 export interface Entry<T = Article> {
   published?: T
   draft?: T
+  seriesPosition?: number
   changedAt: number
 }
 

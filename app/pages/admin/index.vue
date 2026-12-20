@@ -8,8 +8,9 @@ useHead({ title: '文章管理' })
 const { managed: projects, managedById } = usePortfolio()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
-const { data: entries, refresh, error } = await useManagedArticles()
-if (error.value) throw error.value
+const [{ data: entries, refresh, error }, { data: series, error: seriesError }] = await Promise.all([useManagedArticles(), useManagedSeries()])
+if (error.value || seriesError.value) throw error.value || seriesError.value
+const seriesId = ref('')
 
 const importing = ref(false)
 const search = ref('')
@@ -26,7 +27,7 @@ const posts = computed(() => tabs.value.已发布.flatMap(({ published }) =>
   published && !managedById(published.project)?.hidden ? [published] : []))
 const tab = ref<keyof typeof tabs.value>('全部')
 const tags = computed(() => [...new Set(all.value.flatMap(e => [...(e.draft?.tags ?? []), ...(e.published?.tags ?? [])]))].sort())
-const filtered = computed(() => !!(search.value || tag.value || project.value))
+const filtered = computed(() => !!(search.value || tag.value || project.value || seriesId.value))
 const shown = computed(() => {
   const query = search.value.trim().toLowerCase()
   return tabs.value[tab.value].flatMap(entry => {
@@ -34,16 +35,18 @@ const shown = computed(() => {
     const post = (tab.value === '已发布' || tab.value === '已撤回' ? published : draft || published)!
     const group = managedById(post.project)
     if (project.value && project.value !== (post.project || '_none')) return []
+    if (seriesId.value && seriesId.value !== (post.seriesId || '_none')) return []
+    const collection = series.value.find(s => s.id === post.seriesId)
     if (tag.value && !post.tags.includes(tag.value)) return []
-    if (![post.title, published?.title, group?.name, ...post.tags].join(' ').toLowerCase().includes(query)) return []
+    if (![post.title, published?.title, group?.name, collection?.name, ...post.tags].join(' ').toLowerCase().includes(query)) return []
     const hidden = managedById(published?.project)?.hidden
     const live = published && !published.withdrawn
     const state = !published ? '草稿' : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
-    return [{ ...entry, post, group, live, hidden, state, date: localDate(new Date(entry.changedAt)) }]
+    return [{ ...entry, post, group, collection, live, hidden, state, date: localDate(new Date(entry.changedAt)) }]
   })
 })
 function reset() {
-  search.value = tag.value = project.value = ''
+  search.value = tag.value = project.value = seriesId.value = ''
   tab.value = '全部'
 }
 
@@ -119,12 +122,17 @@ async function apply(item: Item, action: keyof typeof labels) {
           {{ name }} <span>{{ list.length }}</span>
         </button>
       </div>
-      <div class="filters">
-        <label class="lookup"><Search :size="16" /><input v-model="search" aria-label="搜索文章" type="search" placeholder="标题、标签、项目"></label>
+      <div class="filters" :class="{ full: series.length }">
+        <label class="lookup"><Search :size="16" /><input v-model="search" aria-label="搜索文章" type="search" :placeholder="series.length ? '标题、标签、项目、专栏' : '标题、标签、项目'"></label>
         <select v-model="project" aria-label="按项目筛选" :class="{ selected: project }">
           <option value="">全部项目</option>
           <option value="_none">独立笔记</option>
           <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <select v-if="series.length" v-model="seriesId" aria-label="按专栏筛选" :class="{ selected: seriesId }">
+          <option value="">全部专栏</option>
+          <option value="_none">未加入专栏</option>
+          <option v-for="s in series" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>
         <select v-model="tag" aria-label="按标签筛选" :class="{ selected: tag }">
           <option value="">全部标签</option>
@@ -146,7 +154,8 @@ async function apply(item: Item, action: keyof typeof labels) {
             <Star v-if="item.published?.featured" aria-label="精选" :size="15" fill="currentColor" />
             <NuxtLink :to="'/admin/write/' + item.post.id">{{ item.post.title }}</NuxtLink>
           </h2>
-          <div v-if="item.post.tags.length" class="tags">
+          <div v-if="item.collection || item.post.tags.length" class="tags">
+            <button v-if="item.collection" class="series" @click="seriesId = item.collection.id">{{ item.collection.name }}</button>
             <button v-for="label in item.post.tags" :key="label" @click="tag = label">#{{ label }}</button>
           </div>
         </div>
@@ -190,7 +199,7 @@ async function apply(item: Item, action: keyof typeof labels) {
         <NuxtLink v-else class="text-link" to="/admin/write/new">写一篇文章</NuxtLink>
       </div>
     </div>
-    <LazyMarkdownImport v-if="importing" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
+    <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
     <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
       :busy="saving" :danger="pending.action !== 'WITHDRAW'" @cancel="pending = undefined" @confirm="apply(pending.item, pending.action)">
       {{ prompts[pending.action][1] }}
@@ -203,7 +212,7 @@ async function apply(item: Item, action: keyof typeof labels) {
 .desk :deep(.desk-heading > svg) { right: 302px; width: min(43%, 100% - 560px); }
 .new-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .tools, .filters, .lookup, .post-info h2, .tags, .state span { display: flex; align-items: center; }
-.tools { justify-content: space-between; gap: 14px; margin-bottom: 17px; }
+.tools { flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
 .tabs { gap: 23px; }
 .tabs button { display: flex; gap: 6px; align-items: center; padding-block: 10px; }
 .tabs span { font: 13px var(--mono); opacity: .8; }
@@ -227,6 +236,7 @@ select { padding: 0 8px; width: 113px; text-overflow: ellipsis; cursor: pointer;
 .post-info h2 svg { color: #285bde; }
 .post-info h2 svg[aria-label=精选] { color: #dc8a26; }
 .tags { flex-wrap: wrap; gap: 0 13px; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.tags .series { color: var(--accent); }
 .tags button { text-align: left; overflow-wrap: anywhere; min-width: 0; }
 .group, time, .state { font-size: 13px; color: var(--muted); }
 .group { font-size: 14px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -265,7 +275,15 @@ time { font-family: var(--mono); letter-spacing: .02em; }
   .state { grid-area: state; }
   .row-actions { grid-area: actions; justify-self: end; }
 }
+@media (max-width: 640px) {
+  .filters.full { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .full .lookup { grid-column: 1 / -1; grid-row: 1; }
+  .full:has(.reset) .lookup { margin-right: 38px; }
+  .full .reset { grid-area: 1 / 3; justify-self: end; }
+  .full select { width: 100%; }
+}
 @media (max-width: 395px) {
+  .full select { padding-inline: 3px; font-size: 13px; }
   .new-actions svg { display: none; }
   .new-actions :is(a, button) { padding-inline: 9px; }
 }

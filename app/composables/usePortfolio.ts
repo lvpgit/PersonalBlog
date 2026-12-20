@@ -9,6 +9,7 @@ export function usePortfolio() {
   const data = useState<Portfolio>('portfolio')
   const site = computed(() => data.value.site)
   const projects = computed(() => data.value.projects)
+  const series = computed(() => data.value.series)
   const statsEnabled = computed(() => data.value.statsEnabled)
   const projectById = (id?: string | null) => projects.value.find(item => item.id === id)
   const managedById = (id?: string | null) => managed.value.find(item => item.id === id)
@@ -60,7 +61,7 @@ export function usePortfolio() {
     }
   }
 
-  return { site, statsEnabled, projects, projectById, managed, managedById, profile, identity, isSample, featured, selected, revision, savePortfolio, refreshPortfolio, saving }
+  return { site, statsEnabled, series, projects, projectById, managed, managedById, profile, identity, isSample, featured, selected, revision, savePortfolio, refreshPortfolio, saving }
 }
 
 export function useResume() {
