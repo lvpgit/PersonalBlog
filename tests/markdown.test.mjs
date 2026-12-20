@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatMarkdown as format, markdownTable } from '../app/utils/formatMarkdown.ts'
-import { nextListItem, renderMarkdown } from '../app/utils/markdown.ts'
+import { alertTitles, articleImages, nextListItem, renderMarkdown } from '../app/utils/markdown.ts'
 
 function formatMarkdown(text, ...args) {
   const { from, to, insert, start, end } = format(text, ...args)
@@ -162,4 +162,52 @@ test('Enter continues real list items, resets tasks and exits an empty item with
   assert.equal(next('~~~yaml\n- name: test'), undefined)
   assert.equal(next('    - example'), undefined)
   assert.equal(nextListItem('1. 记录', 4), undefined)
+})
+
+test('diagram templates and selected source stay editable and outside article metadata', () => {
+  for (const kind of ['flowchart', 'sequence', 'architecture', 'er', 'class']) {
+    const { body, start, end } = formatMarkdown('', 0, 0, 'diagram', kind)
+    assert.equal(body, '~~~mermaid\n' + body.slice(start, end) + '\n~~~')
+    assert.match(renderMarkdown(body).html, /<figure class="diagram">/)
+  }
+  const source = 'flowchart TD\n  A["<img src=x>"] --> B\n  %% ![假图片](file:/c/test.png)'
+  const { body, start, end } = formatMarkdown(source, 0, source.length, 'diagram', 'flowchart')
+  assert.equal(body.slice(start, end), source)
+  const { html, headings, excerpt } = renderMarkdown(body + '\n\n## 说明\n\n操作流程')
+  assert.doesNotMatch(html, /<img src=x>/)
+  assert.match(html, /&lt;img src=x&gt;/)
+  assert.deepEqual(articleImages(body), [])
+  assert.equal(excerpt, '操作流程')
+  assert.deepEqual(headings.map(h => h.id), ['section-1'])
+})
+
+test('inline and display math preserve TeX, escape markup and leave literal text and fences alone', () => {
+  const inline = formatMarkdown('时间 O(n) 结束', 3, 7, 'formula', 'inline')
+  assert.equal(inline.body, '时间 $O(n)$ 结束')
+  assert.equal(inline.body.slice(inline.start, inline.end), 'O(n)')
+  const display = formatMarkdown('前后', 1, 1, 'formula', 'block')
+  assert.equal(display.body, '前\n\n$$\n' + display.body.slice(display.start, display.end) + '\n$$\n\n后')
+  const { html } = renderMarkdown(inline.body + '\n\n' + display.body + '\n\n$$a < b$$')
+  assert.match(html, /<span class="formula">O\(n\)<\/span>/)
+  assert.match(html, /<div class="formula">\\sum_.*\\frac/)
+  assert.match(html, /<div class="formula">a &lt; b<\/div>/)
+  assert.match(renderMarkdown('~~~math\nx^2\n~~~').html, /<div class="formula">x\^2<\/div>/)
+  const literals = '单价 $5 和 $8，\\$v\\$，`$v$`。\n\n~~~js\nconst price = "$x$"\n~~~'
+  assert.doesNotMatch(renderMarkdown(literals).html, /class="formula"/)
+})
+
+test('alerts support Chinese labels, multi-paragraph selections and normal Markdown without changing quotes', () => {
+  for (const [type, label] of Object.entries(alertTitles)) {
+    const content = '**一**\n\n二'
+    const { body } = formatMarkdown(content, 0, content.length, 'alert', type)
+    assert.match(body, /^> \[![A-Z]+\]\n> \*\*一\*\*\n> \n> 二/)
+    const { html } = renderMarkdown(body)
+    assert.ok(html.includes('markdown-alert-' + type))
+    assert.ok(html.includes('markdown-alert-title">' + label + '</p>'))
+    assert.match(html, /<strong>一<\/strong>/)
+    assert.match(html, /<p>二<\/p>/)
+  }
+  assert.match(renderMarkdown('> [!other]\n> 文字').html, /<blockquote>/)
+  assert.match(renderMarkdown('~~~md\n> [!TIP]\n> 示例\n~~~').html, /<pre/)
+  assert.equal(articleImages('> [!note]\n> ![图](file:/tmp/x.png)')[0].line, 2)
 })

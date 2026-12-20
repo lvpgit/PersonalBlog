@@ -3,6 +3,15 @@ const headings = { paragraph: '', h2: '## ', h3: '### ', h4: '#### ', h5: '#####
 type ListFormat = 'list' | 'ordered' | 'task' | 'done'
 export type Format = keyof typeof marks | keyof typeof headings | ListFormat
   | 'quote' | 'link' | 'image' | 'fence' | 'divider' | 'table' | 'indent' | 'outdent'
+  | 'diagram' | 'formula' | 'alert'
+
+const diagrams: Record<string, string> = {
+  flowchart: 'flowchart LR\n  A[浏览器] --> B[服务端]\n  B --> C[(数据库)]',
+  architecture: 'flowchart TB\n  A[浏览器] --> B[网关]\n  subgraph 服务层\n    C[文章服务]\n    D[搜索服务]\n  end\n  B --> C\n  B --> D\n  C --> E[(MySQL)]\n  D --> E',
+  sequence: 'sequenceDiagram\n  读者->>博客: 搜索文章\n  博客->>数据库: 查询公开文章\n  数据库-->>博客: 返回匹配结果\n  博客-->>读者: 展示结果',
+  er: 'erDiagram\n  AUTHOR ||--o{ ARTICLE : writes\n  ARTICLE }o--o{ TAG : has',
+  class: 'classDiagram\n  ArticleService --> ArticleMapper\n  class ArticleService {\n    +findById(id) Article\n  }',
+}
 
 export function markdownTable(columns: number, rows: number, data: string[][] = []) {
   function row(cells: string[]) {
@@ -45,20 +54,34 @@ export function formatMarkdown(text: string, from: number, to: number, action: F
     const caption = selected || '图片说明'
     return replace('![' + caption + '](' + value + ')', 2, caption.length)
   }
-  if (action === 'table' || action === 'divider') {
+  if (action === 'formula' && value === 'inline') {
+    const content = selected.trim() || 'E = mc^2'
+    return replace('$' + content + '$', 1, content.length)
+  }
+  if (action === 'table' || action === 'divider' || action === 'formula' || action === 'alert') {
     if (action === 'divider') from = to
     // 分隔线前留一行，避免上一段被解析为标题。
     const before = from === 0 || text.slice(from - 2, from) === '\n\n' ? '' : text[from - 1] === '\n' ? '\n' : '\n\n'
     const after = text.startsWith('\n\n', to) ? '' : text[to] === '\n' ? '\n' : '\n\n'
+    if (action === 'formula') {
+      const formula = selected.trim() || '\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}'
+      return replace(before + '$$\n' + formula + '\n$$' + after, before.length + 3, formula.length)
+    }
+    if (action === 'alert') {
+      const prefix = before + '> [!' + value.toUpperCase() + ']\n> '
+      const message = (selected.trimEnd() || '在这里输入内容').replaceAll('\n', '\n> ')
+      return replace(prefix + message + after, prefix.length, message.length)
+    }
     const block = action === 'table' ? value : '---'
     const insert = before + block + after
     if (action === 'table' && block.startsWith('| 列 1 |')) return replace(insert, before.length + 2, 3)
     return replace(insert, before.length + block.length + 2, 0)
   }
-  if (action === 'fence') {
-    const code = selected || '代码'
+  if (action === 'fence' || action === 'diagram') {
+    const code = selected || (action === 'diagram' ? diagrams[value]! : '代码')
+    const language = action === 'diagram' ? 'mermaid' : value
     const marker = code.includes('~~~') ? '```' : '~~~'
-    const start = (from && text[from - 1] !== '\n' ? '\n' : '') + marker + (value === 'text' ? '' : value) + '\n'
+    const start = (from && text[from - 1] !== '\n' ? '\n' : '') + marker + (language === 'text' ? '' : language) + '\n'
     const end = (code.endsWith('\n') ? '' : '\n') + marker + (to < text.length && text[to] !== '\n' ? '\n' : '')
     return replace(start + code + end, start.length, code.length)
   }

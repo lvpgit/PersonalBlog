@@ -9,6 +9,8 @@ const props = defineProps<{ post: Article, html?: string, preview?: boolean, pro
 const project = computed(() => props.preview ? managedById(props.post.project) : props.project)
 const content = computed(() => props.html ?? renderMarkdown(props.post.body).html)
 
+const prose = ref<HTMLElement>()
+useTypesetting(prose, content)
 const picture = shallowRef<HTMLImageElement>()
 async function contentAction(event: MouseEvent) {
   const node = (event.target as Element).closest('button')
@@ -17,7 +19,13 @@ async function contentAction(event: MouseEvent) {
     picture.value = node.querySelector('img')!
     return
   }
-  const block = node.closest('.code-block')!
+  const block = node.closest('.code-block, .diagram')!
+  if (node.hasAttribute('data-source')) {
+    const show = node.getAttribute('aria-pressed') !== 'true'
+    node.setAttribute('aria-pressed', String(show))
+    node.textContent = show ? '查看图表' : '查看源码'
+    return
+  }
   if (node.hasAttribute('data-wrap')) {
     const wrapped = block.classList.toggle('wrapped')
     node.setAttribute('aria-pressed', String(wrapped))
@@ -42,7 +50,7 @@ async function contentAction(event: MouseEvent) {
     selection?.addRange(range)
     node.textContent = '已选中，请手动复制'
   }
-  setTimeout(() => { node.textContent = '复制代码' }, 2000)
+  setTimeout(() => { node.textContent = block.matches('.diagram') ? '复制源码' : '复制代码' }, 2000)
 }
 </script>
 
@@ -62,8 +70,9 @@ async function contentAction(event: MouseEvent) {
       <p v-if="post.summary">{{ post.summary }}</p>
     </header>
     <slot />
-    <div class="prose" @click="contentAction" v-html="content" />
-    <ImageViewer v-if="picture" :src="picture.src" :alt="picture.alt" @close="picture = undefined" />
+    <div ref="prose" class="prose" @click="contentAction" v-html="content" />
+    <ImageViewer v-if="picture" :src="picture.src" :alt="picture.alt"
+      :width="Number(picture.getAttribute('width')) || undefined" @close="picture = undefined" />
     <nav v-if="!preview && post.tags.length" class="tags" aria-label="文章标签">
       <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#{{ tag }}</NuxtLink>
     </nav>
@@ -123,6 +132,48 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
   .prose .task-item > input:checked::after { content: ''; width: .24em; height: .48em; border: solid var(--on-accent); border-width: 0 .12em .12em 0; transform: translateY(-.05em) rotate(45deg); }
 }
 .prose blockquote { color: var(--secondary); border-left: 2px solid var(--accent); background: var(--pale); padding: .5em 1.08em; }
+.prose .markdown-alert {
+  --tone: var(--accent);
+  padding: .8em 1.1em .9em; border-left: 3px solid var(--tone); border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+}
+.prose .markdown-alert-tip { --tone: var(--syntax-string); }
+.prose .markdown-alert-important { --tone: var(--syntax-keyword); }
+.prose .markdown-alert-warning { --tone: var(--syntax-number); }
+.prose .markdown-alert-caution { --tone: color-mix(in srgb, #d53839 72%, var(--ink)); }
+.prose .markdown-alert-title { color: var(--tone); font: 600 .85em/1.65 var(--sans); letter-spacing: .06em; }
+.prose .markdown-alert > * + * { margin-top: .45em; }
+.prose .markdown-alert > .markdown-alert-title + * { margin-top: .2em; }
+.prose .formula { max-width: 100%; overflow-x: auto; line-height: 1.5; }
+.prose span.formula { display: inline-block; vertical-align: middle; }
+.prose div.formula { text-align: center; padding-block: .45em; }
+.prose .formula .katex { font-size: 1.08em; }
+.prose .formula .katex-display { width: max-content; min-width: 100%; margin: 0; padding: .25em; }
+.prose .formula.invalid { font: .9em/1.7 var(--mono); }
+.prose .formula.invalid::after { content: '（公式语法有误）'; font: 13px var(--sans); color: var(--syntax-number); }
+.prose .diagram {
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background: var(--panel, white); font: 14px/1.6 var(--sans);
+}
+.prose .diagram figcaption {
+  display: flex; align-items: center; gap: 16px; padding: 0 16px;
+  border-bottom: 1px solid var(--hairline); color: var(--muted); font-size: 13px;
+}
+.prose .diagram figcaption span { margin-right: auto; font: 600 12px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .07em; }
+.prose .diagram figcaption button { min-height: 44px; white-space: nowrap; }
+.prose .diagram.invalid figcaption span { font: 500 13px/1.6 var(--sans); letter-spacing: 0; color: var(--syntax-number); }
+.prose .diagram pre { padding: 1em; font: 14px/1.8 var(--mono); }
+.prose .diagram pre code { width: auto; white-space: pre-wrap; }
+.prose .diagram [data-zoom] { width: 100%; padding: 22px 16px; }
+.prose .diagram [data-zoom] span { opacity: 0; }
+.prose .diagram [data-zoom]:is(:hover, :focus-visible) span { opacity: 1; }
+@media (hover: none), (max-width: 760px) {
+  .prose .diagram [data-zoom] { padding: 16px 12px 6px; }
+  .prose .diagram [data-zoom] span { display: block; position: static; opacity: 1; margin-top: 6px; border: none; background: none; text-align: center; }
+}
+.prose .diagram:not(.ready) :is([data-source], [data-zoom]),
+.prose .diagram:has([data-source][aria-pressed=true]) [data-zoom],
+.prose .diagram.ready:has([data-source][aria-pressed=false]) pre { display: none; }
 .prose img { border-radius: 8px; margin: auto; }
 .prose hr { height: 1px; background: var(--line); border: 0; }
 .prose .table-scroll { overflow-x: auto; }

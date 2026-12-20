@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { X, ZoomIn, ZoomOut } from '@lucide/vue'
 
-defineProps<{ src: string, alt: string }>()
+const props = defineProps<{ src: string, alt: string, width?: number }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const viewport = ref<HTMLElement>()
@@ -10,7 +10,8 @@ const original = ref(false)
 const canZoom = ref(false)
 
 function measure() {
-  canZoom.value = picture.value!.naturalWidth > viewport.value!.clientWidth
+  // SVG 用图表的实际宽度，浏览器报告的固有宽度可能只有 300px。
+  canZoom.value = (props.width || picture.value!.naturalWidth) > viewport.value!.clientWidth
 }
 
 // 长图按屏宽从上往下读，横向架构图直接展示原始细节。
@@ -48,7 +49,7 @@ onBeforeUnmount(() => {
       <button type="button" class="icon-button" aria-label="关闭大图" @click="dialog?.close()"><X :size="20" /></button>
     </header>
     <div ref="viewport" class="viewport" tabindex="0" aria-label="图片区域" @click.self="dialog?.close()">
-      <img ref="picture" :src="src" :alt="alt" :class="{ original }" @load="loaded">
+      <img ref="picture" :src="src" :alt="alt" :width="width" :class="{ original }" @load="loaded">
     </div>
   </dialog>
 </template>

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {
   Bold, CheckCheck, ChevronDown, Code, CodeXml, Heading, ImagePlus, Images, IndentDecrease, IndentIncrease,
-  Italic, Link, List, ListOrdered, ListTodo, Quote, SeparatorHorizontal, Strikethrough, Table2,
+  Italic, Lightbulb, Link, List, ListOrdered, ListTodo, Quote, SeparatorHorizontal, Sigma, Strikethrough, Table2, Workflow,
 } from '@lucide/vue'
-import { codeLanguages, nextListItem } from '~/utils/markdown'
+import { alertTitles, codeLanguages, nextListItem } from '~/utils/markdown'
 import { formatMarkdown, type Format } from '~/utils/formatMarkdown'
 
 const body = defineModel<string>({ required: true })
@@ -22,6 +22,16 @@ const tools = [
   ['task', ListTodo, '任务清单'], ['done', CheckCheck, '切换完成状态'],
   ['indent', IndentIncrease, '增加缩进'], ['outdent', IndentDecrease, '减少缩进'],
   ['divider', SeparatorHorizontal, '分隔线'], ['link', Link, '链接', 'K'],
+] as const
+
+const inserts = [
+  { kind: 'fence', icon: CodeXml, label: '代码块', name: '代码块语言',
+    options: codeLanguages.map(lang => [lang, lang === 'text' ? '纯文本' : lang]) },
+  { kind: 'diagram', icon: Workflow, label: '图表', name: '插入 Mermaid 图表',
+    options: [['flowchart', '流程图'], ['sequence', '时序图'], ['architecture', '系统架构图'], ['er', '实体关系图'], ['class', '类图']] },
+  { kind: 'formula', icon: Sigma, label: '公式', name: '插入公式',
+    options: [['inline', '行内公式'], ['block', '独立公式']] },
+  { kind: 'alert', icon: Lightbulb, label: '提示块', name: '插入提示块', options: Object.entries(alertTitles) },
 ] as const
 
 function format(action: Format, value = '') {
@@ -72,10 +82,10 @@ function shortcut(event: KeyboardEvent) {
   format(tool[0])
 }
 
-function selectFormat(event: Event, kind: 'heading' | 'fence') {
+function selectFormat(event: Event, kind: 'heading' | typeof inserts[number]['kind']) {
   const select = event.target as HTMLSelectElement
   if (kind === 'heading') format(select.value as Format)
-  else format('fence', select.value)
+  else format(kind, select.value)
   select.value = ''
 }
 
@@ -164,18 +174,18 @@ defineExpose({ sync, focus })
         <component :is="icon" :size="18" />
       </button>
       <button type="button" aria-label="插入表格" title="插入表格或粘贴表格数据"
-        @mousedown.prevent @click="openDialog('table')"><Table2 :size="18" /></button>
+        @mousedown.prevent @click="openDialog('table')"><Table2 :size="18" /><span>表格</span></button>
       <button type="button" aria-label="插入图片" title="插入图片，也可以直接粘贴或拖入" :disabled="uploading" @click="picker?.click()">
-        <ImagePlus :size="18" />
+        <ImagePlus :size="18" /><span>图片</span>
       </button>
       <button type="button" aria-label="打开图片库" title="从图片库插入" :disabled="uploading"
-        @mousedown.prevent @click="openDialog('image')"><Images :size="18" /></button>
+        @mousedown.prevent @click="openDialog('image')"><Images :size="18" /><span>图片库</span></button>
       <input ref="picker" type="file" accept="image/png,image/jpeg,image/gif" hidden @change="upload(picker?.files?.[0])">
-      <label class="picker" title="选择语言插入代码块">
-        <CodeXml :size="17" /><span>代码块</span><ChevronDown :size="14" />
-        <select aria-label="代码块语言" @change="selectFormat($event, 'fence')">
-          <option value="" selected disabled>选择代码语言</option>
-          <option v-for="lang in codeLanguages" :key="lang" :value="lang">{{ lang === 'text' ? '纯文本' : lang }}</option>
+      <label v-for="{ kind, icon, label, name, options } in inserts" :key="kind" class="picker insert" :title="name">
+        <component :is="icon" :size="17" /><span>{{ label }}</span><ChevronDown :size="13" />
+        <select :aria-label="name" @change="selectFormat($event, kind)">
+          <option value="" selected disabled>{{ name }}</option>
+          <option v-for="[key, text] in options" :key="key" :value="key">{{ text }}</option>
         </select>
       </label>
     </div>
@@ -199,14 +209,15 @@ defineExpose({ sync, focus })
 .sheet { container-type: inline-size; min-width: 0; display: flex; flex-direction: column; gap: 17px; padding: 26px 29px 15px; }
 .sheet:focus-within { border-color: #96afe3; }
 .sheet.dropping { outline: 2px dashed var(--accent); outline-offset: -7px; background: #edf5ff; }
-.toolbar { display: grid; grid-template-columns: 82px repeat(16, minmax(0, 1fr)) 98px; gap: 2px; border-block: 1px solid var(--hairline); padding-block: 7px; }
+.toolbar { display: grid; grid-template-columns: 74px repeat(16, minmax(0, 1fr)) 90px 74px 74px 88px; gap: 2px; border-block: 1px solid var(--hairline); padding-block: 7px; }
 .toolbar button, .picker, .metrics { display: flex; align-items: center; }
 .toolbar button, .picker { position: relative; color: var(--secondary); border-radius: 6px; height: 36px; min-width: 0; justify-content: center; }
 .toolbar button:hover, .picker:hover { background: var(--pale); color: var(--accent); }
-.picker { font-size: 13px; gap: 4px; }
+.toolbar button, .picker { font-size: 13px; gap: 4px; }
+.toolbar button span { display: none; }
 .picker select { opacity: 0; width: 100%; height: 100%; position: absolute; inset: 0; cursor: pointer; }
 .picker:focus-within { outline: 2px solid var(--accent); }
-@container (width > 780px) {
+@container (width > 1010px) {
   .toolbar :is(:nth-child(7), :nth-child(13))::before { content: ''; position: absolute; left: -1px; height: 17px; border-left: 1px solid var(--line); }
 }
 textarea { min-width: 0; width: 100%; padding: 0; border: none; outline: none; background: transparent; resize: vertical; height: clamp(370px, 48dvh, 780px); min-height: 250px; font: 16px/1.9 var(--mono); tab-size: 4; }
@@ -219,14 +230,23 @@ textarea { min-width: 0; width: 100%; padding: 0; border: none; outline: none; b
 @media (max-width: 1240px) {
   .sheet { padding: 22px 19px 15px; }
 }
-@container (max-width: 780px) {
-  .toolbar { grid-template-columns: repeat(9, minmax(0, 1fr)); row-gap: 4px; }
-  .picker { gap: 0; }
-  .picker span { display: none; }
+@container (max-width: 1010px) {
+  .toolbar { grid-template-columns: repeat(14, minmax(0, 1fr)); row-gap: 4px; }
+  .picker:not(.insert) { gap: 0; }
+  .picker:not(.insert) span { display: none; }
+  .toolbar button:has(span), .insert { grid-column: span 2; }
+  .toolbar button span { display: inline; }
 }
-@container (max-width: 425px) {
-  .toolbar { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container (max-width: 580px) {
+  .toolbar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .toolbar button:has(span), .insert { grid-column: auto; }
+  .toolbar button span, .insert > svg:first-child { display: none; }
   .toolbar button, .picker { height: 39px; }
+  .picker { gap: 1px; font-size: 12px; }
+}
+@container (max-width: 395px) {
+  .insert > svg:last-of-type { display: none; }
+  .insert { white-space: nowrap; }
 }
 @media (max-width: 620px) {
   .sheet { padding: 18px 14px 13px; gap: 13px; }

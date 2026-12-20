@@ -8,6 +8,7 @@ const props = defineProps<{ chapters: Chapter[], postId: string, seriesId?: stri
 const focus = defineModel<boolean>('focus', { required: true })
 const size = defineModel<number>('size', { required: true })
 const router = useRouter()
+const typesetting = inject(typesettingKey)
 const guide = ref<InstanceType<typeof ChapterGuide>>()
 const active = ref('')
 const progress = ref(0)
@@ -77,6 +78,7 @@ function openMatch() {
   if (!range) return window.scrollTo({ top: 0, behavior: 'instant' })
   const parent = range.startContainer.parentElement!
   parent.closest('.code-block.folded')?.querySelector<HTMLButtonElement>('button[data-fold]')?.click()
+  parent.closest('.diagram')?.querySelector<HTMLButtonElement>('[data-source][aria-pressed=false]')?.click()
   if (CSS.highlights) CSS.highlights.set('article-match', new Highlight(range))
   else window.getSelection()?.addRange(range)
   locate(() => {
@@ -92,12 +94,14 @@ async function locate(jump: () => void) {
 
   // 先定位，等配图和字体撑开正文后再校准。读者已经滚动时保留新位置。
   const pending = [...article.querySelectorAll('img')].filter(img => !img.complete)
-  if (!pending.length && document.fonts.status === 'loaded') return
+  const ready = typesetting?.()
+  if (!ready && !pending.length && document.fonts.status === 'loaded') return
   const top = scrollY
   article.style.overflowAnchor = 'none'
-  await Promise.allSettled([document.fonts.ready, ...pending.map(img => img.decode())])
-  article.style.overflowAnchor = ''
+  await Promise.allSettled([ready, document.fonts.ready, ...pending.map(img => img.decode())])
+  // 读完最终布局再恢复滚动锚定，否则浏览器可能先按图表高度移动视窗。
   if (article.isConnected && scrollY === top) jump()
+  article.style.overflowAnchor = ''
 }
 
 // 调整字号和专注模式时，保持视窗内同一段落的位置。

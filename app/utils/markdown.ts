@@ -1,4 +1,6 @@
 import MarkdownIt from 'markdown-it'
+import { alert } from '@mdit/plugin-alert'
+import { tex } from '@mdit/plugin-tex'
 import hljs from 'highlight.js/lib/core'
 import java from 'highlight.js/lib/languages/java'
 import typescript from 'highlight.js/lib/languages/typescript'
@@ -17,11 +19,30 @@ for (const [name, language] of Object.entries(languages)) hljs.registerLanguage(
 hljs.registerAliases('vue', { languageName: 'xml' })
 export const codeLanguages = ['text', ...Object.keys(languages), 'html', 'vue']
 
+export const alertTitles: Record<string, string> = {
+  note: '说明', tip: '技巧', important: '重要', warning: '警告', caution: '危险',
+}
+
 // 编辑器和读者页共用渲染规则，文章中的原始 HTML 只作为文本显示。
 const md = new MarkdownIt({ html: false, linkify: false, breaks: false })
+md.use(alert, {
+  titleRender: (tokens, index) =>
+    '<p class="markdown-alert-title">' + alertTitles[tokens[index]!.content.toLowerCase()] + '</p>\n',
+})
+
 md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index) => {
   const token = tokens[index]!
   const name = token.info.trim().split(/\s+/)[0] || 'text'
+  if (name.toLowerCase() === 'mermaid') {
+    return `<figure class="diagram">
+      <figcaption><span>Mermaid</span>
+        <button type="button" data-source aria-pressed="false">查看源码</button>
+        <button type="button" data-copy>复制源码</button>
+      </figcaption>
+      <pre tabindex="0"><code>${md.utils.escapeHtml(token.content)}</code></pre>
+      <button type="button" data-zoom aria-haspopup="dialog"><img alt="Mermaid 图表"><span>放大查看</span></button>
+    </figure>`
+  }
   const code = hljs.getLanguage(name)
     ? hljs.highlight(token.content, { language: name, ignoreIllegals: true }).value
     : md.utils.escapeHtml(token.content)
@@ -41,6 +62,15 @@ md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index) => {
     ${fold ? `<button type="button" data-fold="${count}" aria-expanded="false">展开全部 ${count} 行</button>` : ''}
   </div>`
 }
+// 先输出可读的纯文本，按需在正文中排版公式和图表。
+md.use(tex, {
+  mathFence: true,
+  render(source, display) {
+    const tag = display ? 'div' : 'span'
+    return '<' + tag + ' class="formula">' + md.utils.escapeHtml(source.trim()) + '</' + tag + '>'
+  },
+})
+
 const image = md.renderer.rules.image!
 md.renderer.rules.image = (tokens, index, options, env, renderer) => {
   const html = image(tokens, index, options, env, renderer)
