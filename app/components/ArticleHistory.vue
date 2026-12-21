@@ -13,6 +13,12 @@ const dialog = ref<HTMLDialogElement>()
 const paper = ref<HTMLElement>()
 const versions = shallowRef<Version[]>([])
 const selected = shallowRef<Version>()
+const loaded = ref(false)
+const groups = computed(() => [
+  { name: '发布记录', items: versions.value.filter(v => v.savedAt == null) },
+  { name: '草稿记录', items: versions.value.filter(v => v.savedAt != null) },
+].filter(group => group.items.length))
+const current = computed(() => groups.value.find(group => selected.value && group.items.includes(selected.value)))
 const comparing = ref(false)
 const target = ref(0)
 const articles = shallowRef<Record<number, Article>>({})
@@ -49,19 +55,24 @@ function select(version: Version) {
 
 async function loadHistory() {
   failed.value = ''
+  loaded.value = false
   try {
-    const [list] = await Promise.all([$fetch<RevisionSummary[]>('/api/' + path), refreshPortfolio(true), refreshNuxtData('studio-series')])
-    versions.value = list.map((item, index) => {
-      const date = item.publishedAt == null ? null : new Date(item.publishedAt)
+    const [list] = await Promise.all([$fetch<RevisionSummary[]>('/api/' + path, { query: { includeDrafts: true } }), refreshPortfolio(true), refreshNuxtData('studio-series')])
+    let drafts = list.filter(v => v.savedAt != null).length
+    let releases = list.length - drafts
+    versions.value = list.map(item => {
+      const timestamp = item.savedAt ?? item.publishedAt
+      const date = timestamp == null ? null : new Date(timestamp)
       return {
-        ...item, label: '第 ' + (list.length - index) + ' 版',
+        ...item, label: item.savedAt != null ? '草稿 ' + drafts-- : '第 ' + releases-- + ' 版',
         time: date ? localDate(date).replaceAll('-', '.') + '  ' + date.toTimeString().slice(0, 8) : '升级前版本',
       }
     })
+    selected.value = undefined
     if (versions.value[0]) select(versions.value.find(v => v.id === initialVersion) ?? versions.value[0])
-    else failed.value = '暂时没有可查看的发布版本。'
+    loaded.value = true
   } catch {
-    failed.value = '无法读取发布记录，请检查登录状态后重试。'
+    failed.value = '无法读取历史版本，请检查登录状态后重试。'
   }
 }
 
@@ -126,10 +137,13 @@ onBeforeUnmount(() => dialog.value?.close())
         <p>{{ failed }}</p>
         <button class="secondary" @click="loadHistory">重新加载</button>
       </div>
-      <template v-else-if="selected">
-        <nav aria-label="发布记录">
-          <div class="count">发布记录 <span>{{ versions.length }}</span></div>
-          <button v-for="(v, i) in versions" :key="v.id" :aria-pressed="selected.id === v.id" @click="select(v)">
+      <template v-else-if="selected && current">
+        <nav aria-label="版本列表">
+          <div class="count">
+            <button v-for="group in groups" :key="group.name" :aria-pressed="group === current"
+              @click="select(group.items[0]!)">{{ group.name }} <span>{{ group.items.length }}</span></button>
+          </div>
+          <button v-for="(v, i) in current.items" :key="v.id" :aria-pressed="selected.id === v.id" @click="select(v)">
             <span class="number">{{ v.label }}<span v-if="i === 0">最新</span></span>
             <span class="name">{{ v.title }}</span>
             <span class="time">{{ v.time }}</span>
@@ -138,7 +152,9 @@ onBeforeUnmount(() => dialog.value?.close())
         <div class="content">
           <select class="picker" aria-label="查看版本" :value="selected.id"
             @change="select(versions[($event.target as HTMLSelectElement).selectedIndex]!)">
-            <option v-for="v in versions" :key="v.id" :value="v.id">{{ v.label }} · {{ v.time }}</option>
+            <optgroup v-for="group in groups" :key="group.name" :label="group.name">
+              <option v-for="v in group.items" :key="v.id" :value="v.id">{{ v.label }} · {{ v.time }}</option>
+            </optgroup>
           </select>
           <div class="bar">
             <div class="tabs" role="group" aria-label="历史版本视图">
@@ -156,6 +172,7 @@ onBeforeUnmount(() => dialog.value?.close())
           </div>
           <p v-if="restoreError" role="alert" class="error-text">{{ restoreError }}</p>
           <div ref="paper" class="paper" tabindex="0" aria-label="历史稿正文">
+            <p v-if="selected.savedAt != null" class="retention">最近 10 份旧稿仅自己可见，发布或放弃草稿时清除。</p>
             <p v-if="deletedProject" class="note">原项目「{{ selected.projectName }}」已删除，恢复后将作为独立草稿。</p>
             <p v-if="selected.seriesName" class="note">所属专栏 · {{ selected.seriesName }}{{ deletedSeries ? '（已删除，恢复后不加入专栏）' : '' }}</p>
             <RevisionDiff v-if="sides" v-bind="sides" />
@@ -169,11 +186,16 @@ onBeforeUnmount(() => dialog.value?.close())
           </div>
         </div>
       </template>
-      <p v-else class="empty failure" role="status">正在读取发布记录…</p>
+      <div v-else-if="loaded" class="empty failure" role="status">
+        <p>还没有历史版本</p>
+        <p class="retention">下次修改并保存后，可以在这里找回之前的草稿。</p>
+      </div>
+      <p v-else class="empty failure" role="status">正在读取历史版本…</p>
     </div>
     <ConfirmAction v-if="confirming && selected" action="恢复为草稿" :name="selected.label + ' · ' + selected.title"
       :busy="busy" :danger="hasWorking" @cancel="confirming = false" @confirm="restore">
       <strong v-if="hasWorking">{{ dirty ? '编辑器中的未保存内容' : '现有草稿' }}{{ dirty && entry.draft ? '和现有草稿' : '' }}将被替换。</strong>
+      <template v-if="entry.draft">已保存的草稿会保留在草稿记录里。</template>
       <template v-if="deletedProject">原项目已删除，将恢复为独立草稿。</template>
       <template v-if="deletedSeries">原专栏已删除，恢复后不加入专栏。</template>
       恢复不会更改发布稿或公开状态。确认内容后可在编辑器中发布。
@@ -199,12 +221,16 @@ h2 { flex: none; font: 600 23px/1.4 var(--serif); }
 .icon-button { flex: none; }
 .failure { grid-column: 1 / -1; align-self: center; }
 nav { background: #f7f9fd; border-right: 1px solid var(--line); overflow: auto; padding: 0 13px 16px; }
-.count { padding-left: 13px; height: 60px; font-size: 14px; gap: 8px; color: var(--secondary); font-weight: 550; }
-.count span { color: var(--muted); font-size: 13px; font-weight: 400; }
-nav button { display: grid; gap: 4px; width: 100%; text-align: left; border-radius: 10px; padding: 13px 14px; }
-nav button + button { margin-top: 5px; }
-nav button:hover { background: #eef3fa; }
-nav button[aria-pressed=true] { background: #e8efff; color: #1643b0; }
+.count { position: sticky; top: 0; padding-block: 12px; background: #f7f9fd; gap: 4px; font-size: 14px; color: var(--secondary); }
+.count button { flex: 1; padding: 8px 0; border-bottom: 2px solid transparent; }
+.count button[aria-pressed=true] { color: var(--accent); border-color: currentColor; font-weight: 550; }
+.count span { margin-left: 4px; font-size: 13px; font-weight: 400; }
+.retention { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
+.empty .retention { margin: 8px 20px 0; }
+nav > button { display: grid; gap: 4px; width: 100%; text-align: left; border-radius: 10px; padding: 13px 14px; }
+nav > button + button { margin-top: 5px; }
+nav > button:hover { background: #eef3fa; }
+nav > button[aria-pressed=true] { background: #e8efff; color: #1643b0; }
 .number { font-size: 13px; font-weight: 550; gap: 12px; }
 .number span { color: var(--accent); font-weight: 400; font-size: 12px; }
 .name { font-size: 15px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

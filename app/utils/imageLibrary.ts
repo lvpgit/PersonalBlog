@@ -1,5 +1,5 @@
 export interface ImageUsage {
-  kind: 'logo' | 'avatar' | 'cover' | 'diagram' | 'article' | 'draft' | 'withdrawn' | 'history'
+  kind: 'logo' | 'avatar' | 'cover' | 'diagram' | 'article' | 'draft' | 'withdrawn' | 'history' | 'draftHistory'
   target: string
   title: string
   visible: boolean
@@ -48,7 +48,7 @@ export function imageSize(bytes: number) {
 export function usageLabel(use: ImageUsage) {
   const labels = {
     logo: '站点标志', avatar: '个人头像', cover: '项目封面', diagram: '架构图',
-    article: '发布稿', draft: '草稿', withdrawn: '已撤回', history: '第 ' + use.version + ' 版',
+    article: '发布稿', draft: '草稿', withdrawn: '已撤回', history: '第 ' + use.version + ' 版', draftHistory: '草稿 ' + use.version,
   }
   return labels[use.kind]
 }
@@ -59,5 +59,5 @@ export function usagePath(use: ImageUsage) {
   if (use.kind === 'cover' || use.kind === 'diagram') return '/admin/projects?edit=' + use.target
   const editor = '/admin/write/' + use.target
   if (use.kind === 'draft') return editor
-  return editor + '?history=1' + (use.kind === 'history' ? '&version=' + use.revisionId : '')
+  return editor + '?history=1' + (use.revisionId ? '&version=' + use.revisionId : '')
 }

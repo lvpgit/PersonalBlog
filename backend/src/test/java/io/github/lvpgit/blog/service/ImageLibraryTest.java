@@ -179,6 +179,28 @@ class ImageLibraryTest {
     }
 
     @Test
+    void anImageInDraftHistoryStaysPrivateUntilItsSnapshotExpires() throws Exception {
+        String url = image();
+        var article = new Article();
+        article.id = "draft-image";
+        article.title = "仅草稿";
+        article.body = "![说明](" + url + ")";
+        var entry = articles.save(article, false, null, null);
+        article.body = "已替换";
+        entry = articles.save(article, false, entry.changedAt(), null);
+        var usage = item(url).usages().getFirst();
+        assertThat(usage.kind()).isEqualTo("draftHistory");
+        assertThat(usage.revisionId()).isEqualTo(articles.history(article.id, true).getFirst().id());
+        accessible(url, false);
+        for (int i = 0; i < 10; i++) {
+            article.body = "新版 " + i;
+            entry = articles.save(article, false, entry.changedAt(), null);
+        }
+        assertThat(item(url).usages()).isEmpty();
+        accessible(url, false);
+    }
+
+    @Test
     void mixedProjectAndProfileUsesFollowTheirCurrentVisibility() throws Exception {
         String url = image();
         var before = portfolio.manage();

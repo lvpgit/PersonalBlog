@@ -52,7 +52,7 @@ function reset() {
 
 const prompts = {
   WITHDRAW: ['撤回发布', '访客将无法查看这篇文章。原发布稿和未发布的修改都会保留，可以稍后重新发布。'],
-  DISCARD_DRAFT: ['放弃修改', '将永久删除未发布的修改，保留上一次发布的版本。'],
+  DISCARD_DRAFT: ['放弃修改', '将删除未发布的修改和草稿历史，保留已发布的版本。'],
   DELETE: ['删除文章', '将永久删除这篇文章的所有版本和草稿，此操作无法撤销。'],
 } as const
 const labels = {
@@ -116,6 +116,7 @@ async function apply(item: Item, action: keyof typeof labels) {
       </div>
     </DeskHeading>
 
+    <LocalDrafts :entries="entries" />
     <div class="tools">
       <div class="tabs" role="group" aria-label="按发布状态筛选">
         <button v-for="(list, name) in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
@@ -169,7 +170,7 @@ async function apply(item: Item, action: keyof typeof labels) {
           <NuxtLink v-if="item.live && !item.hidden" :to="'/articles/' + item.post.id" class="row-action" title="查看发布版" :aria-label="'查看发布版 · ' + item.post.title"><ArrowUpRight :size="18" /></NuxtLink>
           <NuxtLink :to="'/admin/write/' + item.post.id" class="row-action"><PenLine :size="15" />编辑</NuxtLink>
           <ActionMenu :label="item.post.title" :disabled="saving">
-            <button v-if="item.published" @click="navigateTo('/admin/write/' + item.post.id + '?history=1')">
+            <button @click="navigateTo('/admin/write/' + item.post.id + '?history=1')">
               <History :size="16" />历史版本
             </button>
             <button v-if="item.draft" @click="exportSaved(item, 'draft')">

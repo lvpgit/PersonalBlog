@@ -20,6 +20,32 @@ public interface ArticleRevisionMapper {
         }
     }
 
+    // 草稿行独立于发布行。覆盖前将旧正文和当前图片引用一并转到历史记录。
+    default void archiveDraft(long rowId) {
+        capture(rowId);
+        moveImages(rowId, latestId(rowId));
+        var cutoff = expiredId(rowId);
+        if (cutoff != null) {
+            deleteImages(rowId, cutoff);
+            deleteVersions(rowId, cutoff);
+        }
+    }
+
+    @Select("SELECT published_at FROM article_revision WHERE article_row = #{rowId} ORDER BY id DESC LIMIT 1")
+    Long lastSavedAt(long rowId);
+
+    @Update("UPDATE article_image SET revision_id = #{revisionId} WHERE article_row = #{rowId} AND revision_id = 0")
+    void moveImages(long rowId, long revisionId);
+
+    @Select("SELECT id FROM article_revision WHERE article_row = #{rowId} ORDER BY id DESC LIMIT 1 OFFSET 10")
+    Long expiredId(long rowId);
+
+    @Delete("DELETE FROM article_image WHERE article_row = #{rowId} AND revision_id BETWEEN 1 AND #{cutoff}")
+    void deleteImages(long rowId, long cutoff);
+
+    @Delete("DELETE FROM article_revision WHERE article_row = #{rowId} AND id <= #{cutoff}")
+    void deleteVersions(long rowId, long cutoff);
+
     @Delete("DELETE FROM article_image WHERE article_row = #{rowId} AND revision_id = 0")
     void clearCurrentImages(long rowId);
 
@@ -45,11 +71,13 @@ public interface ArticleRevisionMapper {
     void capture(long rowId);
 
     @Select("""
-            SELECT r.id, r.published_at, r.title, r.project, r.project_name, r.series_id, r.series_name
+            SELECT r.id, CASE WHEN NOT a.draft THEN r.published_at END AS published_at,
+                   CASE WHEN a.draft THEN r.published_at END AS saved_at,
+                   r.title, r.project, r.project_name, r.series_id, r.series_name
             FROM article_revision r JOIN article a ON a.row_id = r.article_row
-            WHERE a.id = #{articleId} AND a.draft = FALSE ORDER BY r.id DESC
+            WHERE a.id = #{articleId} AND (#{includeDrafts} OR NOT a.draft) ORDER BY a.draft, r.id DESC
             """)
-    List<RevisionSummary> list(String articleId);
+    List<RevisionSummary> list(String articleId, boolean includeDrafts);
 
     @Select("""
             SELECT a.id, a.post_date, r.title, r.summary, r.body, r.tags, r.project, r.series_id

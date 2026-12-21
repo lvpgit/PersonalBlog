@@ -4,6 +4,7 @@ import {
   LoaderCircle, LockKeyhole, MonitorSmartphone, PenLine, Plus, Send,
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
+import type { LocalDraft } from '~/utils/localDrafts'
 import type { SourcePosition } from '~/utils/markdown'
 import { downloadMarkdown, noteTags } from '~/utils/markdownFile'
 import { checkPublication, type PublicationReport } from '~/utils/publication'
@@ -22,13 +23,14 @@ const { data: series, error: seriesError } = await useManagedSeries()
 if (seriesError.value) throw seriesError.value
 const id = String(route.params.id)
 const isNew = id === 'new'
-const entry = ref<Entry>()
-if (!isNew) {
-  entry.value = await $fetch<Entry>('/api/admin/articles/' + id).catch((failure) => {
+function readEntry(articleId: string) {
+  return $fetch<Entry>('/api/admin/articles/' + articleId).catch((failure) => {
     if (failure.status !== 404) throw failure
     return undefined
   })
 }
+const entry = ref(isNew ? undefined : await readEntry(id))
+const version = ref(entry.value?.changedAt)
 const original = entry.value?.draft || entry.value?.published
 function fields(post?: Article) {
   return {
@@ -43,12 +45,21 @@ function fields(post?: Article) {
 const form = reactive(fields(original))
 const importing = ref(false)
 const blank = computed(() => !entry.value && !form.title && !form.body && !form.summary && !form.tags)
-const showHistory = ref(!!entry.value?.published && route.query.history === '1')
+const showHistory = ref(!!entry.value && route.query.history === '1')
 const restored = ref('')
-const postId = isNew ? crypto.randomUUID() : id
+const postId = ref(isNew ? crypto.randomUUID() : id)
 const snapshot = ref(JSON.stringify(form))
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value)
-const locked = useUnsavedChanges(dirty)
+const { localSaved, localError, locked, persist, resume } = useLocalDraft(postId, form, version, dirty)
+const offline = ref(!navigator.onLine)
+const retry = ref(false)
+const conflict = shallowRef<{ latest?: Entry }>()
+const comparing = ref(false)
+const localStatus = computed(() => {
+  if (conflict.value) return '本机修改已暂存'
+  if (offline.value) return '离线 · 已暂存本机'
+  return article.value.title ? '已暂存本机，待同步' : '已暂存本机，填写标题后同步'
+})
 const hidden = computed(() => managedById(form.project)?.hidden)
 const autoSaved = ref(false)
 const modes = [['write', '编辑', PenLine], ['split', '分屏', Columns2], ['preview', '预览', Eye]] as const
@@ -93,10 +104,10 @@ const visiting = ref(false)
 const checking = ref(false)
 const report = shallowRef<PublicationReport>()
 const busy = computed(() => saving.value || uploading.value || checking.value)
-const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || visiting.value || !!report.value)
+const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || comparing.value || visiting.value || !!report.value)
 const publishLabel = computed(() => entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
 const article = computed<Article>(() => ({
-  id: postId,
+  id: postId.value,
   title: form.title.replace(/\n+/g, ' ').trim(),
   date: entry.value?.published?.date ?? localDate(new Date()),
   tags: noteTags(form.tags),
@@ -109,21 +120,45 @@ const article = computed<Article>(() => ({
 const previewPost = computed<Article | undefined>(last => mode.value === 'write' ? last : article.value)
 useHead(() => ({ title: entry.value ? '编辑文章' : '写文章' }))
 
-watch(form, () => { error.value = '' })
+watch(form, () => {
+  error.value = ''
+  retry.value = false
+})
 watch(locked, value => {
   if (value) {
-    visiting.value = false
+    visiting.value = comparing.value = showHistory.value = false
     report.value = undefined
   }
 })
-watch([form, busy, dialogOpen, locked], (_, __, onCleanup) => {
-  if (locked.value || !dirty.value || !article.value.title || busy.value || dialogOpen.value || error.value) return
-  const timer = setTimeout(() => submit(false, true), 3000)
+watch([form, busy, dialogOpen, locked, offline, conflict, retry], (_, __, onCleanup) => {
+  if (!dirty.value || !article.value.title || offline.value || conflict.value) return
+  if (locked.value || busy.value || dialogOpen.value || error.value) return
+  const timer = setTimeout(() => submit(false, true), retry.value ? 15000 : 3000)
   onCleanup(() => clearTimeout(timer))
 })
 
+function connectionChanged() {
+  offline.value = !navigator.onLine
+  retry.value = false
+  if (offline.value) persist()
+}
+
+function recover(copy: LocalDraft) {
+  if (dirty.value || busy.value) return
+  if (!entry.value && !copy.version) postId.value = copy.id
+  version.value = entry.value ? copy.version : undefined
+  resume(copy)
+  if (dirty.value && version.value !== entry.value?.changedAt) conflict.value = { latest: entry.value }
+  else version.value = entry.value?.changedAt
+  mode.value = 'write'
+}
+
 // 图片或排版有问题才二次确认，未填写摘要仍可直接发布。
 async function inspect(publish: boolean) {
+  if (publish && conflict.value) {
+    comparing.value = true
+    return
+  }
   const current = article.value
   checking.value = true
   error.value = ''
@@ -155,12 +190,18 @@ function editIssue(field: 'title' | 'body' | 'summary', target?: SourcePosition)
   })
 }
 
-async function submit(publish: boolean, automatic = false) {
+async function submit(publish: boolean, automatic = false, resolution?: number | 'copy') {
   if (locked.value || busy.value) return
+  if (conflict.value && !resolution) {
+    comparing.value = true
+    return
+  }
+  comparing.value = false
   report.value = undefined
   error.value = ''
-  if (!article.value.title) {
-    error.value = '请先填写文章标题。'
+  if (!article.value.title || offline.value) {
+    if (dirty.value) await persist()
+    if (!article.value.title && (publish || !dirty.value)) error.value = '请先填写文章标题。'
     return
   }
   if (publish && !article.value.body.trim()) {
@@ -169,25 +210,48 @@ async function submit(publish: boolean, automatic = false) {
   }
   saving.value = true
   const submitted = JSON.stringify(form)
+  const copy = resolution === 'copy'
+  const current = copy ? { ...article.value, id: crypto.randomUUID() } : article.value
+  const base = copy ? undefined : resolution ?? version.value
   try {
-    entry.value = await send<Entry>('admin/articles', {
-      article: article.value, publish, version: entry.value?.changedAt,
+    const result = await send<Entry>('admin/articles', {
+      article: current, publish, version: base, automatic,
       projectHidden: publish ? hidden.value : undefined,
     })
+    entry.value = result
+    version.value = result.changedAt
+    postId.value = current.id
+    conflict.value = undefined
+    retry.value = false
     snapshot.value = submitted
     autoSaved.value = automatic
-    restored.value = ''
+    restored.value = copy ? '已另存为新草稿' : ''
     app.$notify(publish ? 'articles' : 'draft')
-    if (dirty.value) return
-    if (publish) {
-      const visible = !managedById(entry.value.published?.project)?.hidden
-      await navigateTo(visible ? '/articles/' + postId : '/admin', { replace: true })
-    } else if (route.params.id === 'new') {
-      await navigateTo('/admin/write/' + postId, { replace: true })
+    await persist()
+    if (publish && !dirty.value) {
+      const visible = !managedById(result.published?.project)?.hidden
+      await navigateTo(visible ? '/articles/' + current.id : '/admin', { replace: true })
+    } else if (route.params.id !== current.id) {
+      await navigateTo('/admin/write/' + current.id, { replace: true })
     }
   } catch (e) {
-    error.value = saveMessage(e)
-    if (publish && form.project && (e as FetchError).status === 409) await refreshPortfolio(true)
+    const status = (e as FetchError).status
+    if (status === 409) {
+      if (publish && form.project) await refreshPortfolio(true)
+      try {
+        const latest = await readEntry(current.id)
+        if (latest?.changedAt !== base) {
+          conflict.value = { latest }
+          return
+        }
+      } catch {
+        // 仍然保留原版本号，下次保存会重新核对。
+      }
+    }
+    if ((!status || status >= 500) && dirty.value && !conflict.value) {
+      retry.value = true
+      await persist()
+    } else error.value = saveMessage(e)
   } finally {
     saving.value = false
   }
@@ -200,7 +264,11 @@ function closeHistory() {
 
 function loadDraft(result: Entry, message: string) {
   entry.value = result
-  Object.assign(form, fields(result.draft))
+  version.value = result.changedAt
+  conflict.value = undefined
+  comparing.value = retry.value = false
+  Object.assign(form, fields(result.draft ?? result.published))
+  if (route.params.id === 'new') navigateTo('/admin/write/' + postId.value, { replace: true })
   snapshot.value = JSON.stringify(form)
   restored.value = message
   error.value = ''
@@ -210,7 +278,6 @@ function loadDraft(result: Entry, message: string) {
 function imported(result: Entry) {
   loadDraft(result, '已导入为新草稿')
   importing.value = false
-  navigateTo('/admin/write/' + postId, { replace: true })
 }
 
 function restoreDraft(result: Entry, message: string) {
@@ -229,10 +296,14 @@ function keydown(e: KeyboardEvent) {
 onMounted(() => {
   compact.addEventListener('change', singlePane)
   window.addEventListener('keydown', keydown)
+  window.addEventListener('online', connectionChanged)
+  window.addEventListener('offline', connectionChanged)
 })
 onUnmounted(() => {
   compact.removeEventListener('change', singlePane)
   window.removeEventListener('keydown', keydown)
+  window.removeEventListener('online', connectionChanged)
+  window.removeEventListener('offline', connectionChanged)
 })
 </script>
 
@@ -252,7 +323,9 @@ onUnmounted(() => {
         <h1>{{ entry ? '编辑文章' : '写文章' }}</h1>
         <span class="save-state" role="status">
           <template v-if="saving">正在保存…</template>
+          <template v-else-if="dirty && localSaved">{{ localStatus }}</template>
           <template v-else-if="dirty">有未保存修改</template>
+          <template v-else-if="offline">离线编辑中</template>
           <template v-else-if="restored">{{ restored }}</template>
           <template v-else-if="entry?.draft">{{ autoSaved ? '草稿已自动保存' : '草稿已保存' }}</template>
           <template v-else-if="entry?.published?.withdrawn">已撤回</template>
@@ -265,7 +338,7 @@ onUnmounted(() => {
         </div>
         <div class="actions">
           <button class="secondary" :disabled="busy" @click="submit(false)">保存草稿</button>
-          <button class="primary" :disabled="busy" aria-describedby="publish-visibility" @click="inspect(true)">
+          <button class="primary" :disabled="busy || offline" aria-describedby="publish-visibility" @click="inspect(true)">
             <Send :size="15" />{{ publishLabel }}
           </button>
         </div>
@@ -280,7 +353,7 @@ onUnmounted(() => {
         <span role="status">{{ checking ? '正在检查…' : '发布检查' }}</span>
         <small v-if="!checking && form.body && !article.summary">未填摘要</small>
       </button>
-      <button v-if="entry?.published" class="history-button" :disabled="busy" @click="showHistory = true">
+      <button v-if="entry" class="history-button" :disabled="busy" @click="showHistory = true">
         <History :size="16" />历史版本
       </button>
       <p id="publish-visibility" role="status" :class="{ private: hidden }">
@@ -288,6 +361,16 @@ onUnmounted(() => {
         <template v-else><Globe :size="14" />发布后所有访客可见</template>
       </p>
     </div>
+    <div v-if="conflict" class="sync-note" role="alert">
+      <span>{{ conflict.latest ? '另一页面已修改这篇文章，自动保存已暂停。' : '原文章已删除，可以将当前内容另存为新草稿。' }}</span>
+      <button :disabled="busy || offline" @click="comparing = true">{{ conflict.latest ? '对比修改' : '查看处理方式' }}</button>
+    </div>
+    <div v-else-if="dirty && (offline || retry)" class="sync-note" role="status">
+      <span>{{ offline ? '已离线，' : '暂时无法连接服务器，' }}{{ article.title ? '重连后将自动保存草稿。' : '填写标题后才能同步。' }}</span>
+      <button v-if="!offline" :disabled="busy" @click="submit(false)">立即重试</button>
+    </div>
+    <LocalDrafts v-if="!dirty && !busy" :key="postId" :article-id="entry ? postId : 'new'" @resume="recover" />
+    <p v-if="localError && dirty" role="status" class="error-text">本机暂存不可用，离开前请保存到服务器或导出 Markdown。</p>
     <p v-if="error" role="alert" class="error-text">{{ error }}</p>
 
     <div class="workbench" :class="mode">
@@ -307,6 +390,7 @@ onUnmounted(() => {
           </div>
           <select id="project" v-model="form.project">
             <option value="">不关联项目（技术笔记）</option>
+            <option v-if="form.project && !managedById(form.project)" disabled :value="form.project">原项目已删除，请重选</option>
             <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}{{ p.hidden ? '（已隐藏）' : '' }}</option>
           </select>
         </div>
@@ -327,7 +411,7 @@ onUnmounted(() => {
         <label class="field">摘要
           <textarea ref="summaryInput" v-model="form.summary" rows="4" maxlength="220" placeholder="用一两句话概括文章…"></textarea>
         </label>
-        <p>填写标题后，停止输入 3 秒会自动保存草稿。已发布的文章在更新发布前保持原样。</p>
+        <p>未同步的修改在本机暂存 7 天，退出登录时清空。填写标题并停笔 3 秒后自动保存草稿，不影响已发布的内容。</p>
       </aside>
       <section v-if="previewPost" v-show="mode !== 'write'" class="proof" aria-label="文章预览">
         <div v-if="mode === 'split'" class="preview-head">
@@ -344,6 +428,9 @@ onUnmounted(() => {
     <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
       @close="report = undefined" @edit="editIssue" @publish="submit(true)" />
     <LazyMarkdownImport v-if="importing" :draft-id="postId" :project="form.project" :series="series" :series-id="form.seriesId" @created="imported" @close="importing = false" />
+    <LazyDraftConflict v-if="comparing && conflict" :latest="conflict.latest" :working="article" :series="series"
+      @close="comparing = false" @keep="submit(false, false, $event)" @copy="submit(false, false, 'copy')"
+      @accept="loadDraft($event, '已载入服务器版本')" />
     <LazyArticleHistory v-if="showHistory && entry" :entry="entry" :series="series" :working="article" :dirty="dirty"
       @close="closeHistory" @restored="restoreDraft" />
     <LazySeriesDialog v-if="creatingSeries" @close="creatingSeries = false" @saved="form.seriesId = $event.id; creatingSeries = false" />
@@ -377,6 +464,8 @@ onUnmounted(() => {
 .modes button[aria-pressed=true] { color: var(--accent); background: white; font-weight: 550; box-shadow: 0 2px 7px #14306413; }
 .actions { justify-content: flex-end; gap: 12px; }
 .error-text { margin: 0 0 18px; }
+.sync-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid #d2dff5; background: #f0f5ff; border-radius: 10px; color: var(--secondary); font-size: 14px; }
+.sync-note button { color: var(--accent); font-weight: 550; padding-block: 4px; }
 .workbench { display: grid; grid-template-columns: minmax(0, 1fr) 294px; align-items: start; gap: clamp(18px, 2vw, 32px); }
 .workbench.split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .preview :deep(.prose :is(button, pre, a)) { scroll-margin-top: 82px; }

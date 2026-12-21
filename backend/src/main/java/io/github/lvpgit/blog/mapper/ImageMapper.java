@@ -31,7 +31,7 @@ public interface ImageMapper {
             FROM article_image i JOIN article a ON a.row_id = i.article_row
             LEFT JOIN project p ON p.id = a.project WHERE i.revision_id = 0
             UNION ALL
-            SELECT i.url, 'history', a.id, r.title, FALSE, r.id,
+            SELECT i.url, CASE WHEN a.draft THEN 'draftHistory' ELSE 'history' END, a.id, r.title, FALSE, r.id,
                    (SELECT COUNT(*) FROM article_revision v WHERE v.article_row = i.article_row AND v.id <= r.id)
             FROM article_image i JOIN article a ON a.row_id = i.article_row
             JOIN article_revision r ON r.id = i.revision_id

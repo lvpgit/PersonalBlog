@@ -1,5 +1,6 @@
 package io.github.lvpgit.blog.service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -28,6 +29,8 @@ import static java.util.stream.Collectors.*;
 
 @Service
 public class ArticleService {
+    private static final long DRAFT_INTERVAL = Duration.ofMinutes(5).toMillis();
+
     public enum Action { PIN, UNPIN, FEATURE, UNFEATURE, WITHDRAW, DISCARD_DRAFT, DELETE }
 
     private final ArticleMapper articles;
@@ -108,7 +111,11 @@ public class ArticleService {
     }
 
     public List<RevisionSummary> history(String id) {
-        return revisions.list(id);
+        return history(id, false);
+    }
+
+    public List<RevisionSummary> history(String id, boolean includeDrafts) {
+        return revisions.list(id, includeDrafts);
     }
 
     public Article revision(String id, long revisionId) {
@@ -140,6 +147,11 @@ public class ArticleService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArticleEntry save(Article post, boolean publish, Long version, Boolean projectHidden) {
+        return save(post, publish, version, projectHidden, false);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ArticleEntry save(Article post, boolean publish, Long version, Boolean projectHidden, boolean automatic) {
         if (publish && post.body.isBlank()) {
             throw new ContentException(INVALID, "写些正文后再发布，或者先保存为草稿。");
         }
@@ -154,26 +166,45 @@ public class ArticleService {
         if (post.seriesId != null && !series.lock(post.seriesId)) {
             throw new ContentException(INVALID, "请选择已有的专栏。");
         }
-        return write(post, publish, lock(post.id, version));
+        return write(post, publish, lock(post.id, version), automatic);
     }
 
     @Transactional
     public ArticleEntry restore(String id, long revisionId, long version, boolean replaceDraft) {
-        var post = revision(id, revisionId);
-        // 与发布保持相同的加锁顺序。已删除项目的历史稿只能恢复成独立草稿。
-        if (post.project != null && projects.lockVisibility(post.project) == null) post.project = null;
-        if (post.seriesId != null && !series.lock(post.seriesId)) post.seriesId = null;
+        var old = revision(id, revisionId);
+        // 在副本上恢复，避免改写事务内缓存的历史稿。项目、专栏的加锁顺序与发布一致。
+        var post = new Article();
+        post.id = id;
+        post.title = old.title;
+        post.summary = old.summary;
+        post.body = old.body;
+        post.tags = old.tags;
+        if (old.project != null && projects.lockVisibility(old.project) != null) post.project = old.project;
+        if (old.seriesId != null && series.lock(old.seriesId)) post.seriesId = old.seriesId;
         var entry = lock(id, version);
         if (entry.draft() != null && !replaceDraft) {
             throw new ContentException(CONFLICT, "已有未发布的修改，请确认是否替换草稿。");
         }
-        return write(post, false, entry);
+        return write(post, false, entry, false);
     }
 
-    private ArticleEntry write(Article post, boolean publish, ArticleEntry entry) {
+    private boolean keepPrevious(Article previous, Article next) {
+        int removed = previous.body.length() - next.body.length();
+        if (removed > 0 && (removed >= 80 || removed * 4 >= previous.body.length())) return true;
+        Long last = revisions.lastSavedAt(previous.rowId);
+        return last == null || previous.changedAt - last >= DRAFT_INTERVAL;
+    }
+
+    private ArticleEntry write(Article post, boolean publish, ArticleEntry entry, boolean automatic) {
         var published = entry.published();
         var draft = entry.draft();
         post.title = post.title.strip();
+        if (!publish && draft != null) {
+            if (draft.title.equals(post.title) && draft.body.equals(post.body) && draft.summary.equals(post.summary)
+                    && draft.tags.equals(post.tags) && Objects.equals(draft.project, post.project)
+                    && Objects.equals(draft.seriesId, post.seriesId)) return entry;
+            if (!automatic || keepPrevious(draft, post)) revisions.archiveDraft(draft.rowId);
+        }
         post.draft = !publish;
         post.withdrawn = false;
         post.pinned = publish && published != null && published.pinned;

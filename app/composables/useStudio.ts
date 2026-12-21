@@ -1,4 +1,5 @@
 import type { FetchError } from 'ofetch'
+import { clearLocalDrafts } from '~/utils/localDrafts'
 
 interface Session {
   authenticated: boolean
@@ -20,7 +21,9 @@ export function useStudio() {
   }
 
   function refreshSession() {
-    return checkSession().catch(() => { session.value = null })
+    return checkSession().catch((error: FetchError) => {
+      if (error.status === 401 || error.status === 403) session.value = null
+    })
   }
 
   async function send<T>(path: string, body?: object, method: 'POST' | 'PUT' | 'DELETE' = 'PUT') {
@@ -46,6 +49,7 @@ export function useStudio() {
     await navigateTo(passwordChanged ? '/admin/login?changed=1' : '/admin/login', { replace: true })
     session.value = null
     app.$notify('logout')
+    await clearLocalDrafts().catch(() => {})
   }
 
   return { session, checkSession, refreshSession, send, finishSession, managed, uploadFile }

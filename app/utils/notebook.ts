@@ -61,6 +61,7 @@ export interface ArticleArchive {
 export interface RevisionSummary {
   id: number
   publishedAt: number | null
+  savedAt: number | null
   title: string
   project: string | null
   projectName: string | null

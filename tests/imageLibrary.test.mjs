@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { imageMatches, imageName, imageSize, imageStatus, usageCount, usagePath } from '../app/utils/imageLibrary.ts'
+import { imageMatches, imageName, imageSize, imageStatus, usageCount, usageLabel, usagePath } from '../app/utils/imageLibrary.ts'
 
 test('a currently public reference takes precedence over draft and history uses', () => {
   const usages = []
@@ -21,6 +21,12 @@ test('search finds an old upload by reference or storage id, and a new one by ba
   assert.ok(!imageMatches(old, '头像'))
   assert.ok(imageMatches({ ...old, name: '封面.JPG' }, '封面.jpg'))
   assert.equal(imageSize(1024 * 1024), '1.0 MB')
+})
+
+test('historical draft images link to the selected private snapshot', () => {
+  const use = { kind: 'draftHistory', target: 'a', revisionId: 31, version: 3 }
+  assert.equal(usageLabel(use), '草稿 3')
+  assert.equal(usagePath(use), '/admin/write/a?history=1&version=31')
 })
 
 test('image usages return to the correct editor or exact publication', () => {

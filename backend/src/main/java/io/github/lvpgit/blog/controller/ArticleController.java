@@ -82,8 +82,9 @@ public class ArticleController {
     }
 
     @GetMapping("/api/admin/articles/{id}/versions")
-    List<RevisionSummary> history(@PathVariable String id) {
-        return articles.history(id);
+    List<RevisionSummary> history(@PathVariable String id,
+                                  @RequestParam(defaultValue = "false") boolean includeDrafts) {
+        return articles.history(id, includeDrafts);
     }
 
     @GetMapping("/api/admin/articles/{id}/versions/{revisionId}")
@@ -99,11 +100,13 @@ public class ArticleController {
         return articles.restore(id, revisionId, request.version(), Boolean.TRUE.equals(request.replaceDraft()));
     }
 
-    record Save(@NotNull @Valid Article article, boolean publish, Long version, Boolean projectHidden) {}
+    record Save(@NotNull @Valid Article article, boolean publish, Long version,
+                Boolean projectHidden, Boolean automatic) {}
 
     @PutMapping("/api/admin/articles")
     ArticleEntry save(@Valid @RequestBody Save request) {
-        return articles.save(request.article(), request.publish(), request.version(), request.projectHidden());
+        return articles.save(request.article(), request.publish(), request.version(), request.projectHidden(),
+                Boolean.TRUE.equals(request.automatic()));
     }
 
     record Edit(@NotNull ArticleService.Action action, long version) {}

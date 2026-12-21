@@ -33,7 +33,7 @@ class ArticleHistoryTest {
     }
 
     @Test
-    void onlyPublishingCreatesSnapshotsAndRestoringKeepsTheLivePageUnchanged() {
+    void restoringPublishedRevisionsKeepsTheLivePageUnchanged() {
         var original = post("初稿");
         original.tags = List.of("数据", "Java");
         original.summary = "早期的摘要";
@@ -63,6 +63,74 @@ class ArticleHistoryTest {
         assertThat(republished.published().date).isEqualTo(first.published().date);
         assertThat(articles.history(original.id)).hasSize(3);
         assertThat(mapper.referencesPublishedImage("/api/media/old.png")).isTrue();
+    }
+
+    @Test
+    void autosavesCoalesceButProtectAnAccidentalDeletionAndRestoringCanBeUndone() {
+        var first = articles.save(post("第一稿"), false, null, null, true);
+        var next = articles.save(post("添加内容"), false, first.changedAt(), null, true);
+        var full = post("添加内容");
+        full.body = "重要的一段正文".repeat(20);
+        full.tags = List.of("写作", "恢复");
+        full.project = "needle";
+        var before = articles.save(full, false, next.changedAt(), null, true);
+        assertThat(articles.history("history", true)).singleElement().satisfies(v -> {
+            assertThat(v.title()).isEqualTo("第一稿");
+            assertThat(v.savedAt()).isEqualTo(first.changedAt());
+            assertThat(v.publishedAt()).isNull();
+        });
+
+        var cut = articles.save(post("误删"), false, before.changedAt(), null, true);
+        var revision = articles.history("history", true).getFirst();
+        assertThat(revision.projectName()).isEqualTo("Needle");
+        assertThat(articles.history("history")).isEmpty();
+        assertThatThrownBy(() -> articles.detail("history")).isInstanceOf(ContentException.class);
+        assertThatThrownBy(() -> articles.restore("history", revision.id(), before.changedAt(), true))
+                .isInstanceOfSatisfying(ContentException.class, e -> assertThat(e.reason).isEqualTo(CONFLICT));
+        assertThatThrownBy(() -> articles.restore("history", revision.id(), cut.changedAt(), false))
+                .isInstanceOfSatisfying(ContentException.class, e -> assertThat(e.reason).isEqualTo(CONFLICT));
+        var restored = articles.restore("history", revision.id(), cut.changedAt(), true);
+        assertThat(restored.draft().body).isEqualTo(full.body);
+        assertThat(restored.draft().tags).isEqualTo(full.tags);
+        assertThat(restored.published()).isNull();
+        assertThat(articles.history("history", true)).extracting(RevisionSummary::title)
+                .containsExactly("误删", "添加内容", "第一稿");
+        var same = articles.save(full, false, restored.changedAt(), null);
+        assertThat(same.changedAt()).isEqualTo(restored.changedAt());
+        assertThat(articles.history("history", true)).hasSize(3);
+        articles.save(full, true, same.changedAt(), false);
+        assertThat(articles.history("history", true)).containsExactlyElementsOf(articles.history("history"));
+        assertThatThrownBy(() -> articles.revision("history", revision.id())).isInstanceOf(ContentException.class);
+    }
+
+    @Test
+    void automaticChangesStartANewSnapshotAfterFiveMinutes() {
+        var first = articles.save(post("第一段"), false, null, null, true);
+        var current = articles.save(post("第二段"), false, first.changedAt(), null, true);
+        var draft = current.draft();
+        draft.changedAt = first.changedAt() + 300_000;
+        mapper.updateById(draft);
+        articles.save(post("第三段"), false, draft.changedAt, null, true);
+        assertThat(articles.history("history", true)).extracting(RevisionSummary::title)
+                .containsExactly("第二段", "第一段");
+    }
+
+    @Test
+    void manualDraftHistoryHasItsOwnLimitAndDisappearsWhenDiscarded() {
+        var published = articles.save(post("公开内容"), true, null, null);
+        var current = published;
+        for (int i = 0; i <= 12; i++) {
+            current = articles.save(post("修改 " + i), false, current.changedAt(), null);
+        }
+        var list = articles.history("history", true);
+        assertThat(list).hasSize(11);
+        assertThat(list.getFirst().title()).isEqualTo("公开内容");
+        assertThat(list.get(1).title()).isEqualTo("修改 11");
+        assertThat(list.getLast().title()).isEqualTo("修改 2");
+        assertThat(articles.history("history")).containsExactly(list.getFirst());
+        assertThat(articles.detail("history").article().title).isEqualTo("公开内容");
+        articles.manage("history", DISCARD_DRAFT, current.changedAt());
+        assertThat(articles.history("history", true)).containsExactly(list.getFirst());
     }
 
     @Test
