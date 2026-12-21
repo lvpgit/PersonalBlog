@@ -1,0 +1,113 @@
+package io.github.lvpgit.blog.module.article.controller;
+
+import java.util.List;
+import java.util.Map;
+
+import io.github.lvpgit.blog.module.article.dto.ArticleArchive;
+import io.github.lvpgit.blog.module.article.dto.ArticleDetail;
+import io.github.lvpgit.blog.module.article.dto.ArticleEntry;
+import io.github.lvpgit.blog.module.article.dto.ArticlePage;
+import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
+import io.github.lvpgit.blog.module.article.dto.Sitemap;
+import io.github.lvpgit.blog.module.article.entity.Article;
+import io.github.lvpgit.blog.module.article.service.ArticleService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+public class ArticleController {
+    private final ArticleService articles;
+
+    ArticleController(ArticleService articles) {
+        this.articles = articles;
+    }
+
+    @GetMapping("/api/articles")
+    List<Article> published(@RequestParam(defaultValue = "") @Size(max = 100) String q) {
+        return articles.published(q);
+    }
+
+    @GetMapping("/api/feed")
+    ArticlePage page(@RequestParam(defaultValue = "1") @Positive int page,
+                     @RequestParam(defaultValue = "") @Pattern(regexp = "(featured|notes|projects)?") String type,
+                     @RequestParam(defaultValue = "") @Size(max = 64) String tag,
+                     @RequestParam(defaultValue = "") @Size(max = 100) String q) {
+        return articles.page(page, type, tag, q);
+    }
+
+    @GetMapping("/api/feed/recent")
+    List<Article> recent(@RequestParam(defaultValue = "false") boolean featuredFirst) {
+        return articles.recent(featuredFirst);
+    }
+
+    @GetMapping("/api/feed/sitemap")
+    Sitemap sitemap() {
+        return articles.sitemap();
+    }
+
+    @GetMapping("/api/feed/archive")
+    ArticleArchive archive(@RequestParam(required = false) Integer year) {
+        return articles.archive(year);
+    }
+
+    @GetMapping("/api/feed/projects")
+    Map<String, Long> projectCounts() {
+        return articles.projectCounts();
+    }
+
+    @GetMapping("/api/articles/{id}")
+    ArticleDetail detail(@PathVariable String id) {
+        return articles.detail(id);
+    }
+
+    @GetMapping("/api/admin/articles")
+    Map<String, ArticleEntry> list() {
+        return articles.list();
+    }
+
+    @GetMapping("/api/admin/articles/{id}")
+    ArticleEntry edit(@PathVariable String id) {
+        return articles.edit(id);
+    }
+
+    @GetMapping("/api/admin/articles/{id}/versions")
+    List<RevisionSummary> history(@PathVariable String id,
+                                  @RequestParam(defaultValue = "false") boolean includeDrafts) {
+        return articles.history(id, includeDrafts);
+    }
+
+    @GetMapping("/api/admin/articles/{id}/versions/{revisionId}")
+    Article revision(@PathVariable String id, @PathVariable long revisionId) {
+        return articles.revision(id, revisionId);
+    }
+
+    record Restore(@NotNull Long version, Boolean replaceDraft) {}
+
+    @PostMapping("/api/admin/articles/{id}/versions/{revisionId}/restore")
+    ArticleEntry restore(@PathVariable String id, @PathVariable long revisionId,
+                         @Valid @RequestBody Restore request) {
+        return articles.restore(id, revisionId, request.version(), Boolean.TRUE.equals(request.replaceDraft()));
+    }
+
+    record Save(@NotNull @Valid Article article, boolean publish, Long version,
+                Boolean projectHidden, Boolean automatic) {}
+
+    @PutMapping("/api/admin/articles")
+    ArticleEntry save(@Valid @RequestBody Save request) {
+        return articles.save(request.article(), request.publish(), request.version(), request.projectHidden(),
+                Boolean.TRUE.equals(request.automatic()));
+    }
+
+    record Edit(@NotNull ArticleService.Action action, long version) {}
+
+    @PostMapping("/api/admin/articles/{id}/actions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void manage(@PathVariable String id, @Valid @RequestBody Edit request) {
+        articles.manage(id, request.action(), request.version());
+    }
+}

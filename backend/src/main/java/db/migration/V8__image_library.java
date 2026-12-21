@@ -1,6 +1,6 @@
 package db.migration;
 
-import io.github.lvpgit.blog.entity.ImageLinks;
+import io.github.lvpgit.blog.module.media.ImageLinks;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 

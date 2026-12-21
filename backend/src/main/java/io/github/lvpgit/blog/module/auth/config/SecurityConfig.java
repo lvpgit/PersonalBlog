@@ -1,0 +1,62 @@
+package io.github.lvpgit.blog.module.auth.config;
+
+import java.time.Clock;
+
+import io.github.lvpgit.blog.module.auth.service.AdminService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
+
+@Configuration(proxyBeanMethods = false)
+class SecurityConfig {
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    SessionRegistry sessions() {
+        return new SessionRegistryImpl();
+    }
+
+    @Bean
+    HttpSessionEventPublisher sessionEvents() {
+        return new HttpSessionEventPublisher();
+    }
+
+    @Bean
+    SecurityFilterChain security(HttpSecurity http, AdminService admin, SessionRegistry sessions,
+                                 @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
+        return http.authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
+                                "/api/feed", "/api/feed/*", "/api/portfolio", "/api/projects/*", "/api/series/*", "/api/media/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/views").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("AUTHOR")
+                        .anyRequest().denyAll())
+                // 公开计数只接收 JSON，不使用作者权限，也不创建访客会话。
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/views"))
+                .addFilterBefore(new LoginThrottle(Clock.systemUTC()), UsernamePasswordAuthenticationFilter.class)
+                .formLogin(login -> login.loginProcessingUrl("/api/login")
+                        .successHandler((req, res, auth) -> {
+                            admin.recordLogin();
+                            res.setStatus(204);
+                        })
+                        .failureHandler((req, res, error) -> res.setStatus(401)))
+                .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions)
+                        .expiredSessionStrategy(event -> event.getResponse().setStatus(401)))
+                .logout(logout -> logout.logoutUrl("/api/logout").deleteCookies(sessionCookie)
+                        .logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
+                .exceptionHandling(errors -> errors.authenticationEntryPoint((req, res, error) -> res.setStatus(401)))
+                .requestCache(cache -> cache.disable())
+                .build();
+    }
+}

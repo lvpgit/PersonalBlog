@@ -1,0 +1,9 @@
+package io.github.lvpgit.blog.module.statistics.dto;
+
+import java.time.LocalDate;
+import java.util.List;
+
+public record StatsOverview(long total, List<Day> days, List<Rank> articles, List<Rank> projects) {
+    public record Day(LocalDate date, long views, long about, long downloads) {}
+    public record Rank(String id, String title, long views) {}
+}

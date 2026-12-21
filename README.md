@@ -26,7 +26,7 @@
 | 正文排版 | markdown-it、highlight.js、Mermaid、KaTeX |
 | 后端 | Java 21、Spring Boot 4、Spring Security、MyBatis-Plus |
 | 数据存储 | MySQL 8、Flyway、本地文件系统 |
-| 测试 | Node.js Test Runner、JUnit、H2、Playwright |
+| 测试 | Node.js Test Runner、JUnit、ArchUnit、H2、Playwright |
 
 公开页面由 Nuxt 服务端渲染。浏览器通过同源的 `/api` 访问 Spring Boot，管理端使用会话认证。
 
@@ -106,6 +106,21 @@ tests/             前端单元测试与浏览器测试
 compose.yaml       本机 MySQL 服务
 ```
 
+### 后端模块
+
+后端按业务组织，仍打包成一个 `blog.jar`。各模块按需设置 `controller`、`service`、`mapper`、`entity` 和 `dto`。
+
+| 模块 | 职责 |
+| --- | --- |
+| [auth](backend/src/main/java/io/github/lvpgit/blog/module/auth) | 作者账号、会话、访问权限和登录限流 |
+| [article](backend/src/main/java/io/github/lvpgit/blog/module/article) | 文章、草稿、历史版本、搜索和专栏 |
+| [project](backend/src/main/java/io/github/lvpgit/blog/module/project) | 项目展示、排序、可见性和代表文章 |
+| [media](backend/src/main/java/io/github/lvpgit/blog/module/media) | 图片、PDF 简历、缩略图和文件访问权限 |
+| [statistics](backend/src/main/java/io/github/lvpgit/blog/module/statistics) | 浏览量、下载量和访问趋势 |
+| [system](backend/src/main/java/io/github/lvpgit/blog/module/system) | 站点设置、个人资料、首页数据和 RSS 数据 |
+
+跨模块操作通过服务协调。删除项目时，站点服务校验版本、处理首页推荐，文章服务解除关联，项目服务删除项目。隐藏项目的发布稿会同时撤回。这些写入在同一事务中完成。[架构测试](backend/src/test/java/io/github/lvpgit/blog/ModuleArchitectureTest.java)检查模块循环依赖和 Mapper 的使用范围。
+
 ## 创建专栏
 
 在[专栏管理](http://127.0.0.1:3000/admin/series)新建专栏，点击「编排目录」添加已有文章并排序，或点击「写文章」直接创作。每篇文章可选一个专栏，也可以同时关联项目。保存草稿不会改变公开目录。
@@ -122,7 +137,7 @@ compose.yaml       本机 MySQL 服务
 | --- | --- |
 | `npm run typecheck` | 检查前端类型 |
 | `npm test` | 运行前端单元测试 |
-| `mvn -f backend/pom.xml test` | 运行后端测试 |
+| `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
 | `npm run build` | 构建 Nuxt 应用 |
 | `npm run preview` | 在后端运行时预览已构建的前端，与开发模式共用 `3000` 端口 |
 | `npm run test:e2e` | 使用已构建的前端和独立的 H2 测试库运行浏览器测试 |
