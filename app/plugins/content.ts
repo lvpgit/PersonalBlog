@@ -14,6 +14,7 @@ export default defineNuxtPlugin(async app => {
     watch(() => session.value?.authenticated, (active, previous) => {
       if (!previous || active) return
       managed.value = []
+      clearNuxtState('studio-article-filters')
       clearNuxtData(key => key.startsWith('studio-'))
       if (editing()) {
         const next = studioDestination(router.currentRoute.value.fullPath)
@@ -56,8 +57,12 @@ export default defineNuxtPlugin(async app => {
       if (data === 'portfolio' || (!author && data !== 'draft') || (data === 'articles' && router.currentRoute.value.path === '/admin/projects')) {
         await refreshPortfolio(author)
       }
-      if (author) await refreshNuxtData(data === 'series' ? ['studio-series', 'studio-articles'] : 'studio-articles')
-      else if (data !== 'draft') await refreshNuxtData()
+      if (author) {
+        const keys = ['studio-articles', 'studio-series/counts', 'studio-projects/counts']
+        if (data === 'series') keys.push('studio-series')
+        if (data === 'articles') keys.push('studio-project-records')
+        await refreshNuxtData(keys)
+      } else if (data !== 'draft') await refreshNuxtData()
     }
   }
   function notify(section: 'articles' | 'portfolio' | 'series' | 'draft' | 'login' | 'logout') {

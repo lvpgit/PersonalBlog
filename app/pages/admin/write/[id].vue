@@ -22,14 +22,15 @@ const creatingSeries = ref(false)
 const { data: series, error: seriesError } = await useManagedSeries()
 if (seriesError.value) throw seriesError.value
 const id = String(route.params.id)
-const isNew = id === 'new'
 function readEntry(articleId: string) {
   return $fetch<Entry>('/api/admin/articles/' + articleId).catch((failure) => {
     if (failure.status !== 404) throw failure
     return undefined
   })
 }
-const entry = ref(isNew ? undefined : await readEntry(id))
+const entry = ref(id === 'new' ? undefined : await readEntry(id))
+// 本机暂存的原文可能已经删除，此时只允许恢复为新稿。
+const isNew = id === 'new' || (!entry.value && route.hash.startsWith('#local-'))
 const version = ref(entry.value?.changedAt)
 const original = entry.value?.draft || entry.value?.published
 function fields(post?: Article) {
@@ -231,7 +232,7 @@ async function submit(publish: boolean, automatic = false, resolution?: number |
     if (publish && !dirty.value) {
       const visible = !managedById(result.published?.project)?.hidden
       await navigateTo(visible ? '/articles/' + current.id : '/admin', { replace: true })
-    } else if (route.params.id !== current.id) {
+    } else if (route.params.id !== current.id || route.hash.startsWith('#local-')) {
       await navigateTo('/admin/write/' + current.id, { replace: true })
     }
   } catch (e) {

@@ -3,7 +3,7 @@ import { ChevronDown, Eye, Globe, LockKeyhole, X } from '@lucide/vue'
 import type { ArticleLink } from '~/utils/notebook'
 import { projectStatuses, splitSkills, type Project } from '~/utils/portfolio'
 
-const props = defineProps<{ project?: Project, inEditor?: boolean, records?: ArticleLink[] }>()
+const props = defineProps<{ project?: Project, inEditor?: boolean }>()
 const emit = defineEmits<{ saved: [project: Project], close: [] }>()
 const { featured, revision, savePortfolio, saving } = usePortfolio()
 const dialog = ref<HTMLDialogElement>()
@@ -24,13 +24,17 @@ const form = reactive({
   stack: props.project?.stack.join('，') || '',
 })
 
+const { data: records, status, refresh } = useAsyncData('studio-project-records', async (_, { signal }) => {
+  if (!props.project) return []
+  return $fetch<ArticleLink[]>('/api/admin/projects/' + props.project.id + '/records', { signal })
+}, { immediate: !!props.project, getCachedData: () => undefined })
 const leadRemoved = ref(false)
-watch(() => props.records, records => {
-  if (form.leadArticleId && !records?.some(article => article.id === form.leadArticleId)) {
+watch(records, list => {
+  if (list && form.leadArticleId && !list.some(article => article.id === form.leadArticleId)) {
     form.leadArticleId = ''
     leadRemoved.value = true
   }
-}, { immediate: true })
+})
 
 const submitLabel = computed(() => {
   if (!props.project) return !form.hidden ? '创建并公开' : props.inEditor ? '创建并选中' : '创建项目'
@@ -57,7 +61,7 @@ async function submit() {
   const project = { ...draft.value, id: draft.value.id || crypto.randomUUID() }
   error.value = await savePortfolio({
     type: 'project', project, featured: highlight.value && !project.hidden,
-    publishedCount: props.project?.hidden !== project.hidden ? props.records?.length : undefined,
+    publishedCount: props.project?.hidden !== project.hidden ? records.value?.length : undefined,
   }, version)
   if (!error.value) {
     emit('saved', project)
@@ -108,12 +112,16 @@ async function submit() {
             {{ current ? '当前首页代表项目' : '设为首页代表项目' }}
           </label>
           <p id="visibility-hint" role="status">
-            <ProjectVisibility :project="project" :hidden="form.hidden" :published-count="records?.length" :highlight="highlight" />
+            <template v-if="project && status !== 'success'">加载关联文章后可确认可见范围。</template>
+            <ProjectVisibility v-else :project="project" :hidden="form.hidden" :published-count="records?.length" :highlight="highlight" />
           </p>
         </div>
-        <label v-if="project" class="field">代表文章
+        <p v-if="project && status === 'error'" class="error-text" role="alert">
+          无法加载项目文章。<button type="button" class="text-link" @click="refresh()">重试</button>
+        </p>
+        <label v-else-if="project" class="field">代表文章
           <select v-model="form.leadArticleId" aria-label="代表文章" :disabled="!records?.length" @change="leadRemoved = false">
-            <option value="">{{ records?.length ? '不指定代表文章' : '项目还没有已发布的文章' }}</option>
+            <option value="">{{ status === 'pending' ? '正在加载…' : records?.length ? '不指定代表文章' : '项目还没有已发布的文章' }}</option>
             <option v-for="article in records" :key="article.id" :value="article.id">{{ article.title }}</option>
           </select>
           <small v-if="leadRemoved" role="status">原代表文章已不在本项目的发布记录中，已取消选择。</small>
@@ -178,7 +186,7 @@ async function submit() {
         <div class="buttons">
           <button type="button" class="preview" :disabled="saving || uploading" aria-label="预览项目" @click="preview = true"><Eye :size="16" />预览</button>
           <button type="button" class="secondary" @click="dialog?.close()">取消</button>
-          <button type="submit" class="primary" :disabled="saving || uploading">{{ submitLabel }}</button>
+          <button type="submit" class="primary" :disabled="saving || uploading || (!!project && status !== 'success')">{{ submitLabel }}</button>
         </div>
       </footer>
     </form>

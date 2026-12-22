@@ -1,0 +1,144 @@
+package io.github.lvpgit.blog.module.article.service;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import io.github.lvpgit.blog.module.article.dto.SeriesDetail;
+import io.github.lvpgit.blog.module.article.dto.StudioPage;
+import io.github.lvpgit.blog.module.article.dto.StudioPage.Filter;
+import io.github.lvpgit.blog.module.article.entity.Article;
+import io.github.lvpgit.blog.module.article.mapper.ArticleMapper;
+import io.github.lvpgit.blog.module.project.dto.ProjectDetail;
+import io.github.lvpgit.blog.module.project.entity.Project;
+import io.github.lvpgit.blog.module.project.mapper.ProjectMapper;
+import io.github.lvpgit.blog.module.project.service.ProjectService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class StudioArticleTest {
+    @Autowired ArticleMapper mapper;
+    @Autowired ArticleService articles;
+    @Autowired SeriesService series;
+    @Autowired ProjectMapper projects;
+    @Autowired ProjectService projectService;
+
+    private Article post(String id, boolean draft, String tag) {
+        var article = new Article();
+        article.id = id;
+        article.title = "管理样本 " + id;
+        article.tags = List.of(tag);
+        article.date = LocalDate.of(2030, 1, 1);
+        article.body = "不应进入搜索的正文";
+        article.draft = draft;
+        article.changedAt = 100;
+        return article;
+    }
+
+    @Test
+    void pagesByIdWithStableTiesAndClampsAfterDeletion() {
+        var filter = new Filter("all", "", "", "管理分页", "");
+        for (int i = 10; i <= 30; i++) mapper.insert(post("page-" + i, false, "管理分页"));
+        var draft = post("page-10", true, "管理分页");
+        draft.changedAt = 101;
+        mapper.insert(draft);
+
+        var first = articles.list(1, filter);
+        assertThat(first.total()).isEqualTo(21);
+        assertThat(first.items()).hasSize(20).allMatch(e -> e.published().body == null);
+        assertThat(first.items().getFirst().draft().body).isNull();
+        assertThat(first.items().getFirst().changedAt()).isEqualTo(101);
+        assertThat(first.items().getFirst().published().id).isEqualTo("page-10");
+        assertThat(first.items().getLast().published().id).isEqualTo("page-12");
+        var last = articles.list(999, filter);
+        assertThat(last.page()).isEqualTo(2);
+        assertThat(last.items()).singleElement().satisfies(e -> assertThat(e.published().id).isEqualTo("page-11"));
+        mapper.removeVersions("page-11");
+        assertThat(articles.list(2, filter).page()).isOne();
+    }
+
+    @Test
+    void returnsOnlyUnassignedPublicationsAndPagesByTitle() {
+        var column = series.save(null, "分页目录", "", 0);
+        for (int i = 10; i < 33; i++) {
+            var article = post("candidate-" + i, i == 31, "专栏候选");
+            if (i >= 31) article.seriesId = column.id();
+            article.project = "needle";
+            mapper.insert(article);
+        }
+        var draft = post("candidate-32", true, "专栏候选");
+        draft.project = "needle";
+        draft.seriesId = column.id();
+        mapper.insert(draft);
+        assertThat(series.counts()).contains(new SeriesDetail.Counts(column.id(), 1, 0, 2));
+        assertThat(series.candidates("CANDIDATE-", 1).items()).hasSize(20);
+        assertThat(series.candidates("candidate-", 1).more()).isTrue();
+        var last = series.candidates("candidate-", 2);
+        assertThat(last.more()).isFalse();
+        assertThat(last.items()).extracting(SeriesDetail.ManagedChapter::id).containsExactly("candidate-10");
+        assertThat(series.candidates("candidate-3", 1).items()).extracting(SeriesDetail.ManagedChapter::id)
+                .containsExactly("candidate-30");
+    }
+
+    @Test
+    void filtersTheDisplayedVersionAndCountsVisibilityIndependently() {
+        var all = new Filter("all", "", "", "", "");
+        var before = articles.list(1, all).counts();
+        var project = new Project();
+        project.id = "studio-test";
+        project.name = "管理用隐藏项目";
+        project.hidden = true;
+        projects.insert(project);
+        var column = series.save(null, "管理用专栏", "", 0);
+
+        var live = post("pair", false, "StudioTag");
+        live.title = "原始名称 50%_";
+        live.project = project.id;
+        live.seriesId = column.id();
+        live.pinned = live.featured = true;
+        mapper.insert(live);
+        var changed = post("pair", true, "studiotag");
+        changed.title = "DraftTitle";
+        mapper.insert(changed);
+        var withdrawn = post("removed", false, "撤回标签");
+        withdrawn.withdrawn = true;
+        withdrawn.seriesId = column.id();
+        mapper.insert(withdrawn);
+        var visible = post("visible", false, "公开标签");
+        visible.featured = true;
+        mapper.insert(visible);
+        mapper.insert(post("draft-only", true, "仅草稿标签"));
+
+        assertThat(projectService.recordCounts()).contains(new ProjectDetail.Counts(project.id, 1, 1));
+        assertThat(series.counts()).contains(new SeriesDetail.Counts(column.id(), 0, 2, 0));
+        assertThat(series.managedChapters(column.id())).extracting(SeriesDetail.ManagedChapter::id)
+                .containsExactly("pair", "removed");
+
+        var page = articles.list(1, all);
+        assertThat(page.tags()).contains("StudioTag", "studiotag", "撤回标签", "仅草稿标签").doesNotHaveDuplicates();
+        assertThat(page.counts()).isEqualTo(new StudioPage.Counts(before.all() + 4, before.draft() + 2,
+                before.published() + 2, before.withdrawn() + 1, before.visible() + 1, before.featured() + 1, before.pinned()));
+        assertThat(page.total()).isEqualTo(page.counts().all());
+        for (String keyword : List.of("原始名称", "管理用隐藏项目", "管理用专栏", "studiotag", "50%_")) {
+            var hit = articles.list(1, new Filter("published", project.id, column.id(), "StudioTag", keyword));
+            assertThat(hit.items()).singleElement().satisfies(e -> assertThat(e.draft().title).isEqualTo(changed.title));
+        }
+        assertThat(articles.list(1, new Filter("all", "_none", "_none", "studiotag", "原始名称")).total()).isOne();
+        assertThat(articles.list(1, new Filter("draft", "", "", "studiotag", "DRAFTtitle")).total()).isOne();
+        assertThat(articles.list(1, new Filter("withdrawn", "", "", "撤回标签", "")).total()).isOne();
+        for (String keyword : List.of("DraftTitle", "不应进入搜索的正文", "50_%")) {
+            var miss = articles.list(5, new Filter("published", "", "", "StudioTag", keyword));
+            assertThat(miss.items()).isEmpty();
+            assertThat(miss.page()).isOne();
+            assertThat(miss.counts()).isEqualTo(page.counts());
+        }
+        assertThat(articles.list(1, new Filter("published", "", "", "studiotag", "")).total()).isZero();
+    }
+}

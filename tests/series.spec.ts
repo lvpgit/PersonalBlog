@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { ArticleSummary, Entry, ManagedSeries } from '../app/utils/notebook'
+import type { ManagedSeries, StudioPage } from '../app/utils/notebook'
 import { checkWidth, signIn } from './studio'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -24,10 +24,11 @@ test.afterEach(async ({ page }) => {
       await page.request.delete('/api/admin/series/' + item.id + '?revision=' + item.revision, { headers: auth })
     }
   }
-  const entries: Record<string, Entry<ArticleSummary>> = await (await page.request.get('/api/admin/articles')).json()
-  for (const [id, entry] of Object.entries(entries)) {
-    if ((entry.published ?? entry.draft)!.title.startsWith('专栏测试')) {
-      await page.request.post('/api/admin/articles/' + id + '/actions', {
+  const { items }: StudioPage = await (await page.request.get('/api/admin/articles?q=专栏测试')).json()
+  for (const entry of items) {
+    const article = (entry.published ?? entry.draft)!
+    if (article.title.startsWith('专栏测试')) {
+      await page.request.post('/api/admin/articles/' + article.id + '/actions', {
         headers: auth, data: { action: 'DELETE', version: entry.changedAt },
       })
     }
@@ -134,6 +135,10 @@ test('an author can arrange existing posts and readers follow that order on smal
   expect(html).toContain(names[1])
   await page.goto('/admin/series')
   await button(page, '编排目录').click()
+  await button(page, '移出 ' + names[0]).click()
+  await dialog.getByText('添加已有文章').click()
+  await button(page, '加入 ' + names[0]).click()
+  await expect(dialog.locator('li .title')).toHaveText([names[1]!, names[2]!, names[0]!])
   await button(page, '移出 ' + names[0]).click()
   await button(page, '保存目录').click()
   await expect(page.locator('article')).toContainText('公开 2 篇')

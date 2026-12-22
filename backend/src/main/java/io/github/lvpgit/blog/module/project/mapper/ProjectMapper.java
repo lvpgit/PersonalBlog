@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.lvpgit.blog.common.dto.ArticleLink;
 import io.github.lvpgit.blog.common.sql.ArticleVisibility;
+import io.github.lvpgit.blog.module.project.dto.ProjectDetail;
 import io.github.lvpgit.blog.module.project.entity.Project;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
@@ -43,6 +44,13 @@ public interface ProjectMapper extends BaseMapper<Project> {
 
     @Select("SELECT COUNT(*) FROM article WHERE project = #{project} AND " + ArticleVisibility.PUBLISHED)
     int publishedCount(String project);
+
+    @Select("""
+            SELECT project AS id, COUNT(DISTINCT id) AS total,
+                COUNT(CASE WHEN NOT draft AND NOT withdrawn THEN 1 END) AS published
+            FROM article WHERE project IS NOT NULL GROUP BY project
+            """)
+    List<ProjectDetail.Counts> recordCounts();
 
     // 访客入口先校验项目可见性，作者可在公开前预览同一份发布记录。
     @Select("SELECT id, title, post_date FROM article WHERE " + ArticleVisibility.PUBLISHED

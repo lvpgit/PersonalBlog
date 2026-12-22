@@ -293,7 +293,8 @@ class BlogServiceTest {
         var restored = articles.save(kept.published(), true, kept.changedAt(), null);
         assertThat(articles.detail("note").article().date).isEqualTo(live.published().date);
         articles.manage("note", DELETE, restored.changedAt());
-        assertThat(articles.list()).doesNotContainKey("note");
+        assertThatThrownBy(() -> articles.edit("note")).isInstanceOfSatisfying(ContentException.class,
+                e -> assertThat(e.reason).isEqualTo(ContentException.Reason.NOT_FOUND));
     }
 
     @Test

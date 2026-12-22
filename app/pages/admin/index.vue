@@ -1,54 +1,62 @@
 <script setup lang="ts">
 import { ArrowUpRight, FileDown, FileUp, History, PenLine, Pin, PinOff, Plus, RotateCcw, Search, Star, StarOff, Trash2, Undo2, X } from '@lucide/vue'
 import { downloadMarkdown } from '~/utils/markdownFile'
-import type { ArticleSummary, Entry } from '~/utils/notebook'
+import type { ArticleSummary, Entry, StudioPage, StudioStatus } from '~/utils/notebook'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '文章管理' })
 const { managed: projects, managedById } = usePortfolio()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
-const [{ data: entries, refresh, error }, { data: series, error: seriesError }] = await Promise.all([useManagedArticles(), useManagedSeries()])
-if (error.value || seriesError.value) throw error.value || seriesError.value
-const seriesId = ref('')
-
+const tabs = { all: '全部', draft: '草稿', published: '已发布', withdrawn: '已撤回' }
+const initial = { page: 1, status: 'all' as StudioStatus, q: '', project: '', series: '', tag: '' }
+const filters = useState('studio-article-filters', () => ({ ...initial })).value
+const { status: tab, q: search, project, series: seriesId, tag } = toRefs(filters)
+const keyword = useStudioKeyword(search)
+const filtered = computed(() => !!(search.value.trim() || tag.value || project.value || seriesId.value))
 const importing = ref(false)
-const search = ref('')
-const project = ref('')
-const tag = ref('')
-const all = computed(() => Object.values(entries.value ?? {}).sort((a, b) => b.changedAt - a.changedAt))
-const tabs = computed(() => ({
-  全部: all.value,
-  草稿: all.value.filter(e => e.draft),
-  已发布: all.value.filter(e => e.published && !e.published.withdrawn),
-  已撤回: all.value.filter(e => e.published?.withdrawn),
-}))
-const posts = computed(() => tabs.value.已发布.flatMap(({ published }) =>
-  published && !managedById(published.project)?.hidden ? [published] : []))
-const tab = ref<keyof typeof tabs.value>('全部')
-const tags = computed(() => [...new Set(all.value.flatMap(e => [...(e.draft?.tags ?? []), ...(e.published?.tags ?? [])]))].sort())
-const filtered = computed(() => !!(search.value || tag.value || project.value || seriesId.value))
-const shown = computed(() => {
-  const query = search.value.trim().toLowerCase()
-  return tabs.value[tab.value].flatMap(entry => {
-    const { draft, published } = entry
-    const post = (tab.value === '已发布' || tab.value === '已撤回' ? published : draft || published)!
-    const group = managedById(post.project)
-    if (project.value && project.value !== (post.project || '_none')) return []
-    if (seriesId.value && seriesId.value !== (post.seriesId || '_none')) return []
-    const collection = series.value.find(s => s.id === post.seriesId)
-    if (tag.value && !post.tags.includes(tag.value)) return []
-    if (![post.title, published?.title, group?.name, collection?.name, ...post.tags].join(' ').toLowerCase().includes(query)) return []
-    const hidden = managedById(published?.project)?.hidden
-    const live = published && !published.withdrawn
-    const state = !published ? '草稿' : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
-    return [{ ...entry, post, group, collection, live, hidden, state, date: localDate(new Date(entry.changedAt)) }]
-  })
+const tools = ref<HTMLElement>()
+const [{ data: feed, refresh, status }, { data: series, error: seriesError }] = await Promise.all([
+  useAsyncData('studio-articles', async (_, { signal }) => {
+    const query = { ...filters, q: keyword.value }
+    const result = await $fetch<StudioPage>('/api/admin/articles', { query, signal })
+    return { ...result, tab: query.status }
+  }, { getCachedData: () => undefined }),
+  useManagedSeries(),
+])
+if (seriesError.value) throw seriesError.value
+const loading = computed(() => status.value === 'pending' || keyword.value !== search.value.trim())
+const pages = computed(() => feed.value ? Math.ceil(feed.value.total / feed.value.pageSize) : 0)
+watch(feed, result => {
+  if (result) filters.page = result.page
+}, { immediate: true })
+
+watch([tab, project, tag, seriesId, keyword], () => {
+  filters.page = 1
+  refresh()
 })
-function reset() {
-  search.value = tag.value = project.value = seriesId.value = ''
-  tab.value = '全部'
+
+async function selectPage(page: number) {
+  filters.page = page
+  await refresh()
+  tools.value?.focus({ preventScroll: true })
+  tools.value?.scrollIntoView({ block: 'start' })
 }
+
+function reset() {
+  Object.assign(filters, initial)
+}
+
+const shown = computed(() => (feed.value?.items ?? []).map(entry => {
+  const { draft, published } = entry
+  const post = (feed.value?.tab === 'published' || feed.value?.tab === 'withdrawn' ? published : draft || published)!
+  const group = managedById(post.project)
+  const collection = series.value.find(s => s.id === post.seriesId)
+  const hidden = managedById(published?.project)?.hidden
+  const live = published && !published.withdrawn
+  const state = !published ? '草稿' : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
+  return { ...entry, post, group, collection, live, hidden, state, date: localDate(new Date(entry.changedAt)) }
+}))
 
 const prompts = {
   WITHDRAW: ['撤回发布', '访客将无法查看这篇文章。原发布稿和未发布的修改都会保留，可以稍后重新发布。'],
@@ -107,7 +115,9 @@ async function apply(item: Item, action: keyof typeof labels) {
 <template>
   <div class="desk">
     <DeskHeading title="文章管理">
-      <template #caption>公开 {{ posts.length }} 篇 · 精选 {{ posts.filter(p => p.featured).length }} 篇 · 置顶 {{ posts.filter(p => p.pinned).length }} 篇</template>
+      <template #caption>
+        <template v-if="feed">公开 {{ feed.counts.visible }} 篇 · 精选 {{ feed.counts.featured }} 篇 · 置顶 {{ feed.counts.pinned }} 篇</template>
+      </template>
       <div class="new-actions">
         <button class="secondary" aria-label="导入 Markdown" @click="importing = true">
           <FileUp :size="17" /><span>导入<span class="format"> Markdown</span></span>
@@ -116,15 +126,15 @@ async function apply(item: Item, action: keyof typeof labels) {
       </div>
     </DeskHeading>
 
-    <LocalDrafts :entries="entries" />
-    <div class="tools">
+    <LocalDrafts />
+    <div ref="tools" tabindex="-1" class="tools">
       <div class="tabs" role="group" aria-label="按发布状态筛选">
-        <button v-for="(list, name) in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
-          {{ name }} <span>{{ list.length }}</span>
+        <button v-for="(label, name) in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
+          {{ label }} <span>{{ feed?.counts[name] ?? '–' }}</span>
         </button>
       </div>
       <div class="filters" :class="{ full: series.length }">
-        <label class="lookup"><Search :size="16" /><input v-model="search" aria-label="搜索文章" type="search" :placeholder="series.length ? '标题、标签、项目、专栏' : '标题、标签、项目'"></label>
+        <label class="lookup"><Search :size="16" /><input v-model="search" maxlength="120" aria-label="搜索文章" type="search" :placeholder="series.length ? '标题、标签、项目、专栏' : '标题、标签、项目'"></label>
         <select v-model="project" aria-label="按项目筛选" :class="{ selected: project }">
           <option value="">全部项目</option>
           <option value="_none">独立笔记</option>
@@ -137,15 +147,19 @@ async function apply(item: Item, action: keyof typeof labels) {
         </select>
         <select v-model="tag" aria-label="按标签筛选" :class="{ selected: tag }">
           <option value="">全部标签</option>
-          <option v-for="label in tags" :key="label" :value="label">{{ label }}</option>
+          <option v-if="tag && !feed?.tags.includes(tag)" :value="tag">{{ tag }}</option>
+          <option v-for="label in feed?.tags" :key="label" :value="label">{{ label }}</option>
         </select>
         <button v-if="filtered" class="reset" aria-label="清除筛选" title="清除筛选" @click="reset"><X :size="17" /></button>
       </div>
     </div>
 
-    <div class="sheets">
-      <div v-if="shown.length" class="grid columns" aria-hidden="true">
-        <span>文章 <small v-if="filtered">· {{ shown.length }} 篇</small></span>
+    <div class="sheets" :aria-busy="loading">
+      <div v-if="shown.length && feed" class="grid columns" :class="{ summary: filtered || pages > 1 }">
+        <span class="progress" role="status">
+          <span>文章<template v-if="filtered || pages > 1"> · 共 {{ feed.total }} 篇</template></span>
+          <span v-if="pages > 1">第 {{ feed.page }} / {{ pages }} 页</span>
+        </span>
         <span>所属项目</span><span>状态</span><span>最后修改</span><span>操作</span>
       </div>
       <article v-for="item in shown" :key="item.post.id" class="grid managed-post">
@@ -194,12 +208,18 @@ async function apply(item: Item, action: keyof typeof labels) {
           </ActionMenu>
         </div>
       </article>
-      <div v-if="!shown.length" class="empty">
-        <p>{{ filtered ? '没有匹配的文章。' : tab === '全部' ? '写下第一篇开发手记。' : '这里还没有' + tab + '文章。' }}</p>
+      <div v-if="status === 'error'" class="empty" role="alert">
+        <p>暂时无法加载文章。</p>
+        <button class="text-link" @click="refresh()">重新加载</button>
+      </div>
+      <div v-else-if="!shown.length && status === 'pending'" class="empty" role="status">正在加载文章…</div>
+      <div v-else-if="!shown.length" class="empty">
+        <p>{{ filtered ? '没有匹配的文章。' : tab === 'all' ? '写下第一篇开发手记。' : '这里还没有' + tabs[tab] + '文章。' }}</p>
         <button v-if="filtered" class="text-link" @click="reset">清除筛选</button>
         <NuxtLink v-else class="text-link" to="/admin/write/new">写一篇文章</NuxtLink>
       </div>
     </div>
+    <ArticlePager v-if="feed" :page="feed.page" :pages="pages" :select="selectPage" :busy="loading" />
     <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
     <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
       :busy="saving" :danger="pending.action !== 'WITHDRAW'" @cancel="pending = undefined" @confirm="apply(pending.item, pending.action)">
@@ -213,7 +233,7 @@ async function apply(item: Item, action: keyof typeof labels) {
 .desk :deep(.desk-heading > svg) { right: 302px; width: min(43%, 100% - 560px); }
 .new-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .tools, .filters, .lookup, .post-info h2, .tags, .state span { display: flex; align-items: center; }
-.tools { flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
+.tools { scroll-margin-top: 22px; flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
 .tabs { gap: 23px; }
 .tabs button { display: flex; gap: 6px; align-items: center; padding-block: 10px; }
 .tabs span { font: 13px var(--mono); opacity: .8; }
@@ -222,13 +242,14 @@ async function apply(item: Item, action: keyof typeof labels) {
 .lookup, select { border: 1px solid #cfdbef; color: var(--secondary); font-size: 14px; height: 39px; background: #ffffffbf; border-radius: 9px; }
 .lookup { gap: 8px; color: var(--muted); padding: 0 12px; }
 .lookup:focus-within, select.selected { border-color: var(--accent); color: var(--accent); }
-.lookup input { width: 153px; min-width: 0; padding: 0; outline: 0; border: none; background: transparent; color: var(--ink); }
+.lookup input { width: 176px; min-width: 0; padding: 0; outline: 0; border: none; background: transparent; color: var(--ink); }
 select { padding: 0 8px; width: 113px; text-overflow: ellipsis; cursor: pointer; }
 .reset { display: grid; place-items: center; color: var(--muted); width: 32px; height: 36px; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 13%) 100px 115px 150px; align-items: center; gap: 16px; padding: 16px 25px; }
 .columns { font-size: 13px; color: var(--muted); background: #f2f6fd; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-block: 13px; }
 .columns span:last-child { text-align: right; padding-right: 12px; }
-.columns small { font-size: inherit; }
+.progress { display: flex; gap: 16px; font-variant-numeric: tabular-nums; }
+.progress > span + span { padding-left: 16px; border-left: 1px solid var(--line); }
 .managed-post { border-top: 1px solid #e5ecf7; min-height: 84px; transition: background .2s; }
 .managed-post:last-child { border-radius: 0 0 17px 17px; }
 .managed-post:hover, .managed-post:focus-within { background: #f6faff; }
@@ -266,8 +287,12 @@ time { font-family: var(--mono); letter-spacing: .02em; }
   .lookup input { flex: 1; font-size: 16px; }
   select { flex: 1; min-width: 0; }
   .columns { display: none; }
+  .columns.summary { display: block; padding: 11px 14px; }
+  .columns.summary > span:not(.progress) { display: none; }
+  .progress { justify-content: space-between; }
+  .progress > span + span { padding: 0; border: none; }
   .managed-post { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'title title title' 'project date date' 'state actions actions'; gap: 9px 12px; padding: 16px 14px 9px; }
-  .managed-post:nth-child(2) { border-top: 0; border-top-left-radius: 13px; border-top-right-radius: 13px; }
+  .columns:not(.summary) + .managed-post { border-top: 0; border-top-left-radius: 13px; border-top-right-radius: 13px; }
   .post-info { grid-area: title; min-width: 0; }
   .post-info h2 { font-size: 16px; }
   .tags { gap: 0 10px; }

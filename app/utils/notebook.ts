@@ -52,6 +52,19 @@ export interface ArticlePage {
   pageSize: number
 }
 
+export type StudioStatus = 'all' | 'draft' | 'published' | 'withdrawn'
+
+export interface StudioPage {
+  items: Entry<ArticleSummary>[]
+  total: number
+  page: number
+  pageSize: number
+  counts: Record<StudioStatus | 'visible' | 'pinned' | 'featured', number>
+  tags: string[]
+}
+
+export type ManagedChapter = Pick<Article, 'id' | 'title' | 'project' | 'withdrawn'>
+
 export interface ArticleArchive {
   years: { year: number, total: number }[]
   year: number

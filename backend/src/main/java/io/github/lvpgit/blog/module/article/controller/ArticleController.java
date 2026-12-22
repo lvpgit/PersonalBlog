@@ -9,6 +9,7 @@ import io.github.lvpgit.blog.module.article.dto.ArticleEntry;
 import io.github.lvpgit.blog.module.article.dto.ArticlePage;
 import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
+import io.github.lvpgit.blog.module.article.dto.StudioPage;
 import io.github.lvpgit.blog.module.article.entity.Article;
 import io.github.lvpgit.blog.module.article.service.ArticleService;
 import jakarta.validation.Valid;
@@ -66,8 +67,13 @@ public class ArticleController {
     }
 
     @GetMapping("/api/admin/articles")
-    Map<String, ArticleEntry> list() {
-        return articles.list();
+    StudioPage list(@RequestParam(defaultValue = "1") @Positive int page,
+                    @RequestParam(defaultValue = "all") @Pattern(regexp = "all|draft|published|withdrawn") String status,
+                    @RequestParam(defaultValue = "") @Size(max = 64) String project,
+                    @RequestParam(defaultValue = "") @Size(max = 64) String series,
+                    @RequestParam(defaultValue = "") @Size(max = 64) String tag,
+                    @RequestParam(defaultValue = "") @Size(max = 120) String q) {
+        return articles.list(page, new StudioPage.Filter(status, project, series, tag, q.strip()));
     }
 
     @GetMapping("/api/admin/articles/{id}")

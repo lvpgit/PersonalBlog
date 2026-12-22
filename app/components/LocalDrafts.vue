@@ -2,7 +2,7 @@
 import { ChevronDown, Laptop, Trash2 } from '@lucide/vue'
 import { localDrafts, replaceLocalDraft, type LocalDraft } from '~/utils/localDrafts'
 
-const props = defineProps<{ articleId?: string, entries?: Record<string, unknown> }>()
+const props = defineProps<{ articleId?: string }>()
 const emit = defineEmits<{ resume: [draft: LocalDraft] }>()
 const route = useRoute()
 const copies = shallowRef<LocalDraft[]>([])
@@ -10,10 +10,6 @@ const pending = ref<LocalDraft>()
 const error = ref(false)
 const title = (copy: LocalDraft) => copy.form.title.trim() || '未命名草稿'
 const anchor = (copy: LocalDraft) => 'local-' + copy.key
-function destination(copy: LocalDraft) {
-  const id = props.entries?.[copy.id] ? copy.id : 'new'
-  return '/admin/write/' + id + '#' + anchor(copy)
-}
 
 async function load() {
   try {
@@ -62,7 +58,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
       </div>
       <p>{{ copy.form.body.trim().slice(0, 68) || '暂无正文' }}</p>
       <button v-if="articleId" @click="emit('resume', copy)">恢复到编辑器</button>
-      <NuxtLink v-else :to="destination(copy)">查看暂存</NuxtLink>
+      <NuxtLink v-else :to="'/admin/write/' + copy.id + '#' + anchor(copy)">查看暂存</NuxtLink>
       <button class="icon-button" :aria-label="'移除暂存 ' + title(copy)" @click="pending = copy"><Trash2 :size="16" /></button>
     </div>
   </details>

@@ -5,7 +5,8 @@ import type { PortfolioChange, Project } from '~/utils/portfolio'
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '项目管理' })
 const { managed: projects, featured, revision, savePortfolio, saving } = usePortfolio()
-const { data: entries, refresh, error } = await useManagedArticles()
+interface Counts { id: string, total: number, published: number }
+const { data: counts, refresh, error } = await useStudioList<Counts[]>('projects/counts', [])
 if (error.value) throw error.value
 const route = useRoute()
 const editing = ref(projects.value.find(p => p.id === route.query.edit))
@@ -17,14 +18,9 @@ const dragging = ref<number>()
 const target = ref<number>()
 const action = computed(() => pending.value?.remove ? '删除项目' : pending.value?.project.hidden ? '公开项目' : '隐藏项目')
 
-function records(id: string) {
-  return Object.values(entries.value ?? {}).filter(e => e.published?.project === id || e.draft?.project === id).length
-}
-
-function publishedRecords(id: string) {
-  return Object.values(entries.value ?? {}).flatMap(({ published }) =>
-    published?.project === id && !published.withdrawn ? [published] : [])
-}
+const totals = computed(() => new Map(counts.value.map(row => [row.id, row])))
+const records = (id: string) => totals.value.get(id)?.total ?? 0
+const publishedCount = (id: string) => totals.value.get(id)?.published ?? 0
 
 function open(project?: Project) {
   editing.value = project
@@ -56,7 +52,7 @@ async function confirm() {
   } else {
     await save({
       type: 'project', project: { ...project, hidden: !project.hidden },
-      featured: false, publishedCount: publishedRecords(project.id).length,
+      featured: false, publishedCount: publishedCount(project.id),
     }, project.hidden ? '项目已公开。' : '已隐藏项目和关联文章。', version)
   }
   pending.value = undefined
@@ -133,7 +129,7 @@ function move(from: number | undefined, to: number) {
       </article>
       <div v-if="!projects.length" class="empty">还没有项目，先为你的作品起个名字吧。</div>
     </div>
-    <ProjectDialog v-if="opened" :project="editing" :records="editing && publishedRecords(editing.id)" @close="closeProject"
+    <ProjectDialog v-if="opened" :project="editing" @close="closeProject"
       @saved="notify($event.name + (editing ? ' 已更新。' : ' 已创建，可以开始写记录了。'))" />
     <ConfirmAction v-if="pending" :action="action" :name="pending.project.name" :busy="saving" :danger="pending.remove"
       @confirm="confirm" @cancel="pending = undefined">
@@ -142,7 +138,7 @@ function move(from: number | undefined, to: number) {
         <template v-if="pending.project.hidden">随项目隐藏的文章将转为已撤回。</template>
         <template v-if="pending.project.id === featured?.id">首页将改用排序最靠前的其他公开项目。</template>
       </template>
-      <ProjectVisibility v-else :project="pending.project" :hidden="!pending.project.hidden" :published-count="publishedRecords(pending.project.id).length" />
+      <ProjectVisibility v-else :project="pending.project" :hidden="!pending.project.hidden" :published-count="publishedCount(pending.project.id)" />
     </ConfirmAction>
     <DeskNotice v-model="message" :error="failed" />
   </div>

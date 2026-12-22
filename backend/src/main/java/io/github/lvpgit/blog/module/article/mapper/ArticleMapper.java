@@ -165,10 +165,6 @@ public interface ArticleMapper extends BaseMapper<Article> {
         return selectOne(visible().eq("id", id));
     }
 
-    default List<Article> allSummaries() {
-        return selectList(summaries(Wrappers.query()));
-    }
-
     default List<Article> versions(String id, boolean forUpdate) {
         return selectList(Wrappers.<Article>query().eq("id", id).last(forUpdate, "FOR UPDATE"));
     }

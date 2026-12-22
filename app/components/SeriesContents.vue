@@ -1,27 +1,52 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, GripVertical, Minus, Plus } from '@lucide/vue'
-import type { ArticleSummary, ManagedSeries } from '~/utils/notebook'
+import type { ManagedChapter, ManagedSeries } from '~/utils/notebook'
 
 const props = defineProps<{
   item: ManagedSeries
-  articles: ArticleSummary[]
-  privateReason: (post: ArticleSummary) => string
+  source: ManagedChapter[]
 }>()
 const emit = defineEmits<{ close: [], saved: [] }>()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
 // 保留打开时的目录作为保存依据，其他窗口更新时由服务端核对。
-const source = props.articles.filter(p => p.seriesId === props.item.id)
+const source = props.source
 const chapters = ref([...source])
 const query = ref('')
+const keyword = useStudioKeyword(query)
 const busy = ref(false)
 const error = ref('')
 const dragging = ref<number>()
+const { managedById } = usePortfolio()
+function privateReason(post: ManagedChapter) {
+  return post.withdrawn ? '已撤回' : managedById(post.project)?.hidden ? '项目隐藏' : ''
+}
+
+const adding = ref(!source.length)
+const page = ref(1)
+const candidates = ref<ManagedChapter[]>([])
+const { data, status, refresh } = useAsyncData('studio-series-candidates', (_, { signal }) =>
+  $fetch<{ items: ManagedChapter[], more: boolean }>('/api/admin/series/candidates', {
+    query: { q: keyword.value, page: page.value }, signal,
+  }), { immediate: adding.value, getCachedData: () => undefined })
+watch(data, result => {
+  if (result) candidates.value = page.value === 1 ? result.items : [...candidates.value, ...result.items]
+})
+watch(adding, open => {
+  if (open && status.value === 'idle') refresh()
+})
+watch(keyword, () => {
+  page.value = 1
+  refresh()
+})
+function more() {
+  page.value++
+  refresh()
+}
 const available = computed(() => {
   const selected = new Set(chapters.value.map(p => p.id))
-  const keyword = query.value.trim().toLowerCase()
-  return props.articles.filter(post => (!post.seriesId || post.seriesId === props.item.id)
-    && !selected.has(post.id) && post.title.toLowerCase().includes(keyword))
+  const term = keyword.value.toLowerCase()
+  return [...source, ...candidates.value].filter(post => !selected.has(post.id) && post.title.toLowerCase().includes(term))
 })
 const dirty = computed(() => source.length !== chapters.value.length || source.some((p, i) => p.id !== chapters.value[i]?.id))
 const locked = useUnsavedChanges(dirty)
@@ -40,7 +65,7 @@ async function save() {
     await send('admin/series/' + props.item.id + '/chapters', {
       before: source.map(p => p.id), ids: chapters.value.map(p => p.id),
     })
-    await refreshNuxtData('studio-articles')
+    await refreshNuxtData('studio-series/counts')
     $notify('series')
     emit('saved')
   } catch (e) {
@@ -69,16 +94,19 @@ async function save() {
       </li>
     </ol>
     <p v-if="!chapters.length" class="hint">目录里还没有文章。</p>
-    <details :open="!source.length">
+    <details :open="adding" @toggle="adding = ($event.target as HTMLDetailsElement).open">
       <summary>添加已有文章</summary>
-      <div class="field"><input v-model="query" type="search" aria-label="搜索可加入的文章" placeholder="搜索未加入其他专栏的文章"></div>
+      <div class="field"><input v-model="query" maxlength="120" type="search" aria-label="搜索可加入的文章" placeholder="搜索未加入其他专栏的文章"></div>
       <div class="choices">
         <button v-for="post in available" :key="post.id" :disabled="busy" :aria-label="'加入 ' + post.title"
           @click="chapters.push(post)">
           <span class="title">{{ post.title }} <small v-if="privateReason(post)">{{ privateReason(post) }}</small></span>
           <Plus :size="17" />
         </button>
-        <p v-if="!available.length" class="hint">{{ query ? '没有匹配的文章。' : '暂无可添加的文章。草稿可在编辑器选择专栏，发布后加入。' }}</p>
+        <p v-if="status === 'pending' || keyword !== query.trim()" class="hint" role="status">正在加载…</p>
+        <button v-else-if="status === 'error'" class="text-link" @click="refresh()">加载失败，点击重试</button>
+        <button v-else-if="data?.more" class="text-link" @click="more">加载更多文章</button>
+        <p v-else-if="!available.length" class="hint">{{ query ? '没有匹配的文章。' : '暂无可添加的文章。草稿可在编辑器选择专栏，发布后加入。' }}</p>
       </div>
     </details>
     <footer>

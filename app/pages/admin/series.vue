@@ -1,32 +1,22 @@
 <script setup lang="ts">
 import { ArrowUpRight, ListOrdered, PenLine, Plus, SquarePen, Trash2 } from '@lucide/vue'
-import type { ArticleSummary, ManagedSeries } from '~/utils/notebook'
+import type { ManagedChapter, ManagedSeries } from '~/utils/notebook'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '专栏管理' })
 
 const { send, session } = useStudio()
-const { managedById } = usePortfolio()
 const { $notify } = useNuxtApp()
-const [catalog, articles] = await Promise.all([useManagedSeries(), useManagedArticles()])
-if (catalog.error.value || articles.error.value) throw catalog.error.value || articles.error.value
-const entries = computed(() => Object.values(articles.data.value ?? {}))
-const published = computed(() => entries.value
-  .filter(entry => entry.published)
-  .sort((a, b) => (a.seriesPosition ?? 0) - (b.seriesPosition ?? 0) || b.changedAt - a.changedAt)
-  .map(entry => entry.published!))
-function privateReason(post: ArticleSummary) {
-  return post.withdrawn ? '已撤回' : managedById(post.project)?.hidden ? '项目隐藏' : ''
-}
-const rows = computed(() => catalog.data.value.map(item => {
-  const posts = published.value.filter(post => post.seriesId === item.id)
-  const visible = posts.filter(post => !privateReason(post)).length
-  const drafts = entries.value.filter(entry => entry.draft?.seriesId === item.id).length
-  return { item, visible, drafts, privateCount: posts.length - visible }
-}))
+interface Counts { id: string, visible: number, drafts: number, privateCount: number }
+const [catalog, counts] = await Promise.all([useManagedSeries(), useStudioList<Counts[]>('series/counts', [])])
+if (catalog.error.value || counts.error.value) throw catalog.error.value || counts.error.value
+const rows = computed(() => {
+  const totals = new Map(counts.data.value.map(row => [row.id, row]))
+  return catalog.data.value.map(item => ({ item, ...totals.get(item.id) }))
+})
 
 const editing = ref<ManagedSeries | null>()
-const arranging = ref<ManagedSeries>()
+const arranging = ref<{ item: ManagedSeries, chapters: ManagedChapter[] }>()
 const deleting = ref<ManagedSeries>()
 const saving = ref(false)
 const message = ref('')
@@ -39,12 +29,26 @@ function done(text: string) {
   message.value = text
 }
 
+async function arrange(item: ManagedSeries) {
+  saving.value = true
+  message.value = ''
+  try {
+    const chapters = await $fetch<ManagedChapter[]>('/api/admin/series/' + item.id + '/chapters')
+    arranging.value = { item, chapters }
+  } catch {
+    failed.value = true
+    message.value = '暂时无法加载专栏目录，请重试。'
+  } finally {
+    saving.value = false
+  }
+}
+
 async function remove() {
   const item = deleting.value!
   saving.value = true
   try {
     await send('admin/series/' + item.id + '?revision=' + item.revision, undefined, 'DELETE')
-    await Promise.all([catalog.refresh(), articles.refresh()])
+    await Promise.all([catalog.refresh(), counts.refresh()])
     $notify('series')
     done('专栏已删除，文章和草稿均已保留。')
   } catch (e) {
@@ -62,7 +66,7 @@ async function remove() {
     <template v-if="session?.authenticated">
       <DeskHeading title="专栏管理">
         <template #caption>收录已发布的文章，按阅读顺序编排目录。</template>
-        <button class="primary" @click="editing = null"><Plus :size="18" />新建专栏</button>
+        <button class="primary" :disabled="saving" @click="editing = null"><Plus :size="18" />新建专栏</button>
       </DeskHeading>
       <div class="sheets">
         <article v-for="{ item, visible, privateCount, drafts } in rows" :key="item.id">
@@ -80,10 +84,10 @@ async function remove() {
             </div>
           </div>
           <div class="row-actions">
-            <button class="row-action emphasis" @click="arranging = item"><ListOrdered :size="16" />编排目录</button>
+            <button class="row-action emphasis" :disabled="saving" @click="arrange(item)"><ListOrdered :size="16" />编排目录</button>
             <NuxtLink class="row-action" :to="{ path: '/admin/write/new', query: { series: item.id } }"><SquarePen :size="15" />写文章</NuxtLink>
-            <button class="row-action" @click="editing = item"><PenLine :size="15" />编辑</button>
-            <button class="row-action" aria-label="删除专栏" title="删除专栏" @click="deleting = item"><Trash2 :size="16" /></button>
+            <button class="row-action" :disabled="saving" @click="editing = item"><PenLine :size="15" />编辑</button>
+            <button class="row-action" :disabled="saving" aria-label="删除专栏" title="删除专栏" @click="deleting = item"><Trash2 :size="16" /></button>
           </div>
         </article>
         <div v-if="!rows.length" class="empty">
@@ -100,7 +104,7 @@ async function remove() {
     </template>
     <LazySeriesDialog v-if="editing !== undefined" :item="editing ?? undefined" @close="editing = undefined"
       @saved="done(editing ? '专栏已更新。' : '专栏已创建，可以编排目录或写文章了。')" />
-    <LazySeriesContents v-if="arranging" :item="arranging" :articles="published" :private-reason="privateReason"
+    <LazySeriesContents v-if="arranging" :item="arranging.item" :source="arranging.chapters"
       @close="arranging = undefined" @saved="done('专栏目录已更新。')" />
   </div>
 </template>

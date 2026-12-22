@@ -22,6 +22,11 @@ public class ProjectController {
         return projects.detail(id);
     }
 
+    @GetMapping("/api/admin/projects/counts")
+    List<ProjectDetail.Counts> recordCounts() {
+        return projects.recordCounts();
+    }
+
     @GetMapping("/api/admin/projects/{id}/records")
     List<ArticleLink> previewRecords(@PathVariable String id) {
         return projects.previewRecords(id);

@@ -29,6 +29,22 @@ public class SeriesController {
         return series.list();
     }
 
+    @GetMapping("/api/admin/series/counts")
+    List<SeriesDetail.Counts> counts() {
+        return series.counts();
+    }
+
+    @GetMapping("/api/admin/series/{id}/chapters")
+    List<SeriesDetail.ManagedChapter> chapters(@PathVariable String id) {
+        return series.managedChapters(id);
+    }
+
+    @GetMapping("/api/admin/series/candidates")
+    SeriesDetail.Candidates candidates(@RequestParam(defaultValue = "") @Size(max = 120) String q,
+                                       @RequestParam(defaultValue = "1") @Positive int page) {
+        return series.candidates(q.strip(), page);
+    }
+
     @GetMapping("/api/admin/series/{id}/preview")
     SeriesDetail.Navigation preview(@PathVariable String id, @RequestParam String article) {
         return series.navigation(id, article);

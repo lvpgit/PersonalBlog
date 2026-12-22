@@ -41,6 +41,29 @@ public interface SeriesMapper {
             + ArticleVisibility.VISIBLE + " ORDER BY series_position, id")
     List<SeriesDetail.Chapter> chapters(String id);
 
+    @Select("""
+            SELECT a.series_id AS id,
+                COUNT(CASE WHEN NOT a.draft AND NOT a.withdrawn AND NOT COALESCE(p.hidden, FALSE) THEN 1 END) AS visible,
+                COUNT(CASE WHEN NOT a.draft AND (a.withdrawn OR p.hidden) THEN 1 END) AS private_count,
+                COUNT(CASE WHEN a.draft THEN 1 END) AS drafts
+            FROM article a LEFT JOIN project p ON p.id = a.project
+            WHERE a.series_id IS NOT NULL GROUP BY a.series_id
+            """)
+    List<SeriesDetail.Counts> counts();
+
+    @Select("""
+            SELECT id, title, project, withdrawn FROM article
+            WHERE series_id = #{id} AND NOT draft ORDER BY series_position, id
+            """)
+    List<SeriesDetail.ManagedChapter> managedChapters(String id);
+
+    @Select("""
+            SELECT id, title, project, withdrawn FROM article
+            WHERE series_id IS NULL AND NOT draft AND LOCATE(LOWER(#{query}), LOWER(title)) > 0
+            ORDER BY changed_at DESC, id DESC LIMIT #{size} OFFSET #{offset}
+            """)
+    List<SeriesDetail.ManagedChapter> candidates(String query, int size, long offset);
+
     // 预览已撤回或暂时隐藏的文章时，只把当前篇目放回原位。
     @Select("SELECT id, title, post_date FROM article WHERE series_id = #{id} AND (("
             + ArticleVisibility.VISIBLE + ") OR (NOT draft AND id = #{article})) ORDER BY series_position, id")

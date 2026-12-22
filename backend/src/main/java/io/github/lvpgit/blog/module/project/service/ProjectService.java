@@ -44,6 +44,10 @@ public class ProjectService {
         return new ProjectDetail(project, projects.projectRecords(id));
     }
 
+    public List<ProjectDetail.Counts> recordCounts() {
+        return projects.recordCounts();
+    }
+
     public List<ArticleLink> previewRecords(String id) {
         return projects.projectRecords(id);
     }

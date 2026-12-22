@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { request } from '@playwright/test'
-import { measure } from './bench-http.mjs'
+import { author, measure } from './bench-http.mjs'
 import { withBlog } from './bench-site.mjs'
 
 const sample = 'build-a-search-engine'
@@ -8,16 +7,6 @@ const pages = [
   ['/', 'id="lead-title"'], ['/about', '教育背景'], ['/articles', 'class="tools"'],
   ['/articles/' + sample, 'id="section-1"'], ['/projects/needle', 'id="structure"'],
 ]
-
-async function author(base, login) {
-  const client = await request.newContext({ baseURL: base + '/api/' })
-  const read = async path => (await client.get(path, { failOnStatusCode: true })).json()
-  const token = async () => ({ 'X-CSRF-TOKEN': (await read('session')).csrfToken })
-  const result = await client.post('login', { form: login, headers: await token() })
-  assert.equal(result.status(), 204)
-  const headers = await token()
-  return { read, put: (path, data) => client.put(path, { data, headers }), close: () => client.dispose() }
-}
 
 async function checkEdits(base, editors) {
   const [a, b] = editors

@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict'
 import { Agent, get } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
+import { request } from '@playwright/test'
 
-export async function measure(base, paths, concurrency, count, warmup, interval = 0) {
+export async function author(base, login) {
+  const client = await request.newContext({ baseURL: base + '/api/' })
+  const read = async path => (await client.get(path, { failOnStatusCode: true })).json()
+  const token = async () => ({ 'X-CSRF-TOKEN': (await read('session')).csrfToken })
+  const result = await client.post('login', { form: login, headers: await token() })
+  assert.equal(result.status(), 204)
+  const headers = await token()
+  const { cookies } = await client.storageState()
+  const cookie = cookies.map(c => c.name + '=' + c.value).join('; ')
+  return { read, cookie, put: (path, data) => client.put(path, { data, headers }), close: () => client.dispose() }
+}
+
+export async function measure(base, paths, concurrency, count, warmup, interval = 0, headers) {
+  const bytes = []
   const agent = new Agent({ keepAlive: true, maxSockets: concurrency, maxFreeSockets: concurrency })
   const run = async i => {
     const [path, marker] = paths[i % paths.length]
     const start = performance.now()
     const body = await new Promise((resolve, reject) => {
-      get(base + path, { agent, timeout: 10000 }, res => {
+      get(base + path, { agent, headers, timeout: 10000 }, res => {
         let html = ''
         res.setEncoding('utf8')
         res.on('data', part => { html += part })
@@ -17,6 +31,7 @@ export async function measure(base, paths, concurrency, count, warmup, interval 
       }).on('timeout', function () { this.destroy(Error('请求超时')) }).on('error', reject)
     })
     assert.ok(body.includes(marker), path)
+    bytes[i % paths.length] ??= Buffer.byteLength(body)
     return performance.now() - start
   }
   const parallel = task => Promise.all(Array.from({ length: concurrency }, (_, i) => task(i)))
@@ -44,7 +59,7 @@ export async function measure(base, paths, concurrency, count, warmup, interval 
     console.log(interval ? '每秒 5 次' : '并发 ' + concurrency, '成功', times.length, latency(times), '每秒', rps.toFixed(1))
     paths.forEach(([path], route) => {
       const samples = times.filter((_, i) => i % paths.length === route)
-      console.log(' ', path, samples.length, latency(samples))
+      console.log(' ', path, samples.length, latency(samples), bytes[route], 'B')
     })
   } finally {
     agent.destroy()

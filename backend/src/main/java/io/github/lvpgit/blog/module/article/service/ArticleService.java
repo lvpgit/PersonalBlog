@@ -3,6 +3,7 @@ package io.github.lvpgit.blog.module.article.service;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,9 +16,11 @@ import io.github.lvpgit.blog.module.article.dto.ArticlePage;
 import io.github.lvpgit.blog.module.article.dto.FeedItem;
 import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
+import io.github.lvpgit.blog.module.article.dto.StudioPage;
 import io.github.lvpgit.blog.module.article.entity.Article;
 import io.github.lvpgit.blog.module.article.mapper.ArticleMapper;
 import io.github.lvpgit.blog.module.article.mapper.ArticleRevisionMapper;
+import io.github.lvpgit.blog.module.article.mapper.StudioArticleMapper;
 import io.github.lvpgit.blog.module.project.service.ProjectService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -34,11 +37,13 @@ public class ArticleService {
 
     private final ArticleMapper articles;
     private final ArticleRevisionMapper revisions;
+    private final StudioArticleMapper studio;
     private final ProjectService projects;
     private final SeriesService series;
 
     public ArticleService(ArticleMapper articles, ArticleRevisionMapper revisions, ProjectService projects,
-                          SeriesService series) {
+                          SeriesService series, StudioArticleMapper studio) {
+        this.studio = studio;
         this.articles = articles;
         this.revisions = revisions;
         this.projects = projects;
@@ -99,9 +104,17 @@ public class ArticleService {
         return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead, null);
     }
 
-    public Map<String, ArticleEntry> list() {
-        return articles.allSummaries().stream()
-                .collect(groupingBy(post -> post.id, collectingAndThen(toList(), ArticleEntry::from)));
+    @Transactional(readOnly = true)
+    public StudioPage list(int requested, StudioPage.Filter filter) {
+        int size = 20;
+        var counts = studio.counts();
+        long total = filter.filtered() ? studio.count(filter) : counts.total(filter.status());
+        int page = (int) Math.min(requested, Math.max(1, Math.ceilDiv(total, size)));
+        var tags = studio.tagGroups().stream().flatMap(row -> row.tags.stream()).distinct().sorted().toList();
+        var rows = total == 0 ? List.<Article>of() : studio.summaries(filter, size, (long) (page - 1) * size);
+        var entries = rows.stream().collect(groupingBy(post -> post.id, LinkedHashMap::new, toList()))
+                .values().stream().map(ArticleEntry::from).toList();
+        return new StudioPage(entries, total, page, size, counts, tags);
     }
 
     public ArticleEntry edit(String id) {

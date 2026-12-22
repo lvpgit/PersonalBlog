@@ -29,6 +29,21 @@ public class SeriesService {
         return series.list();
     }
 
+    public List<SeriesDetail.Counts> counts() {
+        return series.counts();
+    }
+
+    public List<SeriesDetail.ManagedChapter> managedChapters(String id) {
+        return series.managedChapters(id);
+    }
+
+    public SeriesDetail.Candidates candidates(String query, int page) {
+        int size = 20;
+        var items = series.candidates(query, size + 1, (long) (page - 1) * size);
+        boolean more = items.size() > size;
+        return new SeriesDetail.Candidates(more ? items.subList(0, size) : items, more);
+    }
+
     public List<SeriesDetail.Summary> published() {
         return series.published();
     }

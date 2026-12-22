@@ -1,4 +1,4 @@
-import { measure } from './bench-http.mjs'
+import { author, measure } from './bench-http.mjs'
 import { withBackends } from './bench-site.mjs'
 
 // 只在临时库造数。每 10 篇公开文章另带一份草稿、一篇撤回稿和一篇隐藏项目的文章。
@@ -19,14 +19,32 @@ function seed(mysql, first, last) {
     ANALYZE TABLE article;`)
 }
 
-await withBackends(async ({ start, mysql }) => {
+const studio = process.argv.includes('--studio')
+await withBackends(async ({ start, mysql, login }) => {
   const { api } = await start('接口基准')
   mysql(`INSERT INTO project (id, name, status, stack, note, position, hidden)
     VALUES ('blog', '博客项目', '维护中', '[]', '', 1, 0), ('hidden', '隐藏项目', '维护中', '[]', '', 0, 1)`)
+  if (studio) mysql("INSERT INTO article_series (id, name) VALUES ('db', '数据库实践')")
   for (const [first, size] of [[1, 200], [201, 2000]]) {
     seed(mysql, first, size)
     console.log('公开文章', size, '篇，直连 Java，每个接口预热后测量 100 次')
     const total = count => `"total":${count},`
+    if (studio) {
+      mysql(`UPDATE article SET series_id = 'db', series_position = row_id WHERE project = 'blog'`)
+      const writer = await author(api, login)
+      try {
+        const routes = [
+          ['/api/admin/articles?page=1', total(size * 1.2)],
+          ['/api/admin/articles?page=1&status=published&project=blog&series=db&tag=MySQL&q=开发', total(Math.floor(size / 12))],
+          ['/api/admin/projects/counts', '"published":' + size / 4],
+          ['/api/admin/series/counts', '"visible":' + size / 4],
+        ]
+        for (const route of routes) await measure(api, [route], 1, 100, 12, 0, { cookie: writer.cookie })
+      } finally {
+        await writer.close()
+      }
+      continue
+    }
     const routes = [
       ['/api/feed', total(size)],
       ['/api/feed/recent', '"title"'],

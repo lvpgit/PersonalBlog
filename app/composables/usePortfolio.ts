@@ -53,7 +53,7 @@ export function usePortfolio() {
     } catch (error) {
       const status = (error as FetchError).status
       if (change.type === 'project' && ((status === 409 && change.publishedCount != null) || (status === 400 && change.project.leadArticleId))) {
-        await refreshNuxtData('studio-articles')
+        await refreshNuxtData(['studio-projects/counts', 'studio-project-records'])
       }
       return saveMessage(error)
     } finally {
