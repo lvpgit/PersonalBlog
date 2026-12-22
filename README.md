@@ -24,15 +24,15 @@
 | --- | --- |
 | 前端 | Nuxt 4、Vue 3、TypeScript |
 | 正文排版 | markdown-it、highlight.js、Mermaid、KaTeX |
-| 后端 | Java 21、Spring Boot 4、Spring Security、MyBatis-Plus |
-| 数据存储 | MySQL 8、Flyway、本地文件系统 |
+| 后端 | Java 21、Spring Boot 4、Spring Security、Spring Session、MyBatis-Plus |
+| 数据存储 | MySQL 8、Flyway、Redis 8、本地文件系统 |
 | 测试 | Node.js Test Runner、JUnit、ArchUnit、H2、Playwright |
 
 公开页面由 Nuxt 服务端渲染。浏览器通过同源的 `/api` 访问 Spring Boot，管理端使用会话认证。
 
 ## 快速开始
 
-准备 Node.js 24、npm、JDK 21、Maven 3.9 和带 Compose 的 Docker。请先启动 Docker，并确保本机的 `3000`、`18086` 和 `13316` 端口可用。
+准备 Node.js 24、npm、JDK 21、Maven 3.9 和带 Compose 的 Docker。请先启动 Docker，并确保本机的 `3000`、`18086`、`13316` 和 `16379` 端口可用。
 
 ### 1. 克隆并安装依赖
 
@@ -50,7 +50,7 @@ npm ci
 npm run backend
 ```
 
-启动脚本会在缺少 `.env` 时自动创建该文件并生成随机密码，随后启动 MySQL 容器，使用 Maven 测试并打包后端，最后启动 Spring Boot。Flyway 会在启动时初始化新库或升级已有表结构。
+启动脚本会在缺少 `.env` 时自动创建该文件并生成随机密码，随后启动 MySQL 和 Redis 容器，使用 Maven 测试并打包后端，最后启动 Spring Boot。Flyway 会在启动时初始化新库或升级已有表结构。
 
 ### 3. 启动前端
 
@@ -66,12 +66,13 @@ npm run dev
 
 ## 配置
 
-配置模板见 [`.env.example`](.env.example)。启动脚本保留已有 `.env`。请勿提交本机密码或上传文件。
+配置模板见 [`.env.example`](.env.example)。从旧版本升级时，`npm run backend` 会向已有 `.env` 补充缺少的 Redis 配置，保留其他设置。请勿提交本机密码或上传文件。
 
 | 配置项 | 说明 |
 | --- | --- |
 | `MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD` | 博客数据库名称和连接凭据 |
 | `MYSQL_ROOT_PASSWORD`、`MYSQL_PORT` | MySQL 的 root 密码和本机映射端口，默认端口为 `13316` |
+| `REDIS_PORT`、`REDIS_PASSWORD` | 会话服务的本机端口和密码，默认端口为 `16379`，密码由初始化脚本随机生成 |
 | `BLOG_ADMIN_USERNAME`、`BLOG_ADMIN_PASSWORD` | 仅在首次创建管理员账号时使用，之后以数据库中的账号为准 |
 | `BLOG_SEED_SAMPLES` | 控制初始示例内容，默认模板设为 `true` |
 | `BLOG_UPLOADS` | 图片和简历存储目录，默认为 `.data/uploads` |
@@ -88,6 +89,12 @@ npm run dev
 
 从文章的「历史版本」可恢复最近 10 份旧稿。发布或放弃草稿后会清除该草稿的历史，发布记录单独保留。恢复旧稿和处理冲突都不会自动发布。
 
+### 写作台会话
+
+Spring Session 将会话保存在 Redis。连接同一套 MySQL 和 Redis 的后端实例可以识别同一个登录 Cookie。会话空闲 8 小时后失效。退出只注销当前会话，修改密码会让该账号的全部会话失效。
+
+首次升级需重新登录一次。之后单独重启 Java 可继续使用有效会话。本机 Compose 关闭了 Redis 持久化，重启 Redis 后需重新登录。文章和草稿仍保存在 MySQL 中。
+
 ### 写作台使用限制
 
 - 同一账号在 5 分钟内登录失败 5 次后，需等 60 秒再试。登录成功清空失败记录。计数保存在当前 Java 进程中。
@@ -103,7 +110,7 @@ scripts/           初始化、预览与性能测试脚本
 server/            Nuxt 同源接口代理、RSS、站点地图与抓取规则
 shared/            页面和服务端共用的公开站点地址与收录配置
 tests/             前端单元测试与浏览器测试
-compose.yaml       本机 MySQL 服务
+compose.yaml       本机 MySQL 和 Redis 服务
 ```
 
 ### 后端模块
@@ -138,15 +145,27 @@ compose.yaml       本机 MySQL 服务
 | `npm run typecheck` | 检查前端类型 |
 | `npm test` | 运行前端单元测试 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
+| `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话 |
 | `npm run build` | 构建 Nuxt 应用 |
 | `npm run preview` | 在后端运行时预览已构建的前端，与开发模式共用 `3000` 端口 |
 | `npm run test:e2e` | 使用已构建的前端和独立的 H2 测试库运行浏览器测试 |
 
-浏览器测试在 Windows 上默认使用 Edge，其他系统可先运行 `npx playwright install chromium`。测试服务使用 `3197` 和 `18087` 端口。
+常规 Java 和浏览器测试使用 H2 和进程内会话，无需连接 Redis。浏览器测试在 Windows 上默认使用 Edge，其他系统可先运行 `npx playwright install chromium`。测试服务使用 `3197` 和 `18087` 端口。
+
+### 验证共享会话
+
+启动 Docker，确保本机有 `mysql:8.0.46` 和 `redis:8.2.6` 镜像。可以先运行 `docker pull mysql:8.0.46` 和 `docker pull redis:8.2.6`。
+
+```bash
+mvn -f backend/pom.xml package
+npm run test:sessions
+```
+
+[双实例测试](scripts/check-sessions.mjs)在随机本机端口创建隔离环境，验证跨实例登录、重启、退出和改密。脚本使用临时账号，结束后自动移除测试容器。
 
 ### 本机压测
 
-先启动 Docker。若本机缺少 `mysql:8.0.46` 镜像，运行 `docker pull mysql:8.0.46`。两个脚本都在随机本机端口启动临时 MySQL、Java 和 Nuxt 服务，使用独立的示例数据，结束后自动清理。测速和端到端测试都可通过 `PLAYWRIGHT_CHANNEL` 指定浏览器。
+压测复用上述镜像和隔离环境，另行启动 Nuxt 服务。测速和端到端测试可通过 `PLAYWRIGHT_CHANNEL` 指定浏览器。
 
 ```bash
 mvn -f backend/pom.xml package

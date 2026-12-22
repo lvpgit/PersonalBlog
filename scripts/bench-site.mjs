@@ -57,56 +57,83 @@ async function verifyStartup(api, seeded) {
   return waiting
 }
 
-// 只允许新建的临时实例。随机端口和账号，子进程不读取工作区的 .env。
-export async function withBlog(run) {
+// 每次运行都新建 MySQL、Redis 和随机凭据，Java 在空目录启动，不读取开发环境的 .env。
+export async function withBackends(run, seeded = true) {
   const db = { MYSQL_DATABASE: 'blog_bench', MYSQL_USER: 'bench', MYSQL_PASSWORD: randomUUID(),
     MYSQL_ROOT_PASSWORD: randomUUID(), TZ: 'Asia/Shanghai' }
-  const id = execFileSync('docker', ['run', '--pull=never', '--rm', '-d', '-p', host + '::3306',
-    '--health-cmd=mysqladmin ping -h 127.0.0.1 --silent', '--health-interval=1s',
-    ...Object.keys(db).flatMap(key => ['-e', key]), 'mysql:8.0.46'],
-  { env: { ...process.env, ...db }, windowsHide: true, encoding: 'utf8' }).trim()
+  const redis = { REDISCLI_AUTH: randomUUID() }
   const cwd = mkdtempSync(join(tmpdir(), 'blog-bench-'))
-  let java, web
+  const containers = []
+  const servers = new Set()
+
+  function container(port, vars, check, ...command) {
+    const id = execFileSync('docker', ['run', '--pull=never', '--rm', '-d', '-p', host + '::' + port,
+      '--health-cmd=' + check, '--health-interval=1s',
+      ...Object.keys(vars).flatMap(key => ['-e', key]), ...command],
+    { env: { ...process.env, ...vars }, windowsHide: true, encoding: 'utf8' }).trim()
+    containers.push(id)
+    return docker('port', id, port + '/tcp').split(':').at(-1)
+  }
+
   function cleanup() {
-    web?.kill()
-    java?.kill()
-    docker('stop', id)
+    for (const server of servers) server.kill()
+    if (containers.length) docker('stop', ...containers)
     rmdirSync(cwd)
   }
   process.once('exit', cleanup)
   try {
-    await waitFor(() => docker('inspect', '-f', '{{.State.Health.Status}}', id) === 'healthy', 'MySQL')
-    const port = docker('port', id, '3306/tcp').split(':').at(-1)
+    const mysqlPort = container(3306, db, 'mysqladmin ping -h 127.0.0.1 --silent', 'mysql:8.0.46')
+    const redisPort = container(6379, redis, 'redis-cli -e ping', 'redis:8.2.6',
+      'sh', '-c', 'exec redis-server --requirepass "$REDISCLI_AUTH" --save ""')
+    await waitFor(() => containers.every(id => docker('inspect', '-f', '{{.State.Health.Status}}', id) === 'healthy'),
+      'MySQL / Redis')
     const login = { username: 'test_author', password: randomUUID() }
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TZ: db.TZ }
+    function launch(executable, args, settings) {
+      const server = spawn(executable, args, {
+        cwd, stdio: 'inherit', windowsHide: true, env: { ...env, ...settings },
+      })
+      servers.add(server)
+      server.once('exit', () => servers.delete(server))
+      return server
+    }
     async function start(label) {
       const apiPort = await freePort()
-      java = spawn('java', ['-jar', resolve('backend/target/blog.jar'), '--spring.main.banner-mode=off',
+      const java = launch('java', ['-jar', resolve('backend/target/blog.jar'), '--spring.main.banner-mode=off',
         '--logging.level.root=ERROR', '--server.address=' + host, '--server.port=' + apiPort], {
-        cwd, stdio: 'inherit', windowsHide: true, env: { ...env, ...db, MYSQL_PORT: port,
-          BLOG_ADMIN_USERNAME: login.username, BLOG_ADMIN_PASSWORD: login.password, BLOG_SEED_SAMPLES: String(!!run) },
+        ...db, MYSQL_PORT: mysqlPort, REDIS_PORT: redisPort, REDIS_PASSWORD: redis.REDISCLI_AUTH,
+        BLOG_ADMIN_USERNAME: login.username, BLOG_ADMIN_PASSWORD: login.password, BLOG_SEED_SAMPLES: String(seeded),
       })
-      const waiting = await verifyStartup(local(apiPort) + '/api', !!run)
+      const api = local(apiPort)
+      const waiting = await verifyStartup(api + '/api', seeded)
       console.log(label, '初始化期间 503 共', waiting, '次，就绪后 30/30')
-      return local(apiPort)
+      async function stop() {
+        java.kill()
+        await once(java, 'exit')
+      }
+      return { api, stop }
     }
-    const api = await start(run ? '空库带示例' : '空库不带示例')
-    if (!run) {
-      java.kill()
-      await once(java, 'exit')
-      await start('已有库重启')
-      return
-    }
-    const webPort = await freePort()
-    web = spawn(process.execPath, [resolve('.output/server/index.mjs')], {
-      cwd, stdio: 'inherit', windowsHide: true, env: { ...env, NITRO_HOST: host, NITRO_PORT: webPort,
-        NODE_ENV: 'production', NUXT_API_BASE: api },
-    })
-    const url = local(webPort)
-    await waitFor(async () => (await fetch(url + '/api/ready').catch(() => null))?.status === 204, 'Nuxt')
-    await run(url, api, login)
+    await run({ start, login, launch })
   } finally {
     process.off('exit', cleanup)
     cleanup()
   }
+}
+
+export async function withBlog(run) {
+  await withBackends(async ({ start, login, launch }) => {
+    const { api, stop } = await start(run ? '空库带示例' : '空库不带示例')
+    if (!run) {
+      await stop()
+      await start('已有库重启')
+      return
+    }
+    const webPort = await freePort()
+    launch(process.execPath, [resolve('.output/server/index.mjs')], {
+      NITRO_HOST: host, NITRO_PORT: webPort, NODE_ENV: 'production', NUXT_API_BASE: api,
+    })
+    const url = local(webPort)
+    await waitFor(async () => (await fetch(url + '/api/ready').catch(() => null))?.status === 204, 'Nuxt')
+    await run(url, api, login)
+  }, !!run)
 }
