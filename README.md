@@ -61,7 +61,7 @@ npm run dev
 ```
 
 - 博客首页位于 [http://127.0.0.1:3000](http://127.0.0.1:3000/)。
-- 访问 [写作台](http://127.0.0.1:3000/admin)，使用 `.env` 中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 首次登录。登录后可在「设置」中修改密码。
+- 访问 [写作台](http://127.0.0.1:3000/admin)，使用 `.env` 中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 首次登录。登录后可在「设置」中管理登录设备和修改密码。
 - 后端就绪后，[健康检查](http://127.0.0.1:18086/api/ready)返回 HTTP 204。
 
 ## 配置
@@ -91,7 +91,9 @@ npm run dev
 
 ### 写作台会话与登录保护
 
-Spring Session 将会话保存在 Redis。连接同一套 MySQL 和 Redis 的后端实例可以识别同一个登录 Cookie。会话空闲 8 小时后失效。退出只注销当前会话，修改密码会让该账号的全部会话失效。
+Spring Session 将会话保存在 Redis。连接同一套 MySQL 和 Redis 的后端实例可以识别同一个登录 Cookie。会话空闲 8 小时后失效。
+
+在[设置](http://127.0.0.1:3000/admin/settings)的「登录账号 → 登录设备」中可查看浏览器、系统、登录时间和最近活动时间。可以退出指定会话，或一次退出其他所有会话。当前浏览器会保持登录。修改密码会让所有会话失效。
 
 同一账号在最近 5 分钟内登录失败 5 次后，需等 60 秒再试。所有实例共享失败记录和剩余等待时间。等待期间重试不会延长倒计时，登录成功会清除失败记录。
 
@@ -120,7 +122,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 
 | 模块 | 职责 |
 | --- | --- |
-| [auth](backend/src/main/java/io/github/lvpgit/blog/module/auth) | 作者账号、会话、访问权限和登录限流 |
+| [auth](backend/src/main/java/io/github/lvpgit/blog/module/auth) | 作者账号、登录设备、会话、访问权限和登录限流 |
 | [article](backend/src/main/java/io/github/lvpgit/blog/module/article) | 文章、草稿、历史版本、搜索和专栏 |
 | [project](backend/src/main/java/io/github/lvpgit/blog/module/project) | 项目展示、排序、可见性和代表文章 |
 | [media](backend/src/main/java/io/github/lvpgit/blog/module/media) | 图片、PDF 简历、缩略图和文件访问权限 |
@@ -146,7 +148,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 | `npm run typecheck` | 检查前端类型 |
 | `npm test` | 运行前端单元测试 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
-| `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话和登录限流 |
+| `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出和登录限流 |
 | `npm run build` | 构建 Nuxt 应用 |
 | `npm run preview` | 在后端运行时预览已构建的前端，与开发模式共用 `3000` 端口 |
 | `npm run test:e2e` | 使用已构建的前端和独立的 H2 测试库运行浏览器测试 |
@@ -162,7 +164,7 @@ mvn -f backend/pom.xml package
 npm run test:sessions
 ```
 
-[双实例测试](scripts/check-sessions.mjs)在随机本机端口创建隔离环境，验证跨实例登录、重启、退出和改密。测试还会让两个客户端并发申请最后一个登录名额，检查失败计数、冷却倒计时和成功清零。脚本使用临时账号，结束后自动移除测试容器。
+[双实例测试](scripts/check-sessions.mjs)在随机本机端口创建隔离环境，验证跨实例登录、重启后保留设备信息、单独及批量退出和改密。测试还会让两个客户端并发申请最后一个登录名额，检查失败计数、冷却倒计时和成功清零。脚本使用临时账号，结束后自动移除测试容器。
 
 ### 本机压测
 

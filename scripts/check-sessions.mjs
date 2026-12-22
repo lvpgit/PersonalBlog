@@ -6,6 +6,8 @@ import { request } from '@playwright/test'
 import { withBackends } from './bench-site.mjs'
 
 const session = async (client, api) => (await client.get(api + '/api/session', { failOnStatusCode: true })).json()
+const sessions = '/api/admin/account/sessions'
+const devices = async (client, api) => (await client.get(api + sessions, { failOnStatusCode: true })).json()
 const account = async (client, api) => (await client.get(api + '/api/admin/account')).status()
 const csrf = async (client, api) => ({ 'X-CSRF-TOKEN': (await session(client, api)).csrfToken })
 const cookie = async client => (await client.storageState()).cookies.find(c => c.name === 'PERSONAL_BLOG_SESSION')
@@ -47,12 +49,13 @@ await withBackends(async ({ start, login, evalRedis }) => {
   const first = await start('后端 A')
   const { api: b } = await start('后端 B')
   const author = await request.newContext()
-  const other = await request.newContext()
-  const visitor = await request.newContext()
+  const other = await request.newContext({ userAgent: 'Mozilla/5.0 (iPhone) Version/17.0 Safari/605.1.15' })
+  const visitor = await request.newContext({ userAgent: 'Mozilla/5.0 (Android) Chrome/120.0 EdgA/120.0' })
   try {
     assert.equal((await author.get(b + '/api/feed')).status(), 200)
     assert.ok(!await cookie(author))
     assert.equal(await account(author, b), 401)
+    assert.equal((await author.get(b + sessions)).status(), 401)
     const token = await csrf(author, b)
     const guest = await cookie(author)
     assert.ok(guest?.httpOnly && guest.sameSite === 'Lax')
@@ -84,6 +87,11 @@ await withBackends(async ({ start, login, evalRedis }) => {
       assert.equal((await signIn(other, first.api, otherToken, missing)).status(), 401)
       assert.equal((await signIn(visitor, b, visitorToken, missing)).status(), 401)
     }
+    const [initial] = await devices(author, b)
+    assert.ok(initial.current && Number.isFinite(Date.parse(initial.loginAt)))
+    assert.deepEqual(Object.keys(initial).sort(), ['browser', 'current', 'id', 'lastActiveAt', 'loginAt', 'os'])
+    const rawId = Buffer.from(decodeURIComponent(signedIn.value), 'base64').toString()
+    assert.ok(!JSON.stringify(initial).includes(rawId) && !JSON.stringify(initial).includes(signedIn.value))
     const logoutToken = await csrf(author, b)
     await first.stop()
     const { api: a } = await start('后端 A 重启')
@@ -105,6 +113,25 @@ await withBackends(async ({ start, login, evalRedis }) => {
     assert.ok(remaining > 0 && remaining < seconds)
     assert.equal((await signIn(other, b, await csrf(other, a))).status(), 204)
     console.log('跨实例失败计数、并发预留、冷却倒计时、账号隔离和登录成功清零通过')
+    const [current, phone] = await devices(author, a)
+    assert.equal(current.id, initial.id)
+    assert.equal(current.loginAt, initial.loginAt)
+    assert.ok(current.current && !phone.current && phone.browser === 'Safari' && phone.os === 'iOS')
+    assert.equal((await devices(other, b))[0].id, phone.id)
+    const revoke = id => author.delete(b + sessions + '/' + id, { headers: logoutToken })
+    assert.equal((await author.delete(a + sessions + '/' + phone.id)).status(), 403)
+    assert.equal((await revoke(current.id)).status(), 204)
+    assert.equal((await devices(author, a)).length, 2)
+    assert.equal((await signIn(visitor, a, visitorToken)).status(), 204)
+    const android = (await devices(author, b)).find(device => device.os === 'Android')
+    assert.equal(android.browser, 'Edge')
+    assert.equal((await revoke(android.id)).status(), 204)
+    assert.equal((await revoke(android.id)).status(), 204)
+    assert.equal((await devices(other, a)).length, 2)
+    assert.equal(await account(visitor, a), 401)
+    assert.equal(await account(other, a), 200)
+    console.log('跨实例设备列表、重启保留登录时间、单独退出及当前设备保护通过')
+
     const old = await request.newContext({ storageState: await author.storageState() })
     try {
       assert.equal((await author.post(a + '/api/logout', { headers: logoutToken })).status(), 204)
@@ -117,6 +144,15 @@ await withBackends(async ({ start, login, evalRedis }) => {
     console.log('重启保留会话、跨实例退出和独立设备会话通过')
 
     assert.equal((await signIn(author, a, await csrf(author, a))).status(), 204)
+    assert.equal((await signIn(visitor, b, await csrf(visitor, a))).status(), 204)
+    assert.equal((await devices(author, b)).length, 3)
+    assert.equal((await author.delete(b + sessions + '/others', { headers: await csrf(author, a) })).status(), 204)
+    assert.equal((await devices(author, a)).length, 1)
+    assert.equal(await account(visitor, b), 401)
+    assert.equal(await account(other, a), 401)
+    assert.equal((await signIn(other, b, await csrf(other, a))).status(), 204)
+    console.log('一键退出其他设备和重新登录通过')
+
     const newPassword = randomUUID()
     const change = await author.put(a + '/api/admin/account/password', {
       headers: await csrf(author, b), data: { currentPassword: login.password, newPassword },

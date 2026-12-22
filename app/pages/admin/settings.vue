@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, KeyRound, Save } from '@lucide/vue'
+import { ArrowUpRight, KeyRound, MonitorSmartphone, Save } from '@lucide/vue'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '站点设置' })
@@ -10,6 +10,7 @@ const { form, save, restore, saving, dirty, error, saved, locked } = usePortfoli
 const account = await $fetch<{ username: string, lastLoginAt: string }>('/api/admin/account')
 const lastLogin = new Date(account.lastLoginAt).toLocaleString('zh-CN', { hour12: false })
 const changing = ref(false)
+const showingDevices = ref(false)
 const uploading = ref(false)
 const mark = computed(() => form.logo || '/stamp.svg')
 
@@ -71,13 +72,19 @@ function submit() {
             <dt>管理员</dt><dd>{{ account.username }}</dd>
             <dt>最近登录</dt><dd>{{ lastLogin }}</dd>
           </dl>
-          <button class="secondary" :disabled="dirty || saving || uploading" @click="changing = true">
-            <KeyRound :size="16" />修改密码
-          </button>
+          <div class="account-actions">
+            <button type="button" class="secondary" aria-haspopup="dialog" @click="showingDevices = true">
+              <MonitorSmartphone :size="17" />登录设备
+            </button>
+            <button type="button" class="secondary" aria-haspopup="dialog" :disabled="dirty || saving || uploading" @click="changing = true">
+              <KeyRound :size="16" />修改密码
+            </button>
+          </div>
           <small v-if="dirty">修改密码之前，请先保存或还原站点设置。</small>
         </section>
       </aside>
     </div>
+    <LazyDeviceDialog v-if="showingDevices" @close="showingDevices = false" />
     <PasswordDialog v-if="changing" :username="account.username" @close="changing = false" />
   </div>
 </template>
@@ -105,6 +112,7 @@ strong { width: 72%; gap: 10px; font: 700 24px/1.4 var(--serif); color: #172f42;
 strong span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cover p { width: 57%; text-wrap: pretty; font: 500 15px/1.85 var(--serif); color: var(--secondary); margin-top: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .account { margin-top: 37px; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 dl { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 12px 25px; font-size: 14px; margin-block: 20px; }
 dt { color: var(--muted); }
 dd { overflow-wrap: anywhere; }

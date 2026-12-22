@@ -1,10 +1,10 @@
 package io.github.lvpgit.blog.module.auth.config;
 
 import io.github.lvpgit.blog.module.auth.service.AdminService;
+import io.github.lvpgit.blog.module.auth.service.LoginSessions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.session.SessionRegistry;
@@ -23,13 +23,13 @@ class SecurityConfig {
     }
 
     @Bean
-    @Profile("!test")
     SessionRegistry sessions(FindByIndexNameSessionRepository<?> repository) {
         return new SpringSessionBackedSessionRegistry<>(repository);
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, AdminService admin, SessionRegistry sessions, LoginAttempts attempts,
+    SecurityFilterChain security(HttpSecurity http, AdminService admin, SessionRegistry sessions,
+                                 LoginAttempts attempts, LoginSessions logins,
                                  @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
@@ -43,6 +43,7 @@ class SecurityConfig {
                 .formLogin(login -> login.loginProcessingUrl("/api/login")
                         .successHandler((req, res, auth) -> {
                             admin.recordLogin();
+                            logins.record(req.getSession(), req.getHeader("User-Agent"));
                             res.setStatus(204);
                         })
                         .failureHandler((req, res, error) -> res.setStatus(401)))
