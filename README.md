@@ -24,7 +24,7 @@
 | --- | --- |
 | 前端 | Nuxt 4、Vue 3、TypeScript |
 | 正文排版 | markdown-it、highlight.js、Mermaid、KaTeX |
-| 后端 | Java 21、Spring Boot 4、Spring Security、Spring Session、MyBatis-Plus |
+| 后端 | Java 21、Spring Boot 4、Spring Security、Spring Session、MyBatis-Plus、Actuator、Micrometer |
 | 数据存储 | MySQL 8、Flyway、Redis 8、本地文件系统 |
 | 测试 | Node.js Test Runner、JUnit、ArchUnit、H2、Playwright |
 
@@ -32,7 +32,7 @@
 
 ## 快速开始
 
-准备 Node.js 24、npm、JDK 21、Maven 3.9 和带 Compose 的 Docker。请先启动 Docker，并确保本机的 `3000`、`18086`、`13316` 和 `16379` 端口可用。
+准备 Node.js 24、npm、JDK 21、Maven 3.9 和带 Compose 的 Docker。请先启动 Docker，并确保本机的 `3000`、`18086`、`18088`、`13316` 和 `16379` 端口可用。
 
 ### 1. 克隆并安装依赖
 
@@ -62,7 +62,7 @@ npm run dev
 
 - 博客首页位于 [http://127.0.0.1:3000](http://127.0.0.1:3000/)。
 - 访问 [写作台](http://127.0.0.1:3000/admin)，使用 `.env` 中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 首次登录。登录后可在「设置」中管理登录设备、查看近期活动和修改密码。
-- 后端就绪后，[健康检查](http://127.0.0.1:18086/api/ready)返回 HTTP 204。
+- 初始化完成后，[启动检查](http://127.0.0.1:18086/api/ready)返回 HTTP 204。运行 `npm run monitor` 可查看依赖状态与本次启动后的请求指标。
 
 ## 配置
 
@@ -77,6 +77,8 @@ npm run dev
 | `BLOG_SEED_SAMPLES` | 控制初始示例内容，默认模板设为 `true` |
 | `BLOG_UPLOADS` | 图片和简历存储目录，默认为 `.data/uploads` |
 | `BLOG_STATS_ENABLED` | 是否记录匿名访问和简历下载，默认 `false`。在正式环境设为 `true` 并重启后端后生效 |
+| `BLOG_MANAGEMENT_PORT` | 本机监测端口，默认 `18088`。同机多实例需各用独立端口 |
+| `BLOG_SLOW_REQUEST` | 慢请求日志阈值，默认 `1s`，也可写 `500ms` |
 | `NUXT_API_BASE` | Nuxt 访问后端的地址，默认为 `http://127.0.0.1:18086` |
 | `NUXT_PUBLIC_SITE_URL` | 正式站点地址，例如 `https://blog.example`。留空时链接使用当前访问地址 |
 | `NUXT_PUBLIC_INDEXABLE` | 是否开放搜索引擎收录，默认为 `false` |
@@ -100,6 +102,19 @@ Spring Session 将会话保存在 Redis。连接同一套 MySQL 和 Redis 的后
 同一账号在最近 5 分钟内登录失败 5 次后，需等 60 秒再试。所有实例共享计数和剩余等待时间。第 5 次失败标为「登录失败 · 触发限流」。等待期间重试不会重复记录，也不会延长倒计时。登录成功会清零失败计数，历史记录仍然保留。
 
 单独重启 Java 会保留有效会话和限流状态。本机 Compose 关闭了 Redis 持久化，重启 Redis 会清空会话和限流计数，需重新登录。文章、草稿和近期活动仍保存在 MySQL 中。
+
+### 后端运行监测
+
+后端启动后，在项目根目录运行[监测命令](scripts/monitor.mjs)。第二条命令只统计文章详情接口，参数使用路由模板。
+
+```bash
+npm run monitor
+npm run monitor -- "/api/articles/{id}"
+```
+
+输出包含 MySQL、Redis 状态，连接池使用量、空闲量、上限和等待数，以及请求次数、平均耗时、近期最大耗时和错误率。服务端错误率按 `5xx 次数 ÷ 总请求数` 计算，4xx 单独显示。计数只覆盖当前 Java 实例，重启后清零。慢请求和未处理异常可用响应头 `X-Request-Id` 在后端日志中定位。
+
+[健康检查](http://127.0.0.1:18088/actuator/health)和[指标](http://127.0.0.1:18088/actuator/metrics)仅绑定 `127.0.0.1`，本机进程无需登录即可读取。部署时请勿将管理端口对外开放或交给站点反向代理。Linux 上可通过 SSH 登录服务器后运行同一命令。
 
 ### 上传限制
 
@@ -150,6 +165,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 | `npm run typecheck` | 检查前端类型 |
 | `npm test` | 运行前端单元测试 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
+| `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run build` | 构建 Nuxt 应用 |
 | `npm run preview` | 在后端运行时预览已构建的前端，与开发模式共用 `3000` 端口 |
@@ -157,16 +173,19 @@ compose.yaml       本机 MySQL 和 Redis 服务
 
 常规 Java 和浏览器测试使用 H2 和进程内会话，无需连接 Redis。浏览器测试在 Windows 上默认使用 Edge，其他系统可先运行 `npx playwright install chromium`。测试服务使用 `3197` 和 `18087` 端口。
 
-### 验证共享会话和登录限流
+### 验证共享会话、登录限流与运行监测
 
 启动 Docker，确保本机有 `mysql:8.0.46` 和 `redis:8.2.6` 镜像。可以先运行 `docker pull mysql:8.0.46` 和 `docker pull redis:8.2.6`。
 
 ```bash
 mvn -f backend/pom.xml package
 npm run test:sessions
+npm run test:monitor
 ```
 
 [双实例测试](scripts/check-sessions.mjs)在随机本机端口创建隔离环境，验证跨实例登录、重启后保留设备信息、单独及批量退出和改密。测试还会让两个客户端并发申请最后一个登录名额，检查失败计数、冷却倒计时和成功清零。脚本使用临时账号，结束后自动移除测试容器。
+
+[监测测试](scripts/check-monitor.mjs)仅暂停、恢复自己创建的 MySQL 和 Redis 容器，需要 Docker 支持 `pause`。测试会主动触发两次服务故障，成功恢复后自动清理测试容器。
 
 ### 本机压测
 

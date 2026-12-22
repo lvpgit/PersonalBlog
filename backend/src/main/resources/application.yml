@@ -32,6 +32,26 @@ server:
       http-only: true
       same-site: lax
 
+management:
+  server:
+    address: 127.0.0.1
+    port: ${BLOG_MANAGEMENT_PORT:18088}
+  endpoints:
+    access.default: none
+    web:
+      exposure.include: health,metrics
+      discovery.enabled: false
+  endpoint:
+    health:
+      access: read-only
+      show-components: always
+      show-details: never
+      probes.enabled: true
+      group.readiness.include: readinessState,db,redis
+    metrics.access: read-only
+
+logging.pattern.correlation: '%X{requestId} '
+
 mybatis-plus:
   global-config.banner: false
 
@@ -41,3 +61,4 @@ blog:
   seed-samples: ${BLOG_SEED_SAMPLES:false}
   stats-enabled: ${BLOG_STATS_ENABLED:false}
   uploads: ${BLOG_UPLOADS:.data/uploads}
+  slow-request: ${BLOG_SLOW_REQUEST:1s}

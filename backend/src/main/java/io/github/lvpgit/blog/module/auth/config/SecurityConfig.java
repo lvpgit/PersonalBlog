@@ -3,7 +3,10 @@ package io.github.lvpgit.blog.module.auth.config;
 import io.github.lvpgit.blog.module.auth.service.AccountEvent;
 import io.github.lvpgit.blog.module.auth.service.AdminService;
 import io.github.lvpgit.blog.module.auth.service.LoginSessions;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +40,11 @@ class SecurityConfig {
                                  LoginAttempts attempts, LoginSessions logins, ApplicationEventPublisher events,
                                  @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
+                        // 仅保留容器内部的 5xx，避免依赖故障被误判为登录过期。
+                        .requestMatchers(req -> req.getDispatcherType() == DispatcherType.ERROR
+                                && req.getAttribute(RequestDispatcher.ERROR_STATUS_CODE) instanceof Integer status
+                                && status >= 500).permitAll()
+                        .requestMatchers(EndpointRequest.to("health", "metrics")).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
                                 "/api/feed", "/api/feed/*", "/api/portfolio", "/api/projects/*", "/api/series/*", "/api/media/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/views").permitAll()

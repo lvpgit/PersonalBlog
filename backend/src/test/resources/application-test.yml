@@ -1,4 +1,6 @@
 server.port: 18087
+management.server.port: 0
+management.endpoint.health.group.readiness.include: readinessState,db
 spring.autoconfigure.exclude:
   - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
   - org.springframework.boot.session.data.redis.autoconfigure.SessionDataRedisAutoConfiguration

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -82,7 +82,7 @@ export async function withBackends(run, seeded = true) {
   }
   process.once('exit', cleanup)
   try {
-    const { port: mysqlPort } = container(3306, db, 'mysqladmin ping -h 127.0.0.1 --silent', 'mysql:8.0.46')
+    const { port: mysqlPort, id: mysqlId } = container(3306, db, 'mysqladmin ping -h 127.0.0.1 --silent', 'mysql:8.0.46')
     const { port: redisPort, id: redisId } = container(6379, redis, 'redis-cli -e ping', 'redis:8.2.6',
       'sh', '-c', 'exec redis-server --requirepass "$REDISCLI_AUTH" --save ""')
     await waitFor(() => containers.every(id => docker('inspect', '-f', '{{.State.Health.Status}}', id) === 'healthy'),
@@ -97,25 +97,48 @@ export async function withBackends(run, seeded = true) {
       server.once('exit', () => servers.delete(server))
       return server
     }
-    async function start(label) {
-      const apiPort = await freePort()
+    async function start(label, ...options) {
+      // 让系统直接分配并绑定两个端口，再读取 Spring Boot 写出的实际端口。
+      const id = randomUUID()
       const java = launch('java', ['-jar', resolve('backend/target/blog.jar'), '--spring.main.banner-mode=off',
-        '--logging.level.root=ERROR', '--server.address=' + host, '--server.port=' + apiPort], {
+        '--spring.main.sources=org.springframework.boot.web.server.context.WebServerPortFileWriter',
+        '--logging.level.root=ERROR', '--server.address=' + host, '--server.port=0',
+        '--management.server.port=0', ...options], {
+        PORTFILE: id + '.port',
         ...db, MYSQL_PORT: mysqlPort, REDIS_PORT: redisPort, REDIS_PASSWORD: redis.REDISCLI_AUTH,
         BLOG_ADMIN_USERNAME: login.username, BLOG_ADMIN_PASSWORD: login.password, BLOG_SEED_SAMPLES: String(seeded),
       })
-      const api = local(apiPort)
+      async function address(suffix) {
+        const file = join(cwd, id + suffix + '.port')
+        await waitFor(() => {
+          if (java.exitCode !== null) throw Error(label + ' 启动失败')
+          return statSync(file, { throwIfNoEntry: false })?.size
+        }, label)
+        const url = local(readFileSync(file, 'utf8').trim())
+        unlinkSync(file)
+        return url
+      }
+      const api = await address('')
       const waiting = await verifyStartup(api + '/api', seeded)
       console.log(label, '初始化期间 503 共', waiting, '次，就绪后 30/30')
       async function stop() {
         java.kill()
         await once(java, 'exit')
       }
-      return { api, stop }
+      return { api, management: await address('-management'), stop }
     }
     const evalRedis = (script, ...keys) => docker('exec', redisId, 'redis-cli', '-e', '--raw',
       'EVAL', script, String(keys.length), ...keys)
-    await run({ start, login, launch, evalRedis })
+    async function withPaused(service, check) {
+      const id = { db: mysqlId, redis: redisId }[service]
+      docker('pause', id)
+      try {
+        await check()
+      } finally {
+        docker('unpause', id)
+      }
+    }
+    await run({ start, login, launch, evalRedis, withPaused })
   } finally {
     process.off('exit', cleanup)
     cleanup()

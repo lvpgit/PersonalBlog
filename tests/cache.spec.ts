@@ -13,6 +13,21 @@ test('dynamic pages, missing items and session responses are not stored', async 
   }
 })
 
+test('the public proxy forwards generated request IDs and keeps monitoring private', async ({ request }) => {
+  const response = await request.get('/api/feed', { headers: { 'X-Request-Id': 'from-client' } })
+  expect(response.status()).toBe(200)
+  const id = response.headers()['x-request-id']
+  expect(id).toMatch(/^[0-9a-f-]{36}$/)
+  expect((await request.post('/api/login')).status()).toBe(401)
+  const denied = await request.get('/api/admin/account')
+  expect(denied.status()).toBe(401)
+  expect(denied.headers()['x-request-id']).toBeTruthy()
+  expect(denied.headers()['x-request-id']).not.toBe(id)
+  for (const path of ['/actuator/health', '/actuator/metrics', '/api/actuator/health']) {
+    expect([401, 404]).toContain((await request.get(path)).status())
+  }
+})
+
 test('a returning reader sees the current publication without reloading or counting another view', async ({ page, browser, baseURL }) => {
   await signIn(page)
   const { csrfToken } = await (await page.request.get('/api/session')).json()
