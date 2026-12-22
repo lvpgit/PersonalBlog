@@ -14,6 +14,7 @@
     "test:monitor": "node scripts/check-monitor.mjs",
     "monitor": "node scripts/monitor.mjs",
     "bench": "node scripts/benchmark.mjs",
+    "bench:api": "node scripts/bench-api.mjs",
     "bench:browser": "node scripts/measure-browser.mjs",
     "postinstall": "nuxt prepare"
   },

@@ -15,9 +15,10 @@ import io.github.lvpgit.blog.module.article.dto.ArticlePage;
 import io.github.lvpgit.blog.module.article.dto.FeedItem;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
 import io.github.lvpgit.blog.module.article.entity.Article;
+import org.apache.ibatis.annotations.Arg;
+import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.ResultMap;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
@@ -60,38 +61,55 @@ public interface ArticleMapper extends BaseMapper<Article> {
                 .isNull(type.equals("notes"), "project")
                 .isNotNull(type.equals("projects"), "project")
                 .apply(!tag.isEmpty(), "JSON_CONTAINS(tags, JSON_ARRAY({0}))", tag);
+        if (!words.isEmpty()) {
+            var hits = search(summaries(rows), words, PAGE_SIZE, page);
+            long total = hits.isEmpty() ? 0 : hits.getFirst().total();
+            return new ArticlePage(hits.stream().map(SearchHit::article).toList(), total, currentPage(page, total), PAGE_SIZE);
+        }
         long total = selectCount(rows);
-        int current = (int) Math.min(page, Math.max(1, Math.ceilDiv(total, PAGE_SIZE)));
+        if (total == 0) return new ArticlePage(List.of(), 0, 1, PAGE_SIZE);
+        int current = currentPage(page, total);
         long offset = (long) (current - 1) * PAGE_SIZE;
-        var items = words.isEmpty()
-                ? selectList(summaries(rows).orderByDesc("pinned").orderByDesc(CHRONOLOGY)
-                        .last("LIMIT " + PAGE_SIZE + " OFFSET " + offset))
-                : search(summaries(rows), words, PAGE_SIZE, offset);
+        var items = selectList(summaries(rows).orderByDesc("pinned").orderByDesc(CHRONOLOGY)
+                .last("LIMIT " + PAGE_SIZE + " OFFSET " + offset));
         return new ArticlePage(items, total, current, PAGE_SIZE);
     }
 
-    // 仅截取正文中首个命中词的上下文。字段和公开条件复用列表查询，搜索词始终绑定为参数。
+    private int currentPage(int requested, long total) {
+        return (int) Math.min(requested, Math.max(1, Math.ceilDiv(total, PAGE_SIZE)));
+    }
+
+    record SearchHit(Article article, long total) {}
+
+    // 正文只匹配一次。窗口内只保留主键、序号和总数，按目标页回表取摘要和命中片段。
     @Select("""
             <script>
-            SELECT ${ew.sqlSelect},
+            SELECT ${ew.sqlSelect}, hits.total,
                 SUBSTRING(body, GREATEST(1, COALESCE(
                     <foreach collection="words" item="word" separator=",">
                         NULLIF(LOCATE(#{word}, LOWER(body)), 0)
                     </foreach>, NULL) - 56), 212) AS snippet
-            FROM article ${ew.customSqlSegment}
-            ORDER BY
-                <foreach collection="words" item="word" separator=" + ">
-                    CASE WHEN LOCATE(#{word}, LOWER(title)) > 0 THEN 5
-                         WHEN LOCATE(#{word}, LOWER(tags)) > 0 THEN 3
-                         WHEN LOCATE(#{word}, LOWER(summary)) > 0 THEN 1
-                         ELSE 0 END
-                </foreach> DESC, post_date DESC, changed_at DESC, id DESC
-            LIMIT #{limit} OFFSET #{offset}
+            FROM article JOIN (
+                SELECT row_id AS hit_id, COUNT(*) OVER () AS total,
+                    ROW_NUMBER() OVER (ORDER BY
+                        <foreach collection="words" item="word" separator=" + ">
+                            CASE WHEN LOCATE(#{word}, LOWER(title)) > 0 THEN 5
+                                 WHEN LOCATE(#{word}, LOWER(tags)) > 0 THEN 3
+                                 WHEN LOCATE(#{word}, LOWER(summary)) > 0 THEN 1
+                                 ELSE 0 END
+                        </foreach> DESC, post_date DESC, changed_at DESC, id DESC) AS pos
+                FROM article ${ew.customSqlSegment}
+            ) hits ON hits.hit_id = article.row_id
+            WHERE FLOOR((hits.pos - 1) / #{size}) = LEAST(#{page} - 1, FLOOR((hits.total - 1) / #{size}))
+            ORDER BY hits.pos
             </script>
             """)
-    @ResultMap("mybatis-plus_Article")
-    List<Article> search(@Param("ew") QueryWrapper<Article> rows, @Param("words") List<String> words,
-                         @Param("limit") int limit, @Param("offset") long offset);
+    @ConstructorArgs({
+            @Arg(id = true, column = "row_id", javaType = Article.class, resultMap = "mybatis-plus_Article"),
+            @Arg(column = "total", javaType = long.class)
+    })
+    List<SearchHit> search(@Param("ew") QueryWrapper<Article> rows, @Param("words") List<String> words,
+                           @Param("size") int size, @Param("page") int page);
 
     default List<Article> recent(boolean featuredFirst) {
         return selectList(summaries(visible()).orderByDesc(featuredFirst, "featured")
@@ -130,11 +148,15 @@ public interface ArticleMapper extends BaseMapper<Article> {
     ArticleLink projectLead(String project);
 
     default ArticleLink neighbor(Article article, boolean next) {
+        // 展开三列比较，让 MySQL 从索引中的相邻位置开始读。
         var row = selectOne(visible().select("id", "title", "post_date")
                 .eq(article.project != null, "project", article.project)
                 .isNull(article.project == null, "project")
-                .apply("(post_date, changed_at, id) " + (next ? ">" : "<") + " ({0}, {1}, {2})",
-                        article.date, article.changedAt, article.id)
+                .apply("""
+                        (post_date %1$s {0}
+                         OR (post_date = {0} AND changed_at %1$s {1})
+                         OR (post_date = {0} AND changed_at = {1} AND id %1$s {2}))
+                        """.formatted(next ? ">" : "<"), article.date, article.changedAt, article.id)
                 .orderBy(true, next, CHRONOLOGY).last("LIMIT 1"));
         return row == null ? null : new ArticleLink(row.id, row.title, row.date);
     }

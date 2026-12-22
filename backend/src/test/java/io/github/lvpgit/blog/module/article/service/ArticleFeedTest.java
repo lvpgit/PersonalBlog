@@ -97,6 +97,52 @@ class ArticleFeedTest {
     }
 
     @Test
+    void searchClampsPagesAfterFilteringAndKeepsEveryHit() {
+        for (int i = 1; i <= 23; i++) {
+            var article = post(i);
+            article.project = i == 23 ? "needle" : null;
+            article.draft = i == 22;
+            article.withdrawn = i == 21;
+            mapper.insert(article);
+        }
+        var last = articles.page(Integer.MAX_VALUE, "notes", "批处理", "正文检索");
+        assertThat(last.total()).isEqualTo(20);
+        assertThat(last.page()).isEqualTo(2);
+        assertThat(last.items()).hasSize(10).extracting(a -> a.id).doesNotHaveDuplicates()
+                .startsWith("feed-010").endsWith("feed-001");
+
+        var partial = articles.page(99, "", "", "正文检索");
+        assertThat(partial.total()).isEqualTo(21);
+        assertThat(partial.page()).isEqualTo(3);
+        assertThat(partial.items()).extracting(a -> a.id).containsExactly("feed-001");
+
+        var missing = articles.page(999, "", "", "无匹配结果");
+        assertThat(missing.total()).isZero();
+        assertThat(missing.page()).isOne();
+        assertThat(missing.items()).isEmpty();
+    }
+
+    @Test
+    void neighborsCompareDateThenVersionThenIdInBothDirections() {
+        for (int i = 1; i <= 6; i++) {
+            var article = post(i);
+            article.project = "needle";
+            article.date = article.date.plusDays(i == 1 ? 1 : 0);
+            article.changedAt = switch (i) {
+                case 2 -> 3;
+                case 3, 4 -> 2;
+                default -> 1;
+            };
+            mapper.insert(article);
+        }
+        var order = List.of("feed-005", "feed-006", "feed-003", "feed-004", "feed-002", "feed-001");
+        for (int i = 1; i < order.size(); i++) {
+            assertThat(articles.detail(order.get(i)).previous().id()).isEqualTo(order.get(i - 1));
+            assertThat(articles.detail(order.get(i - 1)).next().id()).isEqualTo(order.get(i));
+        }
+    }
+
+    @Test
     void searchTreatsPunctuationLiterallyAndOmitsUnrelatedBodyText() {
         var item = post(1);
         item.title = "C++ 与 50%_ 折扣";

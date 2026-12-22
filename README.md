@@ -189,14 +189,17 @@ npm run test:monitor
 
 ### 本机压测
 
-压测复用上述镜像和隔离环境，另行启动 Nuxt 服务。测速和端到端测试可通过 `PLAYWRIGHT_CHANNEL` 指定浏览器。
+压测使用上述镜像，每次新建临时 MySQL 和 Redis，结束后自动移除。请先打包后端，尽量单独运行每项压测。
 
 ```bash
 mvn -f backend/pom.xml package
+npm run bench:api
+
 npm run build
 npm run bench
 npm run bench:browser
 ```
 
+- [`bench:api`](scripts/bench-api.mjs) 直连 Java，无需构建前端。分别用 200 和 2,000 篇公开文章测试分页、最新、精选、文章详情、项目详情、标签筛选、双词搜索与无结果搜索。每个场景以 4 并发预热 12 次，再计时 100 次，输出 P50、P95 和每秒完成的请求数。P95 表示 95% 的请求在该时间内完成。
 - `bench` 分别测量 8 篇和 200 篇文章时的整页 HTML 响应，另测 200 篇时的 Java 接口。按组输出吞吐量，按路径列出 P50、P95 耗时，并检查并发保存冲突。
-- `bench:browser` 对比首次访问与重复访问的传输量、首次内容绘制（FCP）和最大内容绘制（LCP），各取三轮中位数。传输量含自动预取的资源。桌面使用本机网络，窄屏模拟下行 10 Mbps、上行 5 Mbps、延迟 40 ms，均使用本机 CPU。
+- `bench:browser` 对比首次访问与重复访问的传输量、首次内容绘制（FCP）和最大内容绘制（LCP），各取三轮中位数。传输量含自动预取的资源。桌面使用本机网络，窄屏模拟下行 10 Mbps、上行 5 Mbps、延迟 40 ms，均使用本机 CPU。可通过 `PLAYWRIGHT_CHANNEL` 指定浏览器。

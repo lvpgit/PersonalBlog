@@ -138,7 +138,10 @@ export async function withBackends(run, seeded = true) {
         docker('unpause', id)
       }
     }
-    await run({ start, login, launch, evalRedis, withPaused })
+    const mysql = sql => docker('exec', mysqlId, 'sh', '-c',
+      'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --default-character-set=utf8mb4 -u "$MYSQL_USER" -e "$1" "$MYSQL_DATABASE"',
+      'mysql', sql)
+    await run({ start, login, launch, evalRedis, withPaused, mysql })
   } finally {
     process.off('exit', cleanup)
     cleanup()
