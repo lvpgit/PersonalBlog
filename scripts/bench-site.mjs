@@ -72,7 +72,7 @@ export async function withBackends(run, seeded = true) {
       ...Object.keys(vars).flatMap(key => ['-e', key]), ...command],
     { env: { ...process.env, ...vars }, windowsHide: true, encoding: 'utf8' }).trim()
     containers.push(id)
-    return docker('port', id, port + '/tcp').split(':').at(-1)
+    return { id, port: docker('port', id, port + '/tcp').split(':').at(-1) }
   }
 
   function cleanup() {
@@ -82,8 +82,8 @@ export async function withBackends(run, seeded = true) {
   }
   process.once('exit', cleanup)
   try {
-    const mysqlPort = container(3306, db, 'mysqladmin ping -h 127.0.0.1 --silent', 'mysql:8.0.46')
-    const redisPort = container(6379, redis, 'redis-cli -e ping', 'redis:8.2.6',
+    const { port: mysqlPort } = container(3306, db, 'mysqladmin ping -h 127.0.0.1 --silent', 'mysql:8.0.46')
+    const { port: redisPort, id: redisId } = container(6379, redis, 'redis-cli -e ping', 'redis:8.2.6',
       'sh', '-c', 'exec redis-server --requirepass "$REDISCLI_AUTH" --save ""')
     await waitFor(() => containers.every(id => docker('inspect', '-f', '{{.State.Health.Status}}', id) === 'healthy'),
       'MySQL / Redis')
@@ -113,7 +113,9 @@ export async function withBackends(run, seeded = true) {
       }
       return { api, stop }
     }
-    await run({ start, login, launch })
+    const evalRedis = (script, ...keys) => docker('exec', redisId, 'redis-cli', '-e', '--raw',
+      'EVAL', script, String(keys.length), ...keys)
+    await run({ start, login, launch, evalRedis })
   } finally {
     process.off('exit', cleanup)
     cleanup()

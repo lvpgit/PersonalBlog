@@ -1,7 +1,5 @@
 package io.github.lvpgit.blog.module.auth.config;
 
-import java.time.Clock;
-
 import io.github.lvpgit.blog.module.auth.service.AdminService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -31,7 +29,7 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, AdminService admin, SessionRegistry sessions,
+    SecurityFilterChain security(HttpSecurity http, AdminService admin, SessionRegistry sessions, LoginAttempts attempts,
                                  @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
@@ -41,7 +39,7 @@ class SecurityConfig {
                         .anyRequest().denyAll())
                 // 公开计数只接收 JSON，不使用作者权限，也不创建访客会话。
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/views"))
-                .addFilterBefore(new LoginThrottle(Clock.systemUTC()), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new LoginThrottle(attempts), UsernamePasswordAuthenticationFilter.class)
                 .formLogin(login -> login.loginProcessingUrl("/api/login")
                         .successHandler((req, res, auth) -> {
                             admin.recordLogin();

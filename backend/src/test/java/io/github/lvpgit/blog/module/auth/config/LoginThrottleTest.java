@@ -1,5 +1,6 @@
 package io.github.lvpgit.blog.module.auth.config;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -11,11 +12,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIOException;
 import static org.mockito.Mockito.*;
 
 class LoginThrottleTest {
     private final Clock clock = mock(Clock.class);
-    private final LoginThrottle filter = new LoginThrottle(clock);
+    private final LoginThrottle filter = new LoginThrottle(new TestLoginAttempts(clock));
     private final FilterChain failure = (request, response) -> ((MockHttpServletResponse) response).setStatus(401);
     private final FilterChain success = (request, response) -> ((MockHttpServletResponse) response).setStatus(204);
 
@@ -25,6 +27,22 @@ class LoginThrottleTest {
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, authentication);
         return response;
+    }
+
+    @Test
+    void onlyNamesLongerThan64CodePointsAreRejectedBeforeAuthentication() throws Exception {
+        var name = "𠮷".repeat(64);
+        assertThat(login(" " + name + " ", success).getStatus()).isEqualTo(204);
+        assertThat(login(name + "a", success).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void authenticationErrorsReleaseTheSlotWithoutCountingAFailure() throws Exception {
+        for (int i = 0; i < 4; i++) login("author", failure);
+        assertThatIOException().isThrownBy(() -> login("author", (request, response) -> {
+            throw new IOException("interrupted");
+        }));
+        assertThat(login("author", success).getStatus()).isEqualTo(204);
     }
 
     @Test

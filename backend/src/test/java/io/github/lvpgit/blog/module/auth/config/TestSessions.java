@@ -1,5 +1,7 @@
 package io.github.lvpgit.blog.module.auth.config;
 
+import java.time.Clock;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -11,6 +13,11 @@ import org.springframework.security.web.session.HttpSessionEventPublisher;
 @Configuration(proxyBeanMethods = false)
 @Profile("test")
 class TestSessions {
+    @Bean
+    LoginAttempts loginAttempts() {
+        return new TestLoginAttempts(Clock.systemUTC());
+    }
+
     @Bean
     SessionRegistry sessions() {
         return new SessionRegistryImpl();
