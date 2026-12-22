@@ -24,13 +24,16 @@ for token, kind in pairs(entries) do
     if not expires then
         entries[token] = nil
     elseif kind == 'blocked' then
-        return math.ceil((expires - now) / 1000)
+        if action == 'reserve' then return math.ceil((expires - now) / 1000) end
+        return 0
     else
         total = total + 1
         if kind == 'failure' then failures = failures + 1 end
     end
 end
 
+-- 只有首次进入冷却的那次失败返回 1，重试和重复通知不再产生限流事件。
+local limited = 0
 if action == 'reserve' then
     if total >= limit then return 1 end
     entries[id] = 'pending'
@@ -50,6 +53,7 @@ else
     elseif action == 'failure' then
         if failures + 1 >= limit then
             remove(user, entries)
+            limited = 1
             entries = { [id] = 'blocked' }
             redis.call('ZADD', deadlines, now + cooldown, id)
         else
@@ -73,4 +77,4 @@ if redis.call('ZCARD', recent) > 256 then
     remove(oldest, load(oldest))
 end
 for _, key in ipairs(KEYS) do redis.call('PEXPIRE', key, window) end
-return 0
+return limited

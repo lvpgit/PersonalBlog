@@ -29,7 +29,7 @@ final class TestLoginAttempts implements LoginAttempts {
     }
 
     @Override
-    public synchronized void finish(String username, String id, int status) {
+    public synchronized boolean finish(String username, String id, int status) {
         var account = accounts.get(username);
         account.pending--;
         if (status == 204) account.failures.clear();
@@ -38,8 +38,10 @@ final class TestLoginAttempts implements LoginAttempts {
             if (account.failures.size() == 5) {
                 account.blockedUntil = clock.millis() + Duration.ofMinutes(1).toMillis();
                 account.failures.clear();
+                return true;
             }
         }
+        return false;
     }
 
     private static final class Attempts {

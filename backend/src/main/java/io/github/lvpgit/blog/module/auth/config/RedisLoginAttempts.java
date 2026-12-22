@@ -27,12 +27,12 @@ final class RedisLoginAttempts implements LoginAttempts {
     }
 
     @Override
-    public void finish(String username, String id, int status) {
+    public boolean finish(String username, String id, int status) {
         String result = switch (status) {
             case 204 -> "success";
             case 401 -> "failure";
             default -> "release";
         };
-        redis.execute(SCRIPT, KEYS, username, id, result);
+        return redis.execute(SCRIPT, KEYS, username, id, result) == 1;
     }
 }

@@ -33,11 +33,10 @@ public class LoginSessions {
 
     public record Device(String id, String browser, String os, Instant loginAt, Instant lastActiveAt, boolean current) {}
 
-    public void record(HttpSession session, String userAgent) {
-        var client = LoginClient.parse(userAgent);
+    public void record(HttpSession session, AccountEvent login) {
         session.setAttribute(LOGIN_AT, Instant.now());
-        session.setAttribute(BROWSER, client.browser());
-        session.setAttribute(OS, client.os());
+        session.setAttribute(BROWSER, login.browser());
+        session.setAttribute(OS, login.os());
     }
 
     public List<Device> list(Object author, String currentId) {
@@ -61,13 +60,16 @@ public class LoginSessions {
         return registry.getAllSessions(author, false).stream().filter(s -> !s.getSessionId().equals(currentId));
     }
 
-    public void revoke(Object author, String currentId, String deviceId) {
-        others(author, currentId).filter(s -> reference(s.getSessionId()).equals(deviceId))
-                .findFirst().ifPresent(SessionInformation::expireNow);
+    public boolean revoke(Object author, String currentId, String deviceId) {
+        var target = others(author, currentId).filter(s -> reference(s.getSessionId()).equals(deviceId)).findFirst();
+        target.ifPresent(SessionInformation::expireNow);
+        return target.isPresent();
     }
 
-    public void revokeOthers(Object author, String currentId) {
-        others(author, currentId).forEach(SessionInformation::expireNow);
+    public int revokeOthers(Object author, String currentId) {
+        var targets = others(author, currentId).toList();
+        targets.forEach(SessionInformation::expireNow);
+        return targets.size();
     }
 
     public void revokeAll(Object author) {

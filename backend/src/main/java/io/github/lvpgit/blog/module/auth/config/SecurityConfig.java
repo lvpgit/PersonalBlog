@@ -1,8 +1,10 @@
 package io.github.lvpgit.blog.module.auth.config;
 
+import io.github.lvpgit.blog.module.auth.service.AccountEvent;
 import io.github.lvpgit.blog.module.auth.service.AdminService;
 import io.github.lvpgit.blog.module.auth.service.LoginSessions;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -14,6 +16,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.security.SpringSessionBackedSessionRegistry;
+
+import static io.github.lvpgit.blog.module.auth.entity.AccountActivity.Type.LOGIN_SUCCESS;
+import static io.github.lvpgit.blog.module.auth.entity.AccountActivity.Type.LOGOUT;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
@@ -29,7 +34,7 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, AdminService admin, SessionRegistry sessions,
-                                 LoginAttempts attempts, LoginSessions logins,
+                                 LoginAttempts attempts, LoginSessions logins, ApplicationEventPublisher events,
                                  @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/session", "/api/articles", "/api/articles/*",
@@ -39,18 +44,23 @@ class SecurityConfig {
                         .anyRequest().denyAll())
                 // 公开计数只接收 JSON，不使用作者权限，也不创建访客会话。
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/views"))
-                .addFilterBefore(new LoginThrottle(attempts), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new LoginThrottle(attempts, events), UsernamePasswordAuthenticationFilter.class)
                 .formLogin(login -> login.loginProcessingUrl("/api/login")
                         .successHandler((req, res, auth) -> {
                             admin.recordLogin();
-                            logins.record(req.getSession(), req.getHeader("User-Agent"));
+                            var loginEvent = AccountEvent.from(LOGIN_SUCCESS, req);
+                            logins.record(req.getSession(), loginEvent);
+                            events.publishEvent(loginEvent);
                             res.setStatus(204);
                         })
                         .failureHandler((req, res, error) -> res.setStatus(401)))
                 .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions)
                         .expiredSessionStrategy(event -> event.getResponse().setStatus(401)))
                 .logout(logout -> logout.logoutUrl("/api/logout").deleteCookies(sessionCookie)
-                        .logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
+                        .logoutSuccessHandler((req, res, auth) -> {
+                            if (auth != null) events.publishEvent(AccountEvent.from(LOGOUT, req));
+                            res.setStatus(204);
+                        }))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((req, res, error) -> res.setStatus(401)))
                 .requestCache(cache -> cache.disable())
                 .build();
