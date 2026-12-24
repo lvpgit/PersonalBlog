@@ -7,6 +7,7 @@ process.env.BLOG_TEST_PASSWORD ||= randomUUID()
 
 export default defineConfig({
   testDir: 'tests',
+  forbidOnly: !!process.env.CI,
   testMatch: empty ? '**/empty.ts' : '**/*.spec.ts',
   timeout: 40_000,
   reporter: 'list',
@@ -23,7 +24,8 @@ export default defineConfig({
       command: 'mvn -f backend/pom.xml -q spring-boot:test-run' + (empty ? ' -Dspring-boot.run.arguments=--blog.seed-samples=false' : ''),
       env: { SPRING_PROFILES_ACTIVE: 'test', SERVER_PORT: '18087', BLOG_STATS_ENABLED: String(!empty), BLOG_TEST_PASSWORD: process.env.BLOG_TEST_PASSWORD },
       url: 'http://127.0.0.1:18087/api/ready',
-      timeout: 120_000,
+      // 干净的运行器首次启动后端时需要下载 Maven 依赖。
+      timeout: process.env.CI ? 300_000 : 120_000,
     },
     {
       command: 'node scripts/preview.mjs',

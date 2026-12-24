@@ -173,6 +173,15 @@ compose.yaml       本机 MySQL 和 Redis 服务
 
 常规 Java 和浏览器测试使用 H2 和进程内会话，无需连接 Redis。浏览器测试在 Windows 上默认使用 Edge，其他系统可先运行 `npx playwright install chromium`。测试服务使用 `3197` 和 `18087` 端口。
 
+### 持续集成（CI）
+
+向 `main` 推送代码、提交或更新目标为 `main` 的拉取请求时，[GitHub Actions 工作流](.github/workflows/ci.yml)会在 Ubuntu 上并行运行两组检查。也可在仓库的 **Actions → CI → Run workflow** 手动运行。
+
+- **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
+- **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、监测和故障恢复。
+
+工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
+
 ### 验证共享会话、登录限流与运行监测
 
 启动 Docker，确保本机有 `mysql:8.0.46` 和 `redis:8.2.6` 镜像。可以先运行 `docker pull mysql:8.0.46` 和 `docker pull redis:8.2.6`。

@@ -15,5 +15,6 @@ export async function signIn(page: Page) {
   await page.goto('/admin')
   await expect(page).toHaveURL(/\/admin\/login$/)
   await enter(page)
+  await page.waitForURL('/admin')
   await expect(page.getByRole('heading', { name: '文章管理' })).toBeVisible()
 }

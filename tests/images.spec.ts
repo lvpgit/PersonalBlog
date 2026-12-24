@@ -32,7 +32,7 @@ async function headers(page: Page) {
   return { 'X-CSRF-TOKEN': (await (await page.request.get('/api/session')).json()).csrfToken }
 }
 
-test('only the author can browse uploads, view thumbnails and copy private image paths', async ({ page, request }) => {
+test('only the author can browse uploads, view thumbnails and copy private image paths', async ({ page, request, context, baseURL }) => {
   const { name, url } = await upload(page)
   const tile = page.getByRole('button').filter({ hasText: name })
   const preview = (await tile.locator('img').getAttribute('src'))!
@@ -47,8 +47,13 @@ test('only the author can browse uploads, view thumbnails and copy private image
   const box = details(page)
   await expect(box).toContainText('1 × 1')
   await expect(box).toContainText('目前仅自己可见')
-  await box.getByRole('button', { name: '复制 Markdown' }).click()
+  const copy = box.getByRole('button', { name: '复制 Markdown' })
+  await context.grantPermissions(['clipboard-write'], { origin: baseURL })
+  await copy.click()
   await expect(box.getByRole('status')).toHaveText('已复制 Markdown')
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+  await copy.click()
+  await expect(box.getByRole('textbox', { name: '手动复制' })).toHaveValue('![图片说明](' + url + ')')
   await page.keyboard.press('Escape')
   await expect(box).not.toBeVisible()
   const resume = await page.request.post('/api/admin/resumes', {
