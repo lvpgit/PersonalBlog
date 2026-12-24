@@ -263,7 +263,7 @@ function closeHistory() {
   if (route.query.history === '1') navigateTo(route.path, { replace: true })
 }
 
-function loadDraft(result: Entry, message: string) {
+async function loadDraft(result: Entry, message: string) {
   entry.value = result
   version.value = result.changedAt
   conflict.value = undefined
@@ -271,9 +271,13 @@ function loadDraft(result: Entry, message: string) {
   Object.assign(form, fields(result.draft ?? result.published))
   if (route.params.id === 'new') navigateTo('/admin/write/' + postId.value, { replace: true })
   snapshot.value = JSON.stringify(form)
-  restored.value = message
   error.value = ''
   mode.value = 'write'
+  // 本机副本删除完成后，再显示成功提示并重新读取暂存列表。
+  saving.value = true
+  await persist()
+  saving.value = false
+  restored.value = message
 }
 
 function imported(result: Entry) {
