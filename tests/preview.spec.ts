@@ -17,6 +17,8 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => expect(problems).toEqual([]))
 
 test('reader follows the homepage, article chapters, project, tags and archive', async ({ page }) => {
+  // Nuxt 会延后请求构建清单，刷新前等它下载完，避免中断请求。
+  const manifest = page.waitForEvent('requestfinished', request => request.url().includes('/_nuxt/builds/meta/'))
   await page.goto('/')
   await expect(page.locator('.entry')).toHaveCount(4)
   await expect(page.locator('.entry time').first()).toHaveText('2026.12.08')
@@ -53,6 +55,8 @@ test('reader follows the homepage, article chapters, project, tags and archive',
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://blog.example/archive?year=2025')
   await page.getByRole('region', { name: '2025 年的文章' }).locator('.post-link').first().click()
   await expect(page).toHaveURL(/\/articles\/log-lines$/)
+  await expect(page.locator('article h1')).toContainText('日志')
+  await manifest
   await page.reload()
   await expect(page.locator('article h1')).toContainText('日志')
 })
