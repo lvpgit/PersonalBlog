@@ -25,9 +25,15 @@ test('the mobile menu follows keyboard order, returns focus and closes on resize
   await expect(nav).toBeHidden()
 })
 
+test('the server-rendered resume button is disabled before scripts run', async ({ browser, baseURL }) => {
+  const visitor = await browser.newPage({ baseURL, javaScriptEnabled: false })
+  await visitor.goto('/about')
+  await expect(visitor.getByRole('button', { name: '查看简历' })).toBeDisabled()
+  await visitor.close()
+})
+
 test('search preserves Chinese composition and distinguishes clearing the query from closing', async ({ page }) => {
   await page.goto('/about')
-  await expect(page.locator('.search-button')).toBeEnabled()
   await page.getByRole('button', { name: '查看简历' }).click()
   await page.keyboard.press('Control+k')
   const resume = page.getByRole('dialog', { name: '示例简历' })

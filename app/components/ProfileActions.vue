@@ -4,12 +4,14 @@ import { Download, FileText } from '@lucide/vue'
 defineProps<{ profile: Profile }>()
 const showResume = ref(false)
 const openResume = inject(previewResume, () => { showResume.value = true })
+const ready = ref(false)
+onMounted(() => { ready.value = true })
 </script>
 
 <template>
   <div class="contacts">
     <a v-if="profile.resume" :href="profile.resume" download><Download :size="16" />下载简历</a>
-    <button v-else-if="hasWebResume(profile)" aria-label="查看简历" aria-haspopup="dialog" :aria-expanded="showResume" @click="openResume">
+    <button v-else-if="hasWebResume(profile)" :disabled="!ready" aria-label="查看简历" aria-haspopup="dialog" :aria-expanded="showResume" @click="openResume">
       <FileText :size="16" />查看简历
     </button>
     <ProfileLinks />
