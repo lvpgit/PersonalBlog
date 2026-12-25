@@ -54,7 +54,7 @@ test('a phone reader can navigate chapters and wrap long code with storage disab
   }))
   await page.goto(sample)
   await expect(page.locator('.search-button')).toBeEnabled()
-  await expect(page.locator('.article-heading .artwork')).toBeHidden()
+  await expect(page.locator('.article-heading img, .article-heading .artwork')).toHaveCount(0)
   const menu = page.getByRole('button', { name: '目录', exact: true })
   await menu.click()
   await expect(menu).toHaveAttribute('aria-expanded', 'true')

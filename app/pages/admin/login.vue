@@ -72,23 +72,16 @@ async function enter() {
         </button>
       </form>
     </div>
-    <div class="art"><RibbonArt class="sculpture" /></div>
   </div>
 </template>
 
 <style scoped>
-.login { min-height: min(820px, calc(100svh - var(--bar))); display: grid; grid-template-columns: 46% 50%; align-items: center; justify-content: space-between; }
-h1 { font-size: clamp(36px, 4.5vw, 60px); margin: 16px 0 20px; }
+.login { --inner-width: 390px; min-height: min(760px, 100svh - var(--bar)); display: grid; align-content: center; }
+.welcome { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+h1 { font-size: clamp(33px, 4vw, 44px); margin: 12px 0 18px; }
 .eyebrow { font-size: 14px; letter-spacing: .12em; color: var(--accent); }
-form { width: min(100%, 380px); display: grid; gap: 18px; margin-top: 30px; text-align: left; }
+form { display: grid; gap: 18px; margin-top: 30px; text-align: left; }
 input { padding: 12px 15px; }
 .welcome button { margin-top: 6px; gap: 14px; padding: 13px 24px; font-size: 16px; }
 .welcome button:disabled { opacity: 1; background: var(--pale); color: var(--accent); font-variant-numeric: tabular-nums; }
-.art { position: relative; aspect-ratio: 1; }
-.sculpture { position: absolute; inset: 2%; }
-@media (max-width: 700px) {
-  .login { display: flex; min-height: auto; flex-direction: column-reverse; gap: 25px; }
-  .art { width: min(58%, 235px); }
-  .welcome { width: 100%; max-width: 380px; text-align: center; }
-}
 </style>

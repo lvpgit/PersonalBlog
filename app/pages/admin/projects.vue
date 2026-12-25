@@ -100,16 +100,18 @@ function move(from: number | undefined, to: number) {
           <button :disabled="saving || index === 0" :aria-label="'上移 ' + project.name" title="上移" @click="move(index, index - 1)"><ChevronUp :size="17" /></button>
           <button :disabled="saving || index === projects.length - 1" :aria-label="'下移 ' + project.name" title="下移" @click="move(index, index + 1)"><ChevronDown :size="17" /></button>
         </div>
-        <ProjectArt :project="project.id" :cover="project.cover" />
         <div class="details">
-          <h2>
-            <template v-if="project.hidden">{{ project.name }}</template>
-            <NuxtLink v-else :to="'/projects/' + project.id">{{ project.name }} <ArrowUpRight :size="15" /></NuxtLink>
-            <span v-if="project.hidden" class="private"><EyeOff :size="14" />已隐藏</span>
-            <span v-else-if="project.id === featured?.id"><Star :size="13" fill="currentColor" />代表项目</span>
-          </h2>
-          <p>{{ [project.title, project.status, records(project.id) + ' 篇记录'].filter(Boolean).join(' · ') }}</p>
-          <p v-if="project.stack.length" class="tech">{{ project.stack.join('  /  ') }}</p>
+          <img v-if="project.cover" :src="project.cover" loading="lazy" alt="">
+          <div>
+            <h2>
+              <template v-if="project.hidden">{{ project.name }}</template>
+              <NuxtLink v-else :to="'/projects/' + project.id">{{ project.name }} <ArrowUpRight :size="15" /></NuxtLink>
+              <span v-if="project.hidden" class="private"><EyeOff :size="14" />已隐藏</span>
+              <span v-else-if="project.id === featured?.id"><Star :size="13" fill="currentColor" />代表项目</span>
+            </h2>
+            <p>{{ [project.title, project.status, records(project.id) + ' 篇记录'].filter(Boolean).join(' · ') }}</p>
+            <p v-if="project.stack.length" class="tech">{{ project.stack.join('  /  ') }}</p>
+          </div>
         </div>
         <div class="row-actions">
           <button v-if="!project.hidden && project.id !== featured?.id" class="row-action" :disabled="saving"
@@ -145,7 +147,7 @@ function move(from: number | undefined, to: number) {
 </template>
 
 <style scoped>
-article { display: grid; grid-template-columns: 48px 122px minmax(0, 1fr) auto; gap: 21px; align-items: center; padding: 27px 22px 27px 15px; }
+article { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 21px; align-items: center; padding: 27px 22px 27px 15px; }
 article + article { border-top: 1px solid #e2eaf6; }
 article.moving { opacity: .45; }
 .before { box-shadow: inset 0 2px var(--accent); }
@@ -157,7 +159,9 @@ article.moving { opacity: .45; }
 .reorder button { display: grid; place-items: center; height: 30px; border-radius: 7px; }
 .reorder button:not(:disabled):hover { background: var(--pale); }
 .reorder button:disabled { opacity: .24; }
-.hidden .artwork { opacity: .55; filter: grayscale(.7); }
+.details { display: flex; align-items: center; gap: 20px; overflow-wrap: anywhere; }
+.details img { flex: none; width: 122px; aspect-ratio: 1.6; object-fit: cover; border-radius: 6px; }
+.hidden img { opacity: .55; filter: grayscale(.7); }
 h2, h2 span { display: flex; align-items: center; }
 h2 { gap: 5px 13px; flex-wrap: wrap; font-size: 21px; font-weight: 600; }
 h2 a { min-width: 0; }
@@ -167,22 +171,24 @@ h2 .private { color: var(--muted); }
 .details p { color: var(--secondary); font-size: 14px; margin-top: 4px; }
 .details .tech { color: var(--muted); font: 13px/1.6 var(--mono); white-space: pre-wrap; }
 @media (max-width: 990px) {
-  article { grid-template-columns: 48px 100px minmax(0, 1fr); gap: 10px 18px; padding-block: 22px 12px; }
-  .row-actions { grid-column: 3; justify-self: start; margin-left: -8px; flex-wrap: wrap; justify-content: flex-start; }
+  .details img { width: 100px; }
+  article { grid-template-columns: 48px minmax(0, 1fr); gap: 10px 18px; padding-block: 22px 12px; }
+  .row-actions { grid-column: 2; justify-self: start; margin-left: -8px; flex-wrap: wrap; justify-content: flex-start; }
 }
 @media (max-width: 700px) {
-  article { grid-template-columns: 78px minmax(0, 1fr) 30px; gap: 12px; padding: 17px 13px 10px; }
+  .details { gap: 12px; }
+  .details img { width: 78px; }
+  article { grid-template-columns: minmax(0, 1fr) 30px; gap: 12px; padding: 17px 13px 10px; }
   .drag-tip, .grip { display: none; }
-  .reorder { grid-column: 3; grid-row: 1; grid-template-columns: 1fr; }
+  .reorder { grid-column: 2; grid-row: 1; grid-template-columns: 1fr; }
   .reorder button { height: 36px; }
   .row-actions { grid-column: 1 / -1; justify-content: flex-end; justify-self: stretch; margin-left: 0; }
   h2 { font-size: 19px; }
   .details p, .details .tech { font-size: 13px; }
 }
 @media (max-width: 420px) {
-  article { grid-template-columns: minmax(0, 1fr) 30px; gap: 7px; }
-  .artwork { display: none; }
-  .reorder { grid-column: 2; }
+  article { gap: 7px; }
+  .details img { display: none; }
   .row-actions { justify-content: space-between; }
   .row-action { padding-inline: 3px; gap: 4px; }
 }

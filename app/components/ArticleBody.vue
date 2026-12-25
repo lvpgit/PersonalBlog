@@ -57,7 +57,6 @@ async function contentAction(event: MouseEvent) {
 <template>
   <article :class="{ 'draft-preview': preview }">
     <header class="article-heading">
-      <ProjectArt v-if="project && !preview && !project.cover" :project="project.id" icon />
       <h1>{{ post.title || '未命名文章' }}</h1>
       <div class="meta">
         <time class="numerals" :datetime="post.date">{{ post.date.replaceAll('-', '.') }}</time>
@@ -81,8 +80,7 @@ async function contentAction(event: MouseEvent) {
 
 <style scoped>
 article { min-width: 0; overflow-wrap: anywhere; }
-.article-heading { display: flow-root; padding-bottom: 31px; margin-bottom: 38px; border-bottom: 1px solid var(--rule, var(--line)); }
-.article-heading .artwork { --art-stroke: .65; float: right; width: 84px; margin: 6px 6% 0 36px; }
+.article-heading { padding-bottom: 31px; margin-bottom: 38px; border-bottom: 1px solid var(--rule, var(--line)); }
 h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; text-wrap: balance; }
 .meta, .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--muted); font-size: 13.5px; }
 .meta { margin-top: 18px; }
@@ -92,9 +90,6 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .meta a:hover, .tags a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .article-heading p { color: var(--secondary); font: 500 16px/1.9 var(--serif); margin-top: 16px; max-width: 42em; text-wrap: pretty; }
 .tags { margin-top: 42px; }
-@media (max-width: 1000px) {
-  .article-heading .artwork { display: none; }
-}
 @media (max-width: 760px) {
   .meta { font-size: 12px; gap: 4px 11px; margin-top: 13px; }
   .meta time { font-size: 13px; }

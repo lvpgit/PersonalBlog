@@ -142,7 +142,7 @@ test('resume files follow the saved profile and experiences keep their edited or
   await expect(reader.getByRole('button', { name: '查看简历' })).toHaveCount(0)
   await expect(reader.locator('.history h2')).toHaveText(['教育背景'])
   await expect(reader.locator('.skills li')).toHaveText(longSkill)
-  await expect(reader.locator('.portrait .illustration')).toHaveCount(0)
+  await expect(reader.locator('.portrait .lead img')).toHaveCount(1)
   await expect(reader.locator('.timeline h3')).toHaveText(['计算机科学', '软件工程'])
   await expect(reader.getByRole('img', { name: /的头像/ })).toHaveAttribute('src', avatar)
   await expect(reader.getByRole('link', { name: '下载简历' })).toHaveAttribute('href', file)

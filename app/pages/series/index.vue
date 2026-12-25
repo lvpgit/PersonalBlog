@@ -10,7 +10,7 @@ usePublicHead(() => ({ path: '/series', title: '技术专栏', description, noin
   <div class="inner bookshelf">
     <PageHeading title="技术专栏" :description="series.length ? description : ''" />
     <NuxtLink v-for="(item, index) in series" :key="item.id" class="entry" :to="'/series/' + item.id">
-      <SeriesMark :number="index + 1" />
+      <span class="number numerals" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
       <div class="copy">
         <h2>{{ item.name }}</h2>
         <p v-if="item.summary">{{ item.summary }}</p>
@@ -29,10 +29,9 @@ usePublicHead(() => ({ path: '/series', title: '技术专栏', description, noin
   gap: 4.6%; padding: 32px 4px; border-top: 1px solid var(--line);
 }
 .entry:last-child { border-bottom: 1px solid var(--line); }
-.entry:nth-of-type(even) .volume { color: var(--rill); }
-.entry > svg, .volume { transition: transform .25s var(--ease); }
+.number { font-size: 27px; color: var(--folio); align-self: start; line-height: 1.25; }
+.entry > svg { transition: transform .25s var(--ease); }
 .entry:hover > svg { transform: translateX(4px); }
-.entry:hover .volume { transform: translateY(-3px); }
 h2 { font-size: clamp(21px, 2vw, 26px); }
 p { margin-top: 9px; color: var(--secondary); font-size: 15px; line-height: 1.85; }
 .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 16px; margin-top: 12px; color: var(--muted); font-size: 13px; }
@@ -41,6 +40,7 @@ p { margin-top: 9px; color: var(--secondary); font-size: 15px; line-height: 1.85
 time { font-size: 15px; }
 @media (max-width: 650px) {
   .entry { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 24px 0; gap: 15px; }
+  .number { font-size: 21px; }
   .entry > svg { display: none; }
   .meta { gap: 2px 9px; font-size: 12px; }
   .meta span::before { width: 10px; margin-right: 4px; }

@@ -19,15 +19,15 @@ test.describe('server-rendered sharing metadata', () => {
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', origin + article)
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'article')
     await expect(page.locator('meta[property="article:published_time"]')).toHaveAttribute('content', post.date)
-    const cover = (await page.locator('meta[property="og:image"]').getAttribute('content'))!
-    expect(new URL(cover).origin).toBe(origin)
-    expect((await request.get(new URL(cover).pathname)).headers()['content-type']).toMatch(/^image\//)
-    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', cover)
+    const images = page.locator('meta[property^="og:image"], meta[name^="twitter:image"]')
+    await expect(images).toHaveCount(0)
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary')
 
     for (const path of ['/', '/about', '/articles', '/archive', '/projects', project]) {
       await page.goto(path)
       await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + path)
       await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'website')
+      await expect(images).toHaveCount(0)
       await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'index, follow')
     }
   })
@@ -45,22 +45,19 @@ test.describe('server-rendered sharing metadata', () => {
   })
 })
 
-test('public pages request only their own illustrations and use compressed styles', async ({ page, request }) => {
+test('default pages and the theme picker need no decorative assets and still use compressed styles', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const images: string[] = []
   page.on('request', req => {
-    if (/\/(landscape|writing-desk).*\.webp$/.test(req.url())) images.push(req.url())
+    if (/\/(landscape|writing-desk|ribbon).*\.(webp|png)$/.test(req.url())) images.push(req.url())
   })
-  for (const path of [article, project]) {
-    await page.goto(path, { waitUntil: 'networkidle' })
+  for (const path of [article, project, '/about', '/projects', '/admin/login', '/']) {
+    await page.goto(path)
+    await expect(page.locator('link[rel=preload][as=image]')).toHaveCount(0)
   }
+  await page.locator('.theme-toggle').click()
+  await expect(page.locator('.theme-choice').first()).toBeVisible()
   expect(images).toEqual([])
-
-  await page.goto('/', { waitUntil: 'networkidle' })
-  const src = await page.locator('.opening .illustration').evaluate((img: HTMLImageElement) => img.currentSrc)
-  await expect(page.locator('link[rel=preload][as=image]')).toHaveAttribute('imagesrcset', /landscape-small/)
-  expect(src).toContain('landscape-small')
-  expect(images).toEqual([src])
 
   const css = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
   for (const encoding of ['br', 'gzip']) {

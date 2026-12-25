@@ -22,6 +22,7 @@ test('an empty blog serves site details without a sample identity or author link
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow')
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', page.url())
     await expect(page.locator('.sample, .contacts, .panels, .history, .tools, a[href^="/admin"]')).toHaveCount(0)
+    await expect(page.locator('main img, meta[property="og:image"]')).toHaveCount(0)
     if (path === '/' || path === '/about') {
       await expect(page.locator('h1')).toHaveText(data.site.name)
       await expect(page.locator('.summary')).toHaveText(data.site.description)
@@ -85,7 +86,7 @@ test('only public sections appear as the first project, article and profile are 
   await guest.goto('/')
   await expect(guest.locator('.panels section')).toHaveCount(1)
   await expect(guest.locator('.spotlight')).toContainText(project.name)
-  await expect(guest.locator('link[rel=preload][imagesrcset*="landscape"]')).toHaveCount(0)
+  await expect(guest.locator('.spotlight img')).toHaveAttribute('src', cover)
   await guest.locator('.spotlight').click()
   await expect(guest.locator('.stack')).toContainText('Go · SQLite')
   await expect(guest.locator('#log')).toHaveCount(0)
@@ -94,6 +95,8 @@ test('only public sections appear as the first project, article and profile are 
   await put('articles', { article: record, publish: true })
   await guest.goto('/articles/index')
   await expect(guest.locator('meta[property="og:image"]')).toHaveAttribute('content', new URL(cover, guest.url()).href)
+  await expect(guest.locator('meta[name="twitter:image"]')).toHaveAttribute('content', new URL(cover, guest.url()).href)
+  await expect(guest.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
   await expect(guest.locator('meta[property="og:title"]')).toHaveAttribute('content', record.title)
   await expect(guest.locator('meta[name=description]')).toHaveAttribute('content', '先看 索引，再看 Map。')
 

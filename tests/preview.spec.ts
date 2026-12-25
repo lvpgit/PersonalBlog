@@ -27,7 +27,7 @@ test('reader follows the homepage, article chapters, project, tags and archive',
   await expect(page.locator('article h1')).toHaveText('从零写一个全文搜索引擎')
   await expect(page.locator('article h1')).toHaveCSS('font-family', /Noto Serif SC/)
   await expect(page.locator('.prose')).toHaveCSS('font-family', /Noto Serif SC/)
-  await expect(page.locator('.article-heading .artwork svg')).toBeVisible()
+  await expect(page.locator('.article-heading img, .article-heading .artwork')).toHaveCount(0)
   const guide = (await page.locator('.reader-guide').boundingBox())!
   const prose = (await page.locator('.prose').boundingBox())!
   expect(guide.x + guide.width).toBeLessThan(prose.x)
@@ -101,18 +101,21 @@ test('homepage puts articles and public projects first, with the profile and res
   await expect(page.locator('.contacts, .skills, a[download]')).toHaveCount(0)
   await expect(page.locator('.headline h2')).toHaveCSS('font-family', /Noto Serif SC/)
   await expect(page.locator('.headline p')).toHaveCSS('font-family', /Noto Serif SC/)
-  await expect(page.locator('.opening .illustration')).toHaveAttribute('src', /landscape.*\.webp/)
+  await expect(page.locator('.opening img, .projects .artwork')).toHaveCount(0)
   await expect(page.locator('.recent .entry')).toHaveCount(3)
   expect(new Set(await page.locator('.entry').evaluateAll(links => links.map(a => a.getAttribute('href')))).size).toBe(4)
   await expect(page.locator('.spotlight h3')).toContainText('全文搜索')
-  await expect(page.locator('.spotlight .artwork svg')).toBeVisible()
+  await expect(page.locator('.spotlight img')).toHaveCount(0)
   await expect(page.locator('.projects .other h3')).toHaveText([/Folio/, /Rill/])
   await expect(page.getByRole('link', { name: '全部项目' })).toHaveAttribute('href', '/projects')
   await page.locator('.topbar a[href="/about"]:visible').click()
   await expect(page).toHaveURL('/about')
   await expect(page.locator('h1')).toHaveText('林舟')
   await expect(page.locator('.identity span')).toHaveText('后端开发方向')
-  await expect(page.locator('.portrait .illustration')).toHaveAttribute('src', /writing-desk.*\.webp/)
+  await expect(page.locator('.portrait .lead img')).toHaveCount(0)
+  const identity = (await page.locator('.portrait .identity').boundingBox())!
+  const intro = (await page.locator('.portrait .summary').boundingBox())!
+  expect(intro.x).toBeGreaterThan(identity.x + identity.width)
   await expect(page.locator('.work .project-meta').first()).toContainText('独立开发')
   await expect(page.locator('.entry')).toHaveCount(3)
   const resume = page.getByRole('button', { name: '查看简历' })
@@ -129,6 +132,8 @@ test('homepage puts articles and public projects first, with the profile and res
   await expect(dialog).toHaveCount(0)
   await expect(resume).toBeFocused()
   await page.setViewportSize({ width: 390, height: 740 })
+  const mobileName = (await page.locator('.portrait .identity').boundingBox())!
+  expect((await page.locator('.portrait .summary').boundingBox())!.y).toBeGreaterThan(mobileName.y + mobileName.height)
   await page.getByRole('button', { name: '查看简历' }).click()
   await dialog.getByRole('button', { name: '打印简历' }).scrollIntoViewIfNeeded()
   await expect(dialog.getByRole('button', { name: '关闭' })).toBeInViewport()
@@ -147,17 +152,19 @@ test('homepage reflows through desktop, tablet and phone breakpoints', async ({ 
     const entries = page.locator('.entry:visible')
     await expect(entries).toHaveCount(4)
     const lead = (await entries.first().boundingBox())!
-    const art = (await page.locator('.opening .illustration').boundingBox())!
+    const title = (await page.locator('#lead-title').boundingBox())!
+    const summary = (await page.locator('.synopsis').boundingBox())!
     const firstRow = (await entries.nth(1).boundingBox())!
     expect(firstRow.y).toBeGreaterThan(lead.y + lead.height)
-    expect(firstRow.y).toBeGreaterThan(art.y + art.height)
     const last = (await entries.last().boundingBox())!
     const project = (await page.locator('.spotlight').boundingBox())!
     if (phone) {
-      expect(art.y).toBeGreaterThanOrEqual(lead.y + lead.height)
+      expect(summary.y).toBeGreaterThan(title.y + title.height)
       expect(project.y).toBeGreaterThan(last.y + last.height)
       await expect(page.locator('.quick-about')).toBeVisible()
     } else {
+      expect(summary.x).toBeCloseTo(project.x, 0)
+      expect(title.x).toBeCloseTo(firstRow.x, 0)
       expect(project.x).toBeGreaterThan(last.x + last.width)
       expect(project.y).toBeCloseTo(firstRow.y, 0)
       await expect(page.locator('#project-title')).toBeInViewport()
@@ -444,10 +451,10 @@ test('new projects can be created on a phone and start a preselected article', a
   const example = page.locator('.work .project-row').filter({ hasText: 'Pocket' })
   await expect(example).toBeVisible()
   await checkWidth(page)
+  await expect(example.locator('img, .artwork')).toHaveCount(0)
   const rowBox = (await example.boundingBox())!
-  const artwork = (await example.locator('.artwork').boundingBox())!
-  expect(artwork.y).toBeGreaterThanOrEqual(rowBox.y)
-  expect(artwork.y + artwork.height).toBeLessThanOrEqual(rowBox.y + rowBox.height)
+  const heading = (await example.locator('h3').boundingBox())!
+  expect(heading.x).toBeCloseTo(rowBox.x, 0)
 })
 
 test('profile replaces samples for other browsers and hides blank contacts', async ({ page, browser, baseURL }) => {

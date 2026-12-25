@@ -14,7 +14,7 @@ const { projects, featured } = usePortfolio()
   <div class="inner">
     <PageHeading title="项目" :description="projects.length ? description : ''" />
     <NuxtLink v-for="p in projects" :key="p.id" class="work" :to="'/projects/' + p.id">
-      <ProjectArt :project="p.id" :cover="p.cover" />
+      <img v-if="p.cover" :src="p.cover" loading="lazy" alt="">
       <div>
         <div class="meta">
           <strong v-if="p.id === featured?.id">代表项目</strong>{{ p.status }}
@@ -31,11 +31,12 @@ const { projects, featured } = usePortfolio()
 </template>
 
 <style scoped>
-.work { display: grid; grid-template-columns: 18% minmax(0, 1fr) auto; align-items: center; gap: 4.2%; border-top: 1px solid var(--line); padding: 29px 0; }
+.work { display: flex; align-items: center; gap: 4.2%; border-top: 1px solid var(--line); padding: 29px 0; }
 .work:last-child { border-bottom: 1px solid var(--line); }
 .meta { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; }
 .meta strong { color: var(--accent); font-weight: 500; margin-right: 13px; }
-.work > div { min-width: 0; }
+.work > div { flex: 1; min-width: 0; }
+img { width: 18%; aspect-ratio: 1.6; object-fit: cover; border-radius: 6px; }
 .meta span { margin: 0 4px; }
 h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 15px; margin: 6px 0 10px;
   font-size: 25px; letter-spacing: -.02em; }
@@ -47,7 +48,7 @@ p { color: var(--secondary); font-size: 15px; line-height: 1.85; }
 @media (max-width: 700px) {
   .work { display: block; padding: 26px 0; }
   .work::after { content: ''; display: block; clear: both; }
-  .artwork { float: right; width: 30%; aspect-ratio: 1.2; max-width: 122px; margin: 0 0 15px 14px; }
+  img { float: right; width: 30%; aspect-ratio: 1.2; max-width: 122px; margin: 0 0 15px 14px; }
   .arrow { display: none; }
   h2 { flex-direction: column; align-items: flex-start; font-size: 22px; }
   h2 span { font-size: 15px; }

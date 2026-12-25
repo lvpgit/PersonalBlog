@@ -121,7 +121,6 @@ onMounted(() => {
 .reading :deep(.prose [id]) { scroll-margin-top: 32px; }
 footer { max-width: var(--reading-width); margin: 28px 0 0 auto; border-top: 1px solid var(--line); padding-top: 24px; }
 .reading.focused { max-width: var(--reading-width); }
-.focused :deep(.article-heading .artwork) { display: none; }
 .focused #reading-actions { display: none; }
 :global(.public-site:has(.reading.focused) > :is(.topbar, .bottom)) { display: none; }
 :global(.public-site:has(.reading.focused)) { background: var(--paper); }

@@ -107,10 +107,10 @@ aside { min-width: 0; }
 .tab { margin-left: 13px; width: fit-content; max-width: calc(100% - 26px); gap: 9px; padding: 7px 18px; background: #f8fbff; border-radius: 9px 9px 0 0; color: var(--secondary); font-size: 13px; }
 .tab span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .tab img, strong img { flex-shrink: 0; }
-.cover { min-height: 156px; padding: 28px 24px; overflow-wrap: anywhere; background: #f8fbfe url('~/assets/landscape.webp') no-repeat right center / 50% auto; background-blend-mode: multiply; }
-strong { width: 72%; gap: 10px; font: 700 24px/1.4 var(--serif); color: #172f42; }
+.cover { padding: 26px 24px; overflow-wrap: anywhere; background: #f8fbfe; }
+strong { gap: 10px; font: 700 24px/1.4 var(--serif); color: #172f42; }
 strong span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cover p { width: 57%; text-wrap: pretty; font: 500 15px/1.85 var(--serif); color: var(--secondary); margin-top: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cover p { text-wrap: pretty; font: 500 15px/1.85 var(--serif); color: var(--secondary); margin-top: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .account { margin-top: 37px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 dl { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 12px 25px; font-size: 14px; margin-block: 20px; }
@@ -120,7 +120,6 @@ dd { overflow-wrap: anywhere; }
   .columns { grid-template-columns: minmax(0, 1fr); gap: 35px; }
   aside { display: grid; grid-template-columns: 1fr; }
   .account { grid-row: 1; margin: 0 0 32px; }
-  .cover { min-height: 175px; background-size: min(50%, 285px) auto; }
 }
 @media (max-width: 560px) {
   .pair { grid-template-columns: 1fr; }

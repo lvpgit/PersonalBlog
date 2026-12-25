@@ -63,14 +63,14 @@ function leave(event: FocusEvent) {
 .miniature :is(span, .caret) { display: none; }
 .theme-panel {
   --focus: var(--accent);
-  position: fixed; inset: auto; margin: 0; width: min(318px, 100vw - 20px); padding: 13px;
+  position: fixed; inset: auto; margin: 0; width: min(284px, 100vw - 20px); padding: 10px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 14px 44px var(--shadow);
 }
 .theme-panel:popover-open { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; animation: reveal .16s var(--ease); }
 @keyframes reveal { from { opacity: .5; transform: translateY(-4px); } }
 .theme-choice {
-  position: relative; display: flex; justify-content: space-between; align-items: flex-start; height: 86px;
-  padding: 10px 11px; border-radius: 6px; overflow: hidden; isolation: isolate; background: var(--paper);
+  position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 51px;
+  padding: 10px 14px; border-radius: 6px; background: var(--paper);
   color: var(--ink); font: 650 15px/1.3 var(--serif); letter-spacing: .08em;
 }
 .theme-choice::after { content: ''; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); border-radius: inherit; }
@@ -78,13 +78,6 @@ function leave(event: FocusEvent) {
 .theme-choice:focus-visible { outline-color: var(--focus); outline-offset: 2px; }
 .theme-choice[aria-pressed=true]::after { border: 2px solid var(--accent); }
 .theme-choice svg { color: var(--accent); margin-top: 1px; }
-/* 只在菜单打开时加载缩略图，避免进入文章就下载首页插画。 */
-.theme-panel:popover-open .theme-choice::before {
-  content: ''; position: absolute; inset: auto 0 0; aspect-ratio: 1983 / 793; z-index: -1;
-  background: url('~/assets/landscape-small.webp') center/cover;
-  filter: var(--scene); mix-blend-mode: var(--blend); transform-origin: bottom right; transition: transform .3s var(--ease);
-}
-@media (hover:hover) { .theme-panel:popover-open .theme-choice:hover::before { transform: scale(1.06); } }
 @container (max-width: 450px) {
   .theme-picker:not(.miniature) { margin-left: 0; }
   .theme-toggle { width: 42px; }

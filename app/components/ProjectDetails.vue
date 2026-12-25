@@ -59,9 +59,8 @@ watch(chapters, markChapter, { flush: 'post' })
       <NuxtLink class="back" to="/projects"><ArrowLeft :size="17" />全部项目</NuxtLink>
       <slot />
     </template>
-    <template #art>
-      <SearchDiagram v-if="project.searchDemo" class="intersection" />
-      <ProjectArt v-else class="symbol" :project="project.id" />
+    <template v-if="project.searchDemo" #diagram>
+      <SearchDiagram class="intersection" />
     </template>
     <template #kicker>
       <div class="meta">
@@ -158,7 +157,6 @@ watch(chapters, markChapter, { flush: 'post' })
 </template>
 
 <style scoped>
-.symbol { justify-self: center; width: 82%; --art-background: none; }
 .intersection { width: 100%; max-width: 495px; justify-self: center; }
 .meta, .stack { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px; overflow-wrap: anywhere; }
 .meta span:first-child { display: flex; align-items: center; gap: 10px; }
@@ -215,8 +213,7 @@ code { font: 15px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhe
   .chapters p { font-size: 16px; }
 }
 @media (max-width: 760px) {
-  .symbol, .intersection { width: 100%; max-width: 420px; align-self: center; }
-  .symbol { max-width: 270px; }
+  .intersection { width: 100%; max-width: 420px; align-self: center; }
   .highlight { margin: -9px 0 25px; }
   .metrics { grid-auto-flow: row; margin: 16px 0; gap: 12px; }
   .metrics > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: baseline; gap: 4px 12px; }

@@ -1,5 +1,3 @@
-import defaultImage from '~/assets/landscape.webp'
-
 interface PublicPage {
   path: string
   title?: string
@@ -30,8 +28,8 @@ export function usePublicHead(read: () => PublicPage | null | undefined) {
     const { name, headline } = site.value
     const title = current.title || name + ' · ' + headline
     const description = current.description?.trim() || site.value.description || headline
-    const image = new URL(current.image || defaultImage, origin).href
-    const alt = current.image ? current.imageAlt || title : '青山、薄雾与湖上的小舟'
+    const image = current.image && new URL(current.image, origin).href
+    const alt = current.imageAlt || title
     const published = current.published
     return {
       title: current.title,
@@ -48,14 +46,16 @@ export function usePublicHead(read: () => PublicPage | null | undefined) {
         { property: 'og:url', content: url.value },
         { property: 'og:title', content: title },
         { property: 'og:description', content: description },
-        { property: 'og:image', content: image },
-        { property: 'og:image:alt', content: alt },
         ...(published ? [{ property: 'article:published_time', content: published }] : []),
-        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'twitter:card', content: image ? 'summary_large_image' : 'summary' },
         { name: 'twitter:title', content: title },
         { name: 'twitter:description', content: description },
-        { name: 'twitter:image', content: image },
-        { name: 'twitter:image:alt', content: alt },
+        ...(image ? [
+          { property: 'og:image', content: image },
+          { property: 'og:image:alt', content: alt },
+          { name: 'twitter:image', content: image },
+          { name: 'twitter:image:alt', content: alt },
+        ] : []),
       ],
     }
   })
