@@ -56,7 +56,7 @@ export interface ArticlePage {
 export type StudioStatus = 'all' | 'draft' | 'scheduled' | 'published' | 'withdrawn' | 'trash'
 
 export interface StudioPage {
-  items: Entry<ArticleSummary>[]
+  items: Entry<ArticleSummary & { views?: number }>[]
   total: number
   page: number
   pageSize: number

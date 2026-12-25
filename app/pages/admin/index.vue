@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ArrowUpRight, Clock3, FileDown, FileUp, History, PenLine, Pin, PinOff, Plus, RotateCcw, Search, Star, StarOff, Trash2, Undo2, X } from '@lucide/vue'
+import { ArrowUpRight, Clock3, Eye, FileDown, FileUp, History, PenLine, Pin, PinOff, Plus, RotateCcw, Search, Star, StarOff, Trash2, Undo2, X } from '@lucide/vue'
 import { downloadMarkdown } from '~/utils/markdownFile'
 import type { ArticleSummary, Entry, StudioPage, StudioStatus } from '~/utils/notebook'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '文章管理' })
-const { managed: projects, managedById } = usePortfolio()
+const { managed: projects, managedById, statsEnabled } = usePortfolio()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
 const tabs = { all: '全部', draft: '草稿', scheduled: '已定时', published: '已发布', withdrawn: '已撤回', trash: '回收站' }
@@ -65,11 +65,12 @@ const shown = computed(() => (feed.value?.tab === tab.value ? feed.value.items :
   const collection = series.value.find(s => s.id === post.seriesId)
   const hidden = managedById(published?.project)?.hidden
   const live = published && !published.withdrawn
+  const views = statsEnabled.value || published?.views ? published?.views : undefined
   const state = !published ? '草稿' : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
   const date = new Date(post.purgeAt ?? entry.changedAt)
   const day = localDate(date).replaceAll('-', '.')
   const displayDate = post.purgeAt ? day + ' ' + date.toTimeString().slice(0, 5) : day
-  return { ...entry, post, group, collection, live, hidden, state, date: date.toISOString(), displayDate }
+  return { ...entry, post, group, collection, live, hidden, state, views, date: date.toISOString(), displayDate }
 }))
 
 const nextPublication = computed(() => {
@@ -215,7 +216,10 @@ async function apply(item: Item, action: keyof typeof labels) {
           <p v-if="item.post.purgeAt && item.published && item.post.title !== item.published.title" class="published-title">
             原发布稿 · {{ item.published.title }}
           </p>
-          <div v-if="item.collection || item.post.tags.length" class="tags">
+          <div v-if="item.views != null || item.collection || item.post.tags.length" class="tags">
+            <span v-if="item.views != null" class="views" :title="'发布版累计浏览 ' + item.views.toLocaleString() + ' 次'">
+              <Eye :size="14" aria-hidden="true" />{{ visitCount(item.views) }} 次浏览
+            </span>
             <button v-if="item.collection" class="series" @click="seriesId = item.collection.id">{{ item.collection.name }}</button>
             <button v-for="label in item.post.tags" :key="label" @click="tag = label">#{{ label }}</button>
           </div>
@@ -321,6 +325,7 @@ time span { display: none; }
 .post-info h2 svg { color: #285bde; }
 .post-info h2 svg[aria-label=精选] { color: #dc8a26; }
 .tags { flex-wrap: wrap; gap: 0 13px; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.views { display: inline-flex; gap: 5px; align-items: center; font-variant-numeric: tabular-nums; }
 .tags .series { color: var(--accent); }
 .tags button { text-align: left; overflow-wrap: anywhere; min-width: 0; }
 .group, time, .state { font-size: 13px; color: var(--muted); }

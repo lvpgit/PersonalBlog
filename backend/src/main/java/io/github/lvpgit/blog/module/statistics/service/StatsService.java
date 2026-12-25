@@ -8,7 +8,10 @@ import io.github.lvpgit.blog.module.statistics.dto.StatsOverview;
 import io.github.lvpgit.blog.module.statistics.mapper.StatsMapper;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,12 +19,14 @@ import static io.github.lvpgit.blog.common.exception.ContentException.Reason.INV
 
 @Service
 public class StatsService {
-    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private final StatsMapper stats;
+    private final DailyVisitors visitors;
     private final boolean enabled;
 
-    public StatsService(StatsMapper stats, @Value("${blog.stats-enabled}") boolean enabled) {
+    public StatsService(StatsMapper stats, DailyVisitors visitors, @Value("${blog.stats-enabled}") boolean enabled) {
         this.stats = stats;
+        this.visitors = visitors;
         this.enabled = enabled;
     }
 
@@ -29,13 +34,27 @@ public class StatsService {
         return enabled;
     }
 
-    public void view(String path) {
-        if (!enabled) return;
+    @EventListener(ApplicationReadyEvent.class)
+    @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Shanghai")
+    public void startDay() {
+        if (enabled) stats.startDay(LocalDate.now(ZONE));
+    }
+
+    // 只向有效访问确认去重日期，后续浏览无需再发送编号。
+    public LocalDate view(String path, String visitor) {
+        if (!enabled) return null;
         var today = LocalDate.now(ZONE);
-        if (path.startsWith("/articles/")) stats.article(today, path.substring("/articles/".length()));
-        else if (path.startsWith("/projects/")) stats.project(today, path.substring("/projects/".length()));
-        else if (path.startsWith("/series/")) stats.series(today, path.substring("/series/".length()));
-        else stats.increment(today, path);
+        // 详情不存在或不公开时，INSERT SELECT 影响零行，也不能登记新访客。
+        if (recordView(today, path) == 0 || visitor == null) return null;
+        if (visitors.firstVisit(today, visitor)) stats.increment(today, "visitors");
+        return today;
+    }
+
+    private int recordView(LocalDate date, String path) {
+        if (path.startsWith("/articles/")) return stats.article(date, path.substring("/articles/".length()));
+        if (path.startsWith("/projects/")) return stats.project(date, path.substring("/projects/".length()));
+        if (path.startsWith("/series/")) return stats.series(date, path.substring("/series/".length()));
+        return stats.increment(date, path);
     }
 
     public void download() {
@@ -55,7 +74,7 @@ public class StatsService {
         var start = today.minusDays(days - 1);
         var daily = stats.daily(start, today);
         var trend = start.datesUntil(today.plusDays(1))
-                .map(date -> daily.getOrDefault(date, new StatsOverview.Day(date, 0, 0, 0)))
+                .map(date -> daily.getOrDefault(date, new StatsOverview.Day(date, 0, 0, 0, null)))
                 .toList();
         return new StatsOverview(stats.totalViews(), trend, stats.articles(start, today), stats.projects(start, today));
     }

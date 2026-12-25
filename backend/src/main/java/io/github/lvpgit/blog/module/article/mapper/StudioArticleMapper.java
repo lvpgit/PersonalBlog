@@ -66,7 +66,10 @@ public interface StudioArticleMapper {
     @Select("""
             <script>
             SELECT a.id, a.draft, a.title, a.post_date, a.summary, a.tags, a.project, a.series_id,
-                   a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn, a.purge_at, a.scheduled_at
+                   a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn, a.purge_at, a.scheduled_at,
+                   CASE WHEN NOT a.draft THEN (
+                       SELECT COALESCE(SUM(hits), 0) FROM daily_stats WHERE path = CONCAT('/articles/', a.id)
+                   ) END AS views
             FROM article a JOIN (
                 <choose>
                     <when test="filter.status == 'all' and !filter.filtered()">

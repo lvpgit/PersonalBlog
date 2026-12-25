@@ -79,4 +79,5 @@ jobs:
           docker pull redis:8.2.6
       - run: npm run test:sessions
       - run: npm run test:schedule
+      - run: npm run test:stats
       - run: npm run test:monitor

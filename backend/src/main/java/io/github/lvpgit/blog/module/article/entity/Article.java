@@ -40,6 +40,9 @@ public class Article {
     @TableField(exist = false)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public String snippet;
+    @TableField(exist = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public Long views;
     @NotNull @Size(max = 32)
     @TableField(typeHandler = Jackson3TypeHandler.class)
     public List<@Size(max = 64) String> tags = List.of();

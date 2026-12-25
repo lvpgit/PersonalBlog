@@ -16,7 +16,7 @@
 - **草稿保护**　无标题或离线时在本机暂存。联网后自动同步有标题的草稿。多端编辑冲突时，可对比差异、选择保留的版本或另存为新文章。
 - **技术文章排版**　可插入 Mermaid 图表、行内或独立公式和五种提示块。读者可放大图表、查看和复制源码。
 - **发布前预览与检查**　按电脑或手机布局预览未发布的文章，试用四种阅读配色。发布前检查摘要、图片、Mermaid 图表、数学公式和公开范围。点击问题可定位到 Markdown 原文。
-- **数据概览**　作者可在写作台查看近 7 天或 30 天的浏览趋势、文章和项目排行、关于页浏览量与简历下载次数。按天汇总，不保存访客 IP 或个人标识。
+- **数据概览**　作者可查看近 7 天或 30 天的浏览量、每日独立访客、日均访客、文章和项目排行、关于页浏览量与简历下载次数。文章管理列表另有单篇累计浏览量。
 
 ## 技术栈
 
@@ -72,7 +72,7 @@ npm run dev
 | --- | --- |
 | `MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD` | 博客数据库名称和连接凭据 |
 | `MYSQL_ROOT_PASSWORD`、`MYSQL_PORT` | MySQL 的 root 密码和本机映射端口，默认端口为 `13316` |
-| `REDIS_PORT`、`REDIS_PASSWORD` | 会话和登录限流共用的 Redis 端口和密码，默认端口为 `16379`，密码由初始化脚本随机生成 |
+| `REDIS_PORT`、`REDIS_PASSWORD` | 会话、登录限流与当日访客去重共用的 Redis 端口和密码，默认端口为 `16379`，密码由初始化脚本随机生成 |
 | `BLOG_ADMIN_USERNAME`、`BLOG_ADMIN_PASSWORD` | 仅在首次创建管理员账号时使用，之后以数据库中的账号为准 |
 | `BLOG_SEED_SAMPLES` | 控制初始示例内容，默认模板设为 `true` |
 | `BLOG_UPLOADS` | 图片和简历存储目录，默认为 `.data/uploads` |
@@ -84,6 +84,15 @@ npm run dev
 | `NUXT_PUBLIC_INDEXABLE` | 是否开放搜索引擎收录，默认为 `false` |
 
 正式上线时，将 `NUXT_PUBLIC_SITE_URL` 设为自己的站点地址（含协议，不含路径），确认公开内容后再设置 `NUXT_PUBLIC_INDEXABLE=true` 并重启 Nuxt。开发模式或站点地址留空时，全站禁止收录。开放收录后，`/robots.txt` 会指向自动生成的 `/sitemap.xml`。写作台、404 页面和文章筛选结果仍保留禁止收录的标记。
+
+### 访问统计
+
+统计默认关闭。设置 `BLOG_STATS_ENABLED=true` 并重启后端，用 `npm run build` 和 `npm run preview` 启动前端后，可在[数据概览](http://127.0.0.1:3000/admin/stats)查看。Nuxt 开发模式、写作台和文章预览页均不上报浏览量。登录作者的浏览也不计入。
+
+- **浏览量（PV）** 打开或刷新一个可见的公开页面记一次，切换筛选和跳转章节不重复计数。简历下载单列。
+- **独立访客（UV）** 同一浏览器按北京时间每天记一次。日均值包含今天和已采集的零访客日，跳过没有采集的日期。换设备或清除存储可能重复计数，禁用本地存储时只记 PV。
+
+浏览器首次上报使用随机编号，收到确认后只保留当天日期。Redis 去重标记在北京时间次日零点过期，MySQL 直接累加汇总值。统计不保存 IP、设备指纹、搜索词或访问来源。
 
 ### 保存与恢复草稿
 
@@ -115,7 +124,7 @@ Spring Session 将会话保存在 Redis。连接同一套 MySQL 和 Redis 的后
 
 同一账号在最近 5 分钟内登录失败 5 次后，需等 60 秒再试。所有实例共享计数和剩余等待时间。第 5 次失败标为「登录失败 · 触发限流」。等待期间重试不会重复记录，也不会延长倒计时。登录成功会清零失败计数，历史记录仍然保留。
 
-单独重启 Java 会保留有效会话和限流状态。本机 Compose 关闭了 Redis 持久化，重启 Redis 会清空会话和限流计数，需重新登录。文章、草稿和近期活动仍保存在 MySQL 中。
+单独重启 Java 会保留有效会话和限流状态。本机 Compose 关闭了 Redis 持久化，重启 Redis 会清空会话、限流计数和当日去重标记，需重新登录。文章、草稿、近期活动和已汇总的统计仍保存在 MySQL 中。
 
 ### 后端运行监测
 
@@ -182,6 +191,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
+| `npm run test:stats` | 用临时 MySQL、Redis 和两个后端实例验证访客去重、午夜过期及单篇浏览量 |
 | `npm run build` | 构建 Nuxt 应用 |
 | `npm run preview` | 在后端运行时预览已构建的前端，与开发模式共用 `3000` 端口 |
 | `npm run test:e2e` | 使用已构建的前端和独立的 H2 测试库运行浏览器测试 |
@@ -193,7 +203,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 向 `main` 推送代码、提交或更新目标为 `main` 的拉取请求时，[GitHub Actions 工作流](.github/workflows/ci.yml)会在 Ubuntu 上并行运行两组检查。也可在仓库的 **Actions → CI → Run workflow** 手动运行。
 
 - **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
-- **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、监测和故障恢复。
+- **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
 
 工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
 
@@ -205,6 +215,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 mvn -f backend/pom.xml package
 npm run test:sessions
 npm run test:schedule
+npm run test:stats
 npm run test:monitor
 ```
 

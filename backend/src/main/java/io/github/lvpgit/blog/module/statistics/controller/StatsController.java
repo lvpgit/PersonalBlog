@@ -4,6 +4,7 @@ import java.security.Principal;
 
 import io.github.lvpgit.blog.module.statistics.dto.StatsOverview;
 import io.github.lvpgit.blog.module.statistics.service.StatsService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -18,12 +19,16 @@ public class StatsController {
         this.stats = stats;
     }
 
-    record PageView(@NotNull @Pattern(regexp = "/(?:about|archive|(?:articles|projects|series)(?:/[a-z0-9-]{1,64})?)?") String path) {}
+    record PageView(
+            @NotNull @Pattern(regexp = "/(?:about|archive|(?:articles|projects|series)(?:/[a-z0-9-]{1,64})?)?") String path,
+            @Pattern(regexp = "[0-9a-f]{32}") String visitor) {}
 
     @PostMapping(value = "/api/views", consumes = "application/json")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void view(@Valid @RequestBody PageView view, Principal author) {
-        if (author == null) stats.view(view.path());
+    void view(@Valid @RequestBody PageView view, Principal author, HttpServletResponse response) {
+        if (author != null) return;
+        var recorded = stats.view(view.path(), view.visitor());
+        if (recorded != null) response.setHeader("X-Visitor-Day", recorded.toString());
     }
 
     @GetMapping("/api/admin/stats")

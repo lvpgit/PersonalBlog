@@ -15,28 +15,33 @@ public interface StatsMapper {
     String INCREMENT = " ON DUPLICATE KEY UPDATE hits = hits + 1";
 
     @Insert(INSERT + "VALUES (#{date}, #{path})" + INCREMENT)
-    void increment(LocalDate date, String path);
+    int increment(LocalDate date, String path);
+
+    // 只有开启 UV 统计的日期才有这一行，零访客与没有采集记录分开。
+    @Insert("INSERT IGNORE INTO daily_stats (stat_date, path, hits) VALUES (#{date}, 'visitors', 0)")
+    void startDay(LocalDate date);
 
     @Insert(INSERT + "SELECT #{date}, CONCAT('/articles/', id) FROM article WHERE id = #{id} AND "
             + ArticleVisibility.VISIBLE + INCREMENT)
-    void article(LocalDate date, String id);
+    int article(LocalDate date, String id);
 
     @Insert(INSERT + "SELECT #{date}, CONCAT('/projects/', id) FROM project WHERE id = #{id} AND NOT hidden" + INCREMENT)
-    void project(LocalDate date, String id);
+    int project(LocalDate date, String id);
 
     @Insert(INSERT + "SELECT #{date}, CONCAT('/series/', id) FROM article_series WHERE id = #{id}"
             + " AND EXISTS (SELECT 1 FROM article WHERE series_id = article_series.id AND " + ArticleVisibility.VISIBLE + ")" + INCREMENT)
-    void series(LocalDate date, String id);
+    int series(LocalDate date, String id);
 
-    @Select("SELECT COALESCE(SUM(hits), 0) FROM daily_stats WHERE path <> 'resume'")
+    @Select("SELECT COALESCE(SUM(hits), 0) FROM daily_stats WHERE path LIKE '/%'")
     long totalViews();
 
     @MapKey("date")
     @Select("""
             SELECT stat_date,
-                   SUM(CASE WHEN path <> 'resume' THEN hits ELSE 0 END) AS views,
+                   SUM(CASE WHEN path LIKE '/%' THEN hits ELSE 0 END) AS views,
                    SUM(CASE WHEN path = '/about' THEN hits ELSE 0 END) AS about,
-                   SUM(CASE WHEN path = 'resume' THEN hits ELSE 0 END) AS downloads
+                   SUM(CASE WHEN path = 'resume' THEN hits ELSE 0 END) AS downloads,
+                   MAX(CASE WHEN path = 'visitors' THEN hits END) AS visitors
             FROM daily_stats WHERE stat_date BETWEEN #{start} AND #{end} GROUP BY stat_date
             """)
     Map<LocalDate, Day> daily(LocalDate start, LocalDate end);

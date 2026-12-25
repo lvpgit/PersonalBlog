@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "test:sessions": "node scripts/check-sessions.mjs",
     "test:schedule": "node scripts/check-schedule.mjs",
+    "test:stats": "node scripts/check-stats.mjs",
     "test:monitor": "node scripts/check-monitor.mjs",
     "monitor": "node scripts/monitor.mjs",
     "bench": "node scripts/benchmark.mjs",

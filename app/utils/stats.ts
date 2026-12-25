@@ -1,6 +1,7 @@
 export interface VisitDay {
   date: string
   views: number
+  visitors: number | null
   about: number
   downloads: number
 }
@@ -20,7 +21,11 @@ export interface StatsOverview {
 
 export function visitSummary({ days, total }: StatsOverview) {
   const sum = (key: 'views' | 'about' | 'downloads', list = days) => list.reduce((n, day) => n + day[key], 0)
+  const samples = days.flatMap(day => day.visitors == null ? [] : [day.visitors])
   return {
+    todayVisitors: days.at(-1)!.visitors,
+    sampledDays: samples.length,
+    dailyAverage: samples.length ? samples.reduce((sum, n) => sum + n, 0) / samples.length : null,
     today: days.at(-1)!.views, yesterday: days.at(-2)!.views,
     week: sum('views', days.slice(-7)), total,
     period: sum('views'), about: sum('about'), downloads: sum('downloads'),
