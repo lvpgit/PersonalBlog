@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const origin = 'https://blog.example'
 
@@ -83,8 +83,7 @@ test('RSS delivers plain text safely and sitemap uses publication times and cano
     for (const project of projects) expect(urls).toContain(origin + '/projects/' + project.id)
     expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap: ' + origin + '/sitemap.xml')
   } finally {
-    const remove = await page.request.post('/api/admin/articles/' + article.id + '/actions', { headers, data: { action: 'DELETE', version } })
-    expect(remove.status()).toBe(204)
+    await removeTestArticle(page, article.id, headers, version)
   }
   for (const path of ['/rss.xml', '/sitemap.xml']) expect(await (await request.get(path)).text()).not.toContain(link)
 })

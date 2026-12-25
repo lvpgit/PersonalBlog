@@ -12,7 +12,7 @@ export interface Article {
   withdrawn?: boolean
 }
 
-export type ArticleSummary = Omit<Article, 'body'> & { snippet?: string }
+export type ArticleSummary = Omit<Article, 'body'> & { snippet?: string, purgeAt?: number }
 
 export type ArticleLink = Pick<Article, 'id' | 'title' | 'date'>
 
@@ -52,7 +52,7 @@ export interface ArticlePage {
   pageSize: number
 }
 
-export type StudioStatus = 'all' | 'draft' | 'published' | 'withdrawn'
+export type StudioStatus = 'all' | 'draft' | 'published' | 'withdrawn' | 'trash'
 
 export interface StudioPage {
   items: Entry<ArticleSummary>[]

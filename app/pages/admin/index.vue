@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, FileDown, FileUp, History, PenLine, Pin, PinOff, Plus, RotateCcw, Search, Star, StarOff, Trash2, Undo2, X } from '@lucide/vue'
+import { ArrowUpRight, Clock3, FileDown, FileUp, History, PenLine, Pin, PinOff, Plus, RotateCcw, Search, Star, StarOff, Trash2, Undo2, X } from '@lucide/vue'
 import { downloadMarkdown } from '~/utils/markdownFile'
 import type { ArticleSummary, Entry, StudioPage, StudioStatus } from '~/utils/notebook'
 
@@ -8,10 +8,16 @@ useHead({ title: '文章管理' })
 const { managed: projects, managedById } = usePortfolio()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
-const tabs = { all: '全部', draft: '草稿', published: '已发布', withdrawn: '已撤回' }
+const tabs = { all: '全部', draft: '草稿', published: '已发布', withdrawn: '已撤回', trash: '回收站' }
 const initial = { page: 1, status: 'all' as StudioStatus, q: '', project: '', series: '', tag: '' }
 const filters = useState('studio-article-filters', () => ({ ...initial })).value
+const trashId = useRoute().query.trash
+if (typeof trashId === 'string') {
+  Object.assign(filters, initial, { status: 'trash', q: trashId })
+  onMounted(() => navigateTo('/admin', { replace: true }))
+}
 const { status: tab, q: search, project, series: seriesId, tag } = toRefs(filters)
+const trash = computed(() => tab.value === 'trash')
 const keyword = useStudioKeyword(search)
 const filtered = computed(() => !!(search.value.trim() || tag.value || project.value || seriesId.value))
 const importing = ref(false)
@@ -44,10 +50,15 @@ async function selectPage(page: number) {
 }
 
 function reset() {
-  Object.assign(filters, initial)
+  Object.assign(filters, initial, { status: trash.value ? 'trash' : 'all' })
 }
 
-const shown = computed(() => (feed.value?.items ?? []).map(entry => {
+function selectTab(name: StudioStatus) {
+  if (trash.value !== (name === 'trash')) reset()
+  tab.value = name
+}
+
+const shown = computed(() => (feed.value?.tab === tab.value ? feed.value.items : []).map(entry => {
   const { draft, published } = entry
   const post = (feed.value?.tab === 'published' || feed.value?.tab === 'withdrawn' ? published : draft || published)!
   const group = managedById(post.project)
@@ -55,18 +66,23 @@ const shown = computed(() => (feed.value?.items ?? []).map(entry => {
   const hidden = managedById(published?.project)?.hidden
   const live = published && !published.withdrawn
   const state = !published ? '草稿' : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
-  return { ...entry, post, group, collection, live, hidden, state, date: localDate(new Date(entry.changedAt)) }
+  const date = new Date(post.purgeAt ?? entry.changedAt)
+  const day = localDate(date).replaceAll('-', '.')
+  const displayDate = post.purgeAt ? day + ' ' + date.toTimeString().slice(0, 5) : day
+  return { ...entry, post, group, collection, live, hidden, state, date: date.toISOString(), displayDate }
 }))
 
 const prompts = {
   WITHDRAW: ['撤回发布', '访客将无法查看这篇文章。原发布稿和未发布的修改都会保留，可以稍后重新发布。'],
   DISCARD_DRAFT: ['放弃修改', '将删除未发布的修改和草稿历史，保留已发布的版本。'],
-  DELETE: ['删除文章', '将永久删除这篇文章的所有版本和草稿，此操作无法撤销。'],
+  DELETE: ['移入回收站', '文章将停止公开。草稿、发布稿和历史版本保留 30 天，到期后自动清理。'],
+  PURGE: ['彻底删除', '将永久删除这篇文章的草稿、发布稿和所有历史版本，无法恢复。图片库中的文件仍会保留。'],
 } as const
 const labels = {
   PIN: '已置顶，文章将在列表中优先显示。', UNPIN: '已取消置顶。',
   FEATURE: '已设为精选，首页会优先展示。', UNFEATURE: '已取消精选。',
-  WITHDRAW: '已撤回发布，原稿已保留。', DISCARD_DRAFT: '已放弃未发布的修改。', DELETE: '文章已删除。',
+  WITHDRAW: '已撤回发布，原稿已保留。', DISCARD_DRAFT: '已放弃未发布的修改。',
+  DELETE: '已移入回收站，30 天内可恢复。', RESTORE: '文章已恢复，仅自己可见。', PURGE: '文章已彻底删除。',
 }
 type Item = Entry<ArticleSummary> & { post: ArticleSummary }
 const pending = ref<{ item: Item, action: keyof typeof prompts }>()
@@ -105,6 +121,7 @@ async function apply(item: Item, action: keyof typeof labels) {
   } catch (e) {
     failed.value = true
     message.value = saveMessage(e)
+    if ((e as { status?: number }).status === 409) await refresh()
   } finally {
     saving.value = false
     pending.value = undefined
@@ -129,7 +146,8 @@ async function apply(item: Item, action: keyof typeof labels) {
     <LocalDrafts />
     <div ref="tools" tabindex="-1" class="tools">
       <div class="tabs" role="group" aria-label="按发布状态筛选">
-        <button v-for="(label, name) in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
+        <button v-for="(label, name) in tabs" :key="name" :aria-pressed="tab === name" @click="selectTab(name)">
+          <Trash2 v-if="name === 'trash'" :size="15" />
           {{ label }} <span>{{ feed?.counts[name] ?? '–' }}</span>
         </button>
       </div>
@@ -154,21 +172,30 @@ async function apply(item: Item, action: keyof typeof labels) {
       </div>
     </div>
 
-    <div class="sheets" :aria-busy="loading">
+    <p v-if="trash" class="retention">
+      <Clock3 :size="16" /> 文章保留 30 天，恢复后仅自己可见。
+    </p>
+    <div class="sheets" :class="{ trash }" :aria-busy="loading">
       <div v-if="shown.length && feed" class="grid columns" :class="{ summary: filtered || pages > 1 }">
         <span class="progress" role="status">
           <span>文章<template v-if="filtered || pages > 1"> · 共 {{ feed.total }} 篇</template></span>
           <span v-if="pages > 1">第 {{ feed.page }} / {{ pages }} 页</span>
         </span>
-        <span>所属项目</span><span>状态</span><span>最后修改</span><span>操作</span>
+        <span>所属项目</span><span>{{ trash ? '恢复后' : '状态' }}</span><span>{{ trash ? '清理时间' : '最后修改' }}</span><span>操作</span>
       </div>
       <article v-for="item in shown" :key="item.post.id" class="grid managed-post">
         <div class="post-info">
           <h2>
-            <Pin v-if="item.published?.pinned" aria-label="置顶" :size="15" />
-            <Star v-if="item.published?.featured" aria-label="精选" :size="15" fill="currentColor" />
-            <NuxtLink :to="'/admin/write/' + item.post.id">{{ item.post.title }}</NuxtLink>
+            <template v-if="item.post.purgeAt">{{ item.post.title }}</template>
+            <template v-else>
+              <Pin v-if="item.published?.pinned" aria-label="置顶" :size="15" />
+              <Star v-if="item.published?.featured" aria-label="精选" :size="15" fill="currentColor" />
+              <NuxtLink :to="'/admin/write/' + item.post.id">{{ item.post.title }}</NuxtLink>
+            </template>
           </h2>
+          <p v-if="item.post.purgeAt && item.published && item.post.title !== item.published.title" class="published-title">
+            原发布稿 · {{ item.published.title }}
+          </p>
           <div v-if="item.collection || item.post.tags.length" class="tags">
             <button v-if="item.collection" class="series" @click="seriesId = item.collection.id">{{ item.collection.name }}</button>
             <button v-for="label in item.post.tags" :key="label" @click="tag = label">#{{ label }}</button>
@@ -179,8 +206,12 @@ async function apply(item: Item, action: keyof typeof labels) {
           <span>{{ item.state }}</span>
           <small v-if="item.draft && item.published">有未发布修改</small>
         </div>
-        <time :datetime="item.date">{{ item.date.replaceAll('-', '.') }}</time>
-        <div class="row-actions">
+        <time :datetime="item.date">{{ item.displayDate }}<span v-if="item.post.purgeAt"> 清理</span></time>
+        <div v-if="item.post.purgeAt" class="row-actions">
+          <button class="row-action emphasis" :disabled="saving" @click="apply(item, 'RESTORE')"><Undo2 :size="15" />恢复</button>
+          <button class="row-action purge" :disabled="saving" @click="pending = { item, action: 'PURGE' }">彻底删除</button>
+        </div>
+        <div v-else class="row-actions">
           <NuxtLink v-if="item.live && !item.hidden" :to="'/articles/' + item.post.id" class="row-action" title="查看发布版" :aria-label="'查看发布版 · ' + item.post.title"><ArrowUpRight :size="18" /></NuxtLink>
           <NuxtLink :to="'/admin/write/' + item.post.id" class="row-action"><PenLine :size="15" />编辑</NuxtLink>
           <ActionMenu :label="item.post.title" :disabled="saving">
@@ -204,7 +235,7 @@ async function apply(item: Item, action: keyof typeof labels) {
               <button @click="pending = { item, action: 'WITHDRAW' }"><Undo2 :size="16" />撤回发布</button>
             </template>
             <button v-if="item.draft && item.published" @click="pending = { item, action: 'DISCARD_DRAFT' }"><RotateCcw :size="16" />放弃修改</button>
-            <button class="danger" @click="pending = { item, action: 'DELETE' }"><Trash2 :size="16" />删除文章</button>
+            <button class="danger" @click="pending = { item, action: 'DELETE' }"><Trash2 :size="16" />移入回收站</button>
           </ActionMenu>
         </div>
       </article>
@@ -214,8 +245,9 @@ async function apply(item: Item, action: keyof typeof labels) {
       </div>
       <div v-else-if="!shown.length && status === 'pending'" class="empty" role="status">正在加载文章…</div>
       <div v-else-if="!shown.length" class="empty">
-        <p>{{ filtered ? '没有匹配的文章。' : tab === 'all' ? '写下第一篇开发手记。' : '这里还没有' + tabs[tab] + '文章。' }}</p>
+        <p>{{ filtered ? '没有匹配的文章。' : trash ? '回收站是空的。' : tab === 'all' ? '写下第一篇开发手记。' : '这里还没有' + tabs[tab] + '文章。' }}</p>
         <button v-if="filtered" class="text-link" @click="reset">清除筛选</button>
+        <button v-else-if="trash" class="text-link" @click="selectTab('all')">返回全部文章</button>
         <NuxtLink v-else class="text-link" to="/admin/write/new">写一篇文章</NuxtLink>
       </div>
     </div>
@@ -234,10 +266,12 @@ async function apply(item: Item, action: keyof typeof labels) {
 .new-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .tools, .filters, .lookup, .post-info h2, .tags, .state span { display: flex; align-items: center; }
 .tools { scroll-margin-top: 22px; flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
-.tabs { gap: 23px; }
+.tabs { gap: 19px; }
 .tabs button { display: flex; gap: 6px; align-items: center; padding-block: 10px; }
 .tabs span { font: 13px var(--mono); opacity: .8; }
 .tabs [aria-pressed=true] { font-weight: 600; }
+.retention { display: flex; gap: 8px; align-items: baseline; color: var(--secondary); font-size: 14px; margin: 2px 0 16px; }
+.retention svg { color: var(--accent); flex: none; transform: translateY(3px); }
 .filters { gap: 9px; }
 .lookup, select { border: 1px solid #cfdbef; color: var(--secondary); font-size: 14px; height: 39px; background: #ffffffbf; border-radius: 9px; }
 .lookup { gap: 8px; color: var(--muted); padding: 0 12px; }
@@ -246,6 +280,10 @@ async function apply(item: Item, action: keyof typeof labels) {
 select { padding: 0 8px; width: 113px; text-overflow: ellipsis; cursor: pointer; }
 .reset { display: grid; place-items: center; color: var(--muted); width: 32px; height: 36px; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 13%) 100px 115px 150px; align-items: center; gap: 16px; padding: 16px 25px; }
+.published-title { margin-top: 3px; color: var(--muted); font-size: 13px; }
+.row-action.purge { color: #aa3c35; }
+.row-action.purge:hover { color: #9f271e; background: #fff1ef; }
+time span { display: none; }
 .columns { font-size: 13px; color: var(--muted); background: #f2f6fd; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-block: 13px; }
 .columns span:last-child { text-align: right; padding-right: 12px; }
 .progress { display: flex; gap: 16px; font-variant-numeric: tabular-nums; }
@@ -268,11 +306,18 @@ time { font-family: var(--mono); letter-spacing: .02em; }
 .state.active { color: #127261; }
 .state.draft, .state small { color: #935114; }
 .state small { display: block; font-size: 12px; }
+@media (min-width: 961px) {
+  .trash .grid { grid-template-columns: minmax(0, 1fr) minmax(92px, 13%) 100px 152px 165px; }
+}
 @media (max-width: 960px) {
   .tools { flex-wrap: wrap; }
   .grid { grid-template-columns: minmax(0, 1fr) 96px 92px 142px; gap: 12px; padding-inline: 18px; }
-  .columns span:nth-child(4), time { display: none; }
   .row-actions { gap: 1px; }
+}
+@media (min-width: 701px) and (max-width: 960px) {
+  .trash .grid { grid-template-columns: minmax(0, 1fr) 94px 145px 152px; }
+  .trash .columns > span:nth-child(2), .trash .group,
+  .sheets:not(.trash) .columns > span:nth-child(4), .sheets:not(.trash) time { display: none; }
 }
 @media (max-width: 700px) {
   .new-actions { gap: 7px; }
@@ -292,6 +337,8 @@ time { font-family: var(--mono); letter-spacing: .02em; }
   .progress { justify-content: space-between; }
   .progress > span + span { padding: 0; border: none; }
   .managed-post { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'title title title' 'project date date' 'state actions actions'; gap: 9px 12px; padding: 16px 14px 9px; }
+  time span { display: inline; }
+  .retention { font-size: 13px; }
   .columns:not(.summary) + .managed-post { border-top: 0; border-top-left-radius: 13px; border-top-right-radius: 13px; }
   .post-info { grid-area: title; min-width: 0; }
   .post-info h2 { font-size: 16px; }
@@ -317,6 +364,7 @@ time { font-family: var(--mono); letter-spacing: .02em; }
   .lookup { flex-basis: 100%; }
   .tabs button { font-size: 13px; }
   .managed-post { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title title' 'project date' 'state actions'; }
+  .tabs svg, .tabs span { display: none; }
   time { justify-self: end; }
 }
 </style>

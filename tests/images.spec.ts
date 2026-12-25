@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
 const details = (page: Page) => page.getByRole('dialog', { name: '图片详情' })
@@ -123,6 +123,15 @@ test('reusing an image keeps the editor selection, public access follows the cur
   await expect(await page.request.post(path + '/actions', {
     headers: await headers(page), data: { action: 'DELETE', version: entry.changedAt },
   })).toBeOK()
+  await page.goto('/admin/images')
+  await page.getByLabel('搜索图片').fill(name)
+  await page.getByRole('button').filter({ hasText: name }).click()
+  await details(page).getByRole('link', { name: /回收站 · 第 1 版/ }).click()
+  await expect(page.getByRole('button', { name: /^回收站/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.managed-post')).toHaveCount(1)
+  await expect(page.locator('.managed-post')).toContainText(title)
+  expect((await request.get(url)).status()).toBe(404)
+  await removeTestArticle(page, id, await headers(page))
 })
 
 test('phone picker reuses the same file in profile, site and project without saving the parent forms', async ({ page, request }) => {

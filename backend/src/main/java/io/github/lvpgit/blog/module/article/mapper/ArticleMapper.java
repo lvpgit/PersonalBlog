@@ -17,9 +17,11 @@ import io.github.lvpgit.blog.module.article.dto.Sitemap;
 import io.github.lvpgit.blog.module.article.entity.Article;
 import org.apache.ibatis.annotations.Arg;
 import org.apache.ibatis.annotations.ConstructorArgs;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface ArticleMapper extends BaseMapper<Article> {
@@ -166,12 +168,19 @@ public interface ArticleMapper extends BaseMapper<Article> {
     }
 
     default List<Article> versions(String id, boolean forUpdate) {
-        return selectList(Wrappers.<Article>query().eq("id", id).last(forUpdate, "FOR UPDATE"));
+        // 写入时也要锁定回收站里的行，防止旧编辑窗口把同一编号当成新稿。
+        return selectList(Wrappers.<Article>query().eq("id", id)
+                .isNull(!forUpdate, "purge_at").last(forUpdate, "FOR UPDATE"));
     }
 
-    default void removeVersions(String id) {
-        delete(Wrappers.<Article>query().eq("id", id));
-    }
+    @Update("UPDATE article SET purge_at = #{purgeAt}, withdrawn = NOT draft, changed_at = #{version} WHERE id = #{id}")
+    void setTrashDeadline(String id, Long purgeAt, long version);
+
+    @Delete("DELETE FROM article WHERE id = #{id} AND purge_at IS NOT NULL")
+    void purge(String id);
+
+    @Delete("DELETE FROM article WHERE purge_at <= #{now}")
+    void purgeExpired(long now);
 
     default void detachProject(String id, boolean hidden) {
         update(Wrappers.<Article>update().eq("project", id).set("project", null)

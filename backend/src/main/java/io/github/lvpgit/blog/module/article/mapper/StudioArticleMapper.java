@@ -11,15 +11,18 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface StudioArticleMapper {
     @Select("""
-            SELECT COUNT(DISTINCT id), COUNT(CASE WHEN draft THEN 1 END),
-                COUNT(CASE WHEN NOT draft AND NOT withdrawn THEN 1 END),
-                COUNT(CASE WHEN NOT draft AND withdrawn THEN 1 END),
+            SELECT COUNT(DISTINCT CASE WHEN NOT trashed THEN id END),
+                COUNT(CASE WHEN NOT trashed AND draft THEN 1 END),
+                COUNT(CASE WHEN NOT trashed AND NOT draft AND NOT withdrawn THEN 1 END),
+                COUNT(CASE WHEN NOT trashed AND NOT draft AND withdrawn THEN 1 END),
                 COUNT(CASE WHEN visible THEN 1 END),
                 COUNT(CASE WHEN visible AND featured THEN 1 END),
-                COUNT(CASE WHEN visible AND pinned THEN 1 END)
+                COUNT(CASE WHEN visible AND pinned THEN 1 END),
+                COUNT(DISTINCT CASE WHEN trashed THEN id END)
             FROM (
                 SELECT a.id, a.draft, a.withdrawn, a.featured, a.pinned,
-                    (NOT a.draft AND NOT a.withdrawn AND NOT COALESCE(p.hidden, FALSE)) AS visible
+                    a.purge_at IS NOT NULL AS trashed,
+                    (a.purge_at IS NULL AND NOT a.draft AND NOT a.withdrawn AND NOT COALESCE(p.hidden, FALSE)) AS visible
                 FROM article a LEFT JOIN project p ON p.id = a.project
             ) versions
             """)
@@ -32,7 +35,7 @@ public interface StudioArticleMapper {
                 LEFT JOIN project p ON p.id = a.project
                 LEFT JOIN article_series s ON s.id = a.series_id
             </if>
-            WHERE
+            WHERE a.purge_at IS <if test="filter.status == 'trash'">NOT</if> NULL AND
             <choose>
                 <when test="filter.status == 'draft'">a.draft</when>
                 <when test="filter.status == 'published'">NOT a.draft AND NOT a.withdrawn</when>
@@ -49,8 +52,8 @@ public interface StudioArticleMapper {
             </choose>
             <if test="filter.tag != ''">AND JSON_CONTAINS(a.tags, JSON_ARRAY(#{filter.tag}))</if>
             <if test="filter.q != ''">
-                AND LOCATE(LOWER(#{filter.q}), LOWER(CONCAT_WS(' ', a.title,
-                    CASE WHEN a.draft THEN b.title END, p.name, s.name, a.tags))) > 0
+                AND (a.id = #{filter.q} OR LOCATE(LOWER(#{filter.q}), LOWER(CONCAT_WS(' ', a.title,
+                    CASE WHEN a.draft THEN b.title END, p.name, s.name, a.tags))) > 0)
             </if>
             """;
 
@@ -61,11 +64,11 @@ public interface StudioArticleMapper {
     @Select("""
             <script>
             SELECT a.id, a.draft, a.title, a.post_date, a.summary, a.tags, a.project, a.series_id,
-                   a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn
+                   a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn, a.purge_at
             FROM article a JOIN (
                 <choose>
                     <when test="filter.status == 'all' and !filter.filtered()">
-                        SELECT id AS entry_id, MAX(changed_at) AS latest FROM article GROUP BY id
+                        SELECT id AS entry_id, MAX(changed_at) AS latest FROM article WHERE purge_at IS NULL GROUP BY id
                     </when>
                     <otherwise>
                         SELECT a.id AS entry_id, GREATEST(a.changed_at, COALESCE(b.changed_at, a.changed_at)) AS latest
@@ -84,7 +87,7 @@ public interface StudioArticleMapper {
     List<Article> summaries(Filter filter, int size, long offset);
 
     // MySQL 默认排序规则不区分大小写，标签筛选则要求完全一致。
-    @Select("SELECT tags FROM article GROUP BY tags, CAST(tags AS BINARY)")
+    @Select("SELECT tags FROM article WHERE (purge_at IS NOT NULL) = #{trash} GROUP BY tags, CAST(tags AS BINARY)")
     @ResultMap("summary")
-    List<Article> tagGroups();
+    List<Article> tagGroups(boolean trash);
 }

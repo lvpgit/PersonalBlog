@@ -48,7 +48,7 @@ public interface ProjectMapper extends BaseMapper<Project> {
     @Select("""
             SELECT project AS id, COUNT(DISTINCT id) AS total,
                 COUNT(CASE WHEN NOT draft AND NOT withdrawn THEN 1 END) AS published
-            FROM article WHERE project IS NOT NULL GROUP BY project
+            FROM article WHERE project IS NOT NULL AND purge_at IS NULL GROUP BY project
             """)
     List<ProjectDetail.Counts> recordCounts();
 

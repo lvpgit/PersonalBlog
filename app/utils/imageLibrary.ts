@@ -3,6 +3,7 @@ export interface ImageUsage {
   target: string
   title: string
   visible: boolean
+  trashed: boolean
   revisionId: number
   version: number
 }
@@ -50,10 +51,11 @@ export function usageLabel(use: ImageUsage) {
     logo: '站点标志', avatar: '个人头像', cover: '项目封面', diagram: '架构图',
     article: '发布稿', draft: '草稿', withdrawn: '已撤回', history: '第 ' + use.version + ' 版', draftHistory: '草稿 ' + use.version,
   }
-  return labels[use.kind]
+  return use.trashed ? '回收站 · ' + labels[use.kind] : labels[use.kind]
 }
 
 export function usagePath(use: ImageUsage) {
+  if (use.trashed) return '/admin?trash=' + use.target
   if (use.kind === 'logo') return '/admin/settings'
   if (use.kind === 'avatar') return '/admin/profile'
   if (use.kind === 'cover' || use.kind === 'diagram') return '/admin/projects?edit=' + use.target

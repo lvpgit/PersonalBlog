@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { ManagedSeries, StudioPage } from '../app/utils/notebook'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const seriesList = async (page: Page): Promise<ManagedSeries[]> => (await page.request.get('/api/admin/series')).json()
@@ -28,9 +28,7 @@ test.afterEach(async ({ page }) => {
   for (const entry of items) {
     const article = (entry.published ?? entry.draft)!
     if (article.title.startsWith('专栏测试')) {
-      await page.request.post('/api/admin/articles/' + article.id + '/actions', {
-        headers: auth, data: { action: 'DELETE', version: entry.changedAt },
-      })
+      await removeTestArticle(page, article.id, auth, entry.changedAt)
     }
   }
 })

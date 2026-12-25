@@ -75,14 +75,15 @@ public interface ArticleRevisionMapper {
                    CASE WHEN a.draft THEN r.published_at END AS saved_at,
                    r.title, r.project, r.project_name, r.series_id, r.series_name
             FROM article_revision r JOIN article a ON a.row_id = r.article_row
-            WHERE a.id = #{articleId} AND (#{includeDrafts} OR NOT a.draft) ORDER BY a.draft, r.id DESC
+            WHERE a.id = #{articleId} AND a.purge_at IS NULL AND (#{includeDrafts} OR NOT a.draft)
+            ORDER BY a.draft, r.id DESC
             """)
     List<RevisionSummary> list(String articleId, boolean includeDrafts);
 
     @Select("""
             SELECT a.id, a.post_date, r.title, r.summary, r.body, r.tags, r.project, r.series_id
             FROM article_revision r JOIN article a ON a.row_id = r.article_row
-            WHERE a.id = #{articleId} AND r.id = #{revisionId}
+            WHERE a.id = #{articleId} AND a.purge_at IS NULL AND r.id = #{revisionId}
             """)
     @Results({
             @Result(property = "date", column = "post_date"),

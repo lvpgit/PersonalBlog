@@ -19,6 +19,8 @@ public class Article {
     public boolean draft;
     @JsonIgnore
     public long changedAt;
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public Long purgeAt;
 
     public boolean withdrawn;
     public boolean pinned;

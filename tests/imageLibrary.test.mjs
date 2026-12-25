@@ -27,6 +27,9 @@ test('historical draft images link to the selected private snapshot', () => {
   const use = { kind: 'draftHistory', target: 'a', revisionId: 31, version: 3 }
   assert.equal(usageLabel(use), '草稿 3')
   assert.equal(usagePath(use), '/admin/write/a?history=1&version=31')
+  const trashed = { ...use, trashed: true }
+  assert.equal(usageLabel(trashed), '回收站 · 草稿 3')
+  assert.equal(usagePath(trashed), '/admin?trash=a')
 })
 
 test('image usages return to the correct editor or exact publication', () => {

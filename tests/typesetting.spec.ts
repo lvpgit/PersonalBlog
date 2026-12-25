@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const sample = [
   '## 查询流程', '查询的时间复杂度是 $O(\\log n)$。',
@@ -94,10 +94,7 @@ async function withArticle(page: Page, id: string, body: string, use: () => Prom
   try {
     await use()
   } finally {
-    const removed = await page.request.post('/api/admin/articles/' + id + '/actions', {
-      headers, data: { action: 'DELETE', version },
-    })
-    expect(removed.status()).toBe(204)
+    await removeTestArticle(page, id, headers, version)
   }
 }
 

@@ -60,7 +60,7 @@ class StudioArticleTest {
         var last = articles.list(999, filter);
         assertThat(last.page()).isEqualTo(2);
         assertThat(last.items()).singleElement().satisfies(e -> assertThat(e.published().id).isEqualTo("page-11"));
-        mapper.removeVersions("page-11");
+        articles.manage("page-11", ArticleService.Action.DELETE, 100);
         assertThat(articles.list(2, filter).page()).isOne();
     }
 
@@ -124,7 +124,8 @@ class StudioArticleTest {
         var page = articles.list(1, all);
         assertThat(page.tags()).contains("StudioTag", "studiotag", "撤回标签", "仅草稿标签").doesNotHaveDuplicates();
         assertThat(page.counts()).isEqualTo(new StudioPage.Counts(before.all() + 4, before.draft() + 2,
-                before.published() + 2, before.withdrawn() + 1, before.visible() + 1, before.featured() + 1, before.pinned()));
+                before.published() + 2, before.withdrawn() + 1, before.visible() + 1, before.featured() + 1,
+                before.pinned(), before.trash()));
         assertThat(page.total()).isEqualTo(page.counts().all());
         for (String keyword : List.of("原始名称", "管理用隐藏项目", "管理用专栏", "studiotag", "50%_")) {
             var hit = articles.list(1, new Filter("published", project.id, column.id(), "StudioTag", keyword));

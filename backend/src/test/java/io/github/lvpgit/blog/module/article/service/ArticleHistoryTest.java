@@ -179,6 +179,10 @@ class ArticleHistoryTest {
         assertThatThrownBy(() -> articles.revision("build-a-search-engine", revision.id()))
                 .isInstanceOfSatisfying(ContentException.class, e -> assertThat(e.reason).isEqualTo(NOT_FOUND));
         articles.manage("history", DELETE, published.changedAt());
+        assertThat(articles.history("history")).isEmpty();
+        assertThatThrownBy(() -> articles.save(post("同名新文章"), true, null, null))
+                .isInstanceOfSatisfying(ContentException.class, e -> assertThat(e.reason).isEqualTo(CONFLICT));
+        articles.manage("history", PURGE, mapper.versions("history", true).getFirst().changedAt);
         articles.save(post("同名新文章"), true, null, null);
         assertThat(articles.history("history")).singleElement().matches(item -> item.title().equals("同名新文章"));
         assertThatThrownBy(() -> articles.revision("history", revision.id()))

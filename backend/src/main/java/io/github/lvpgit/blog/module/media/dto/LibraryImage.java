@@ -6,5 +6,5 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 public record LibraryImage(String url, String name, long bytes, long uploadedAt, List<Usage> usages) {
     public record Usage(@JsonIgnore String url, String kind, String target, String title, boolean visible,
-                        long revisionId, long version) {}
+                        long revisionId, long version, boolean trashed) {}
 }

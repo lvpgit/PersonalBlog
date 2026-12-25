@@ -367,7 +367,7 @@ onUnmounted(() => {
       </p>
     </div>
     <div v-if="conflict" class="sync-note" role="alert">
-      <span>{{ conflict.latest ? '另一页面已修改这篇文章，自动保存已暂停。' : '原文章已删除，可以将当前内容另存为新草稿。' }}</span>
+      <span>{{ conflict.latest ? '另一页面已修改这篇文章，自动保存已暂停。' : '原文章已删除，可以将当前内容另存为新草稿，也可以去回收站查找原文。' }}</span>
       <button :disabled="busy || offline" @click="comparing = true">{{ conflict.latest ? '对比修改' : '查看处理方式' }}</button>
     </div>
     <div v-else-if="dirty && (offline || retry)" class="sync-note" role="status">

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import io.github.lvpgit.blog.common.exception.ContentException;
 import io.github.lvpgit.blog.module.article.dto.ArticleArchive;
@@ -22,6 +23,7 @@ import io.github.lvpgit.blog.module.article.mapper.ArticleMapper;
 import io.github.lvpgit.blog.module.article.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.module.article.mapper.StudioArticleMapper;
 import io.github.lvpgit.blog.module.project.service.ProjectService;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,8 +34,9 @@ import static java.util.stream.Collectors.*;
 @Service
 public class ArticleService {
     private static final long DRAFT_INTERVAL = Duration.ofMinutes(5).toMillis();
+    private static final long TRASH_RETENTION = Duration.ofDays(30).toMillis();
 
-    public enum Action { PIN, UNPIN, FEATURE, UNFEATURE, WITHDRAW, DISCARD_DRAFT, DELETE }
+    public enum Action { PIN, UNPIN, FEATURE, UNFEATURE, WITHDRAW, DISCARD_DRAFT, DELETE, RESTORE, PURGE }
 
     private final ArticleMapper articles;
     private final ArticleRevisionMapper revisions;
@@ -110,7 +113,8 @@ public class ArticleService {
         var counts = studio.counts();
         long total = filter.filtered() ? studio.count(filter) : counts.total(filter.status());
         int page = (int) Math.min(requested, Math.max(1, Math.ceilDiv(total, size)));
-        var tags = studio.tagGroups().stream().flatMap(row -> row.tags.stream()).distinct().sorted().toList();
+        var tags = studio.tagGroups(filter.status().equals("trash")).stream()
+                .flatMap(row -> row.tags.stream()).distinct().sorted().toList();
         var rows = total == 0 ? List.<Article>of() : studio.summaries(filter, size, (long) (page - 1) * size);
         var entries = rows.stream().collect(groupingBy(post -> post.id, LinkedHashMap::new, toList()))
                 .values().stream().map(ArticleEntry::from).toList();
@@ -137,8 +141,12 @@ public class ArticleService {
         return post;
     }
 
-    private ArticleEntry lock(String id, Long version) {
-        var entry = ArticleEntry.from(articles.versions(id, true));
+    private ArticleEntry lock(String id, Long version, boolean trash) {
+        var rows = articles.versions(id, true);
+        if (!rows.isEmpty() && (rows.getFirst().purgeAt != null) != trash) {
+            throw new ContentException(CONFLICT, trash ? "文章已不在回收站，请刷新列表。" : "文章已移入回收站，请先恢复。");
+        }
+        var entry = ArticleEntry.from(rows);
         if (!Objects.equals(version, entry.changedAt())) {
             throw new ContentException(CONFLICT, "另一页面已修改这篇文章，请保留当前内容后刷新。");
         }
@@ -170,7 +178,7 @@ public class ArticleService {
         if (post.seriesId != null && !series.lock(post.seriesId)) {
             throw new ContentException(INVALID, "请选择已有的专栏。");
         }
-        return write(post, publish, lock(post.id, version), automatic);
+        return write(post, publish, lock(post.id, version, false), automatic);
     }
 
     @Transactional
@@ -185,7 +193,7 @@ public class ArticleService {
         post.tags = old.tags;
         if (old.project != null && projects.lockVisibility(old.project) != null) post.project = old.project;
         if (old.seriesId != null && series.lock(old.seriesId)) post.seriesId = old.seriesId;
-        var entry = lock(id, version);
+        var entry = lock(id, version, false);
         if (entry.draft() != null && !replaceDraft) {
             throw new ContentException(CONFLICT, "已有未发布的修改，请确认是否替换草稿。");
         }
@@ -230,13 +238,18 @@ public class ArticleService {
     @Transactional
     public void manage(String id, Action action, long version) {
         if (action == Action.WITHDRAW || action == Action.DELETE) projects.preparePublication(id, null);
-        var entry = lock(id, version);
-        var post = entry.published();
-        if (action == Action.DELETE) {
-            articles.removeVersions(id);
+        var entry = lock(id, version, action == Action.RESTORE || action == Action.PURGE);
+        if (action == Action.PURGE) {
+            articles.purge(id);
+            return;
+        }
+        if (action == Action.DELETE || action == Action.RESTORE) {
+            long now = nextVersion(version);
+            articles.setTrashDeadline(id, action == Action.DELETE ? now + TRASH_RETENTION : null, now);
             return;
         }
 
+        var post = entry.published();
         if (post == null) throw new ContentException(INVALID, "这篇文章还没有发布版本。");
         switch (action) {
             case PIN, UNPIN -> post.pinned = action == Action.PIN;
@@ -249,5 +262,10 @@ public class ArticleService {
         }
         post.changedAt = nextVersion(version);
         articles.updateById(post);
+    }
+
+    @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
+    public void purgeExpired() {
+        articles.purgeExpired(System.currentTimeMillis());
     }
 }

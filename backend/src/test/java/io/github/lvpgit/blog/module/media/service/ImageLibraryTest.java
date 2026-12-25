@@ -11,6 +11,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 
 import io.github.lvpgit.blog.common.exception.ContentException;
+import io.github.lvpgit.blog.module.article.dto.StudioPage;
 import io.github.lvpgit.blog.module.article.entity.Article;
 import io.github.lvpgit.blog.module.article.service.ArticleService;
 import io.github.lvpgit.blog.module.media.ImageLinks;
@@ -176,6 +177,11 @@ class ImageLibraryTest {
         articles.manage(post.id, WITHDRAW, articles.edit(post.id).changedAt());
         accessible(nextUrl, false);
         articles.manage(post.id, DELETE, articles.edit(post.id).changedAt());
+        assertThat(item(url).usages()).singleElement().matches(LibraryImage.Usage::trashed);
+        assertThat(item(nextUrl).usages()).hasSize(2).allMatch(LibraryImage.Usage::trashed);
+        accessible(nextUrl, false);
+        var trash = articles.list(1, new StudioPage.Filter("trash", "", "", "", post.id));
+        articles.manage(post.id, PURGE, trash.items().getFirst().changedAt());
         assertThat(item(url).usages()).isEmpty();
         assertThat(item(nextUrl).usages()).isEmpty();
     }

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, enter, signIn } from './studio'
+import { checkWidth, enter, removeTestArticle, signIn } from './studio'
 
 const path = '/api/admin/articles'
 const id = 'draft-recovery'
@@ -39,11 +39,7 @@ test.afterEach(async ({ page, context }) => {
   await context.setOffline(false)
   for (const articleId of created) {
     const entry = await read(page, articleId)
-    if (entry.changedAt) {
-      await expect(await page.request.post(path + '/' + articleId + '/actions', {
-        headers: await headers(page), data: { action: 'DELETE', version: entry.changedAt },
-      })).toBeOK()
-    }
+    if (entry.changedAt) await removeTestArticle(page, articleId, await headers(page), entry.changedAt)
   }
   created.clear()
 })
@@ -97,9 +93,7 @@ test('local copies can reopen a filtered-out article and recover a deleted one a
   await expect(local).toContainText('待找回的改动')
   await page.getByRole('link', { name: '返回文章管理' }).click()
   await expect(page.getByText('没有匹配的文章。')).toBeVisible()
-  await expect(await page.request.post(path + '/' + id + '/actions', {
-    headers: await headers(page), data: { action: 'DELETE', version },
-  })).toBeOK()
+  await removeTestArticle(page, id, await headers(page), version)
   created.delete(id)
   await local.locator('summary').click()
   await local.getByRole('link', { name: '查看暂存' }).click()

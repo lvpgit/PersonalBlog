@@ -68,7 +68,7 @@ public class ArticleController {
 
     @GetMapping("/api/admin/articles")
     StudioPage list(@RequestParam(defaultValue = "1") @Positive int page,
-                    @RequestParam(defaultValue = "all") @Pattern(regexp = "all|draft|published|withdrawn") String status,
+                    @RequestParam(defaultValue = "all") @Pattern(regexp = "all|draft|published|withdrawn|trash") String status,
                     @RequestParam(defaultValue = "") @Size(max = 64) String project,
                     @RequestParam(defaultValue = "") @Size(max = 64) String series,
                     @RequestParam(defaultValue = "") @Size(max = 64) String tag,

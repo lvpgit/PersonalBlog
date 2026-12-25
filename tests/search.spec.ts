@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 async function search(page: Page, text: string) {
   await page.keyboard.press('Control+k')
@@ -91,9 +91,6 @@ test('search locates a match in folded code, supports a second jump and preserve
     await page.getByRole('link', { name: '返回文章列表' }).click()
     await expect(page).toHaveURL(/articles\?q=C%2B%2B/i)
   } finally {
-    const response = await page.request.post('/api/admin/articles/' + id + '/actions', {
-      headers, data: { action: 'DELETE', version },
-    })
-    expect(response.status()).toBe(204)
+    await removeTestArticle(page, id, headers, version)
   }
 })

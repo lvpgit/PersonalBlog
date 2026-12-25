@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const id = 'history-example'
 const editor = '/admin/write/' + id
@@ -39,10 +39,7 @@ test.afterEach(async ({ page }) => {
   const entry = await page.request.get(path)
   if (entry.status() === 404) return
   await expect(entry).toBeOK()
-  const response = await page.request.post(path + '/actions', {
-    headers: await headers(page), data: { action: 'DELETE', version: (await entry.json()).changedAt },
-  })
-  await expect(response).toBeOK()
+  await removeTestArticle(page, id, await headers(page), (await entry.json()).changedAt)
 })
 
 test('published revisions are author-only, scoped to one article and protected on restore', async ({ page, request }) => {

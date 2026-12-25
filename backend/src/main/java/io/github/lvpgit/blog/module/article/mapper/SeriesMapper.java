@@ -47,32 +47,32 @@ public interface SeriesMapper {
                 COUNT(CASE WHEN NOT a.draft AND (a.withdrawn OR p.hidden) THEN 1 END) AS private_count,
                 COUNT(CASE WHEN a.draft THEN 1 END) AS drafts
             FROM article a LEFT JOIN project p ON p.id = a.project
-            WHERE a.series_id IS NOT NULL GROUP BY a.series_id
+            WHERE a.series_id IS NOT NULL AND a.purge_at IS NULL GROUP BY a.series_id
             """)
     List<SeriesDetail.Counts> counts();
 
     @Select("""
             SELECT id, title, project, withdrawn FROM article
-            WHERE series_id = #{id} AND NOT draft ORDER BY series_position, id
+            WHERE series_id = #{id} AND purge_at IS NULL AND NOT draft ORDER BY series_position, id
             """)
     List<SeriesDetail.ManagedChapter> managedChapters(String id);
 
     @Select("""
             SELECT id, title, project, withdrawn FROM article
-            WHERE series_id IS NULL AND NOT draft AND LOCATE(LOWER(#{query}), LOWER(title)) > 0
+            WHERE series_id IS NULL AND purge_at IS NULL AND NOT draft AND LOCATE(LOWER(#{query}), LOWER(title)) > 0
             ORDER BY changed_at DESC, id DESC LIMIT #{size} OFFSET #{offset}
             """)
     List<SeriesDetail.ManagedChapter> candidates(String query, int size, long offset);
 
     // 预览已撤回或暂时隐藏的文章时，只把当前篇目放回原位。
     @Select("SELECT id, title, post_date FROM article WHERE series_id = #{id} AND (("
-            + ArticleVisibility.VISIBLE + ") OR (NOT draft AND id = #{article})) ORDER BY series_position, id")
+            + ArticleVisibility.VISIBLE + ") OR (purge_at IS NULL AND NOT draft AND id = #{article})) ORDER BY series_position, id")
     List<ArticleLink> links(String id, String article);
 
     @Select("SELECT COALESCE(MAX(series_position), 0) + 1 FROM article WHERE series_id = #{id} AND NOT draft")
     int nextPosition(String id);
 
-    @Select("SELECT id FROM article WHERE series_id = #{id} AND NOT draft ORDER BY series_position, id FOR UPDATE")
+    @Select("SELECT id FROM article WHERE series_id = #{id} AND purge_at IS NULL AND NOT draft ORDER BY series_position, id FOR UPDATE")
     List<String> lockChapters(String id);
 
     @Update("UPDATE article SET series_position = #{position} WHERE id = #{article} AND NOT draft")
@@ -82,7 +82,7 @@ public interface SeriesMapper {
     @Update("""
             UPDATE article SET series_id = #{target}, series_position = #{position},
                 changed_at = GREATEST(changed_at + 1, #{now})
-            WHERE id = #{article} AND draft = #{draft}
+            WHERE id = #{article} AND draft = #{draft} AND purge_at IS NULL
               AND (series_id = #{source} OR (series_id IS NULL AND #{source} IS NULL))
             """)
     int assign(String article, boolean draft, String source, String target, int position, long now);

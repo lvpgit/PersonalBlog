@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 test('a filtered page survives reload and back navigation, and search reaches older posts', async ({ page, request }) => {
   await signIn(page)
@@ -69,11 +69,6 @@ test('a filtered page survives reload and back navigation, and search reaches ol
     await expect(links.last()).toHaveAttribute('href', '/articles/feed-test-1')
     await checkWidth(page)
   } finally {
-    for (const [id, version] of created) {
-      const response = await page.request.post('/api/admin/articles/' + id + '/actions', {
-        headers, data: { action: 'DELETE', version },
-      })
-      expect(response.status()).toBe(204)
-    }
+    for (const [id, version] of created) await removeTestArticle(page, id, headers, version)
   }
 })

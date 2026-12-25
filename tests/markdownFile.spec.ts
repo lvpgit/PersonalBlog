@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const uploads = new Set<string>()
 const dialog = (page: Page) => page.getByRole('dialog', { name: '导入 Markdown' })
@@ -23,9 +23,7 @@ test.afterEach(async ({ page }) => {
     const path = '/api/admin/articles/' + id
     const entry = await page.request.get(path)
     if (!entry.ok()) continue
-    await expect(await page.request.post(path + '/actions', {
-      headers: { 'X-CSRF-TOKEN': csrfToken }, data: { action: 'DELETE', version: (await entry.json()).changedAt },
-    })).toBeOK()
+    await removeTestArticle(page, id, { 'X-CSRF-TOKEN': csrfToken }, (await entry.json()).changedAt)
   }
 })
 
