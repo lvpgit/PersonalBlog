@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compactDate, localDate, readMinutes } from '../app/utils/notebook.ts'
+import { beijingMinute, compactDate, localDate, publicationTime, readMinutes, scheduleLabel } from '../app/utils/notebook.ts'
 import { studioDestination } from '../app/utils/studio.ts'
 import { previewArticle } from '../app/utils/visitorPreview.ts'
 
@@ -9,6 +9,14 @@ test('dates and reading time use the same format throughout the blog', () => {
   assert.equal(compactDate('2026-01-03'), '01.03')
   assert.equal(readMinutes('测试'), 1)
   assert.equal(readMinutes('字'.repeat(321)), 2)
+})
+
+test('the scheduling input and label use Beijing time across a year boundary', () => {
+  const time = Date.parse('2026-12-31T16:05:00Z')
+  assert.equal(beijingMinute(time), '2027-01-01T00:05')
+  assert.equal(publicationTime('2027-01-01T00:05'), time)
+  assert.equal(scheduleLabel(time), '2027.01.01 00:05')
+  assert.ok(Number.isNaN(publicationTime('')))
 })
 
 test('visitor previews place edits last on their original day and never link to the old copy', () => {

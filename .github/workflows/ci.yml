@@ -78,4 +78,5 @@ jobs:
           docker pull mysql:8.0.46
           docker pull redis:8.2.6
       - run: npm run test:sessions
+      - run: npm run test:schedule
       - run: npm run test:monitor

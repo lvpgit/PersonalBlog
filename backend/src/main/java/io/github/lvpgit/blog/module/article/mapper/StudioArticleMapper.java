@@ -18,9 +18,10 @@ public interface StudioArticleMapper {
                 COUNT(CASE WHEN visible THEN 1 END),
                 COUNT(CASE WHEN visible AND featured THEN 1 END),
                 COUNT(CASE WHEN visible AND pinned THEN 1 END),
-                COUNT(DISTINCT CASE WHEN trashed THEN id END)
+                COUNT(DISTINCT CASE WHEN trashed THEN id END),
+                COUNT(CASE WHEN NOT trashed AND draft THEN scheduled_at END)
             FROM (
-                SELECT a.id, a.draft, a.withdrawn, a.featured, a.pinned,
+                SELECT a.id, a.draft, a.withdrawn, a.featured, a.pinned, a.scheduled_at,
                     a.purge_at IS NOT NULL AS trashed,
                     (a.purge_at IS NULL AND NOT a.draft AND NOT a.withdrawn AND NOT COALESCE(p.hidden, FALSE)) AS visible
                 FROM article a LEFT JOIN project p ON p.id = a.project
@@ -28,7 +29,7 @@ public interface StudioArticleMapper {
             """)
     Counts counts();
 
-    // 全部优先展示草稿，发布和撤回只按发布稿筛选。排序始终取两个版本中较新的修改时间。
+    // 全部优先展示草稿，发布和撤回只按发布稿筛选。
     String MATCH = """
             FROM article a LEFT JOIN article b ON b.id = a.id AND b.draft != a.draft
             <if test="filter.q != ''">
@@ -38,6 +39,7 @@ public interface StudioArticleMapper {
             WHERE a.purge_at IS <if test="filter.status == 'trash'">NOT</if> NULL AND
             <choose>
                 <when test="filter.status == 'draft'">a.draft</when>
+                <when test="filter.status == 'scheduled'">a.draft AND a.scheduled_at IS NOT NULL</when>
                 <when test="filter.status == 'published'">NOT a.draft AND NOT a.withdrawn</when>
                 <when test="filter.status == 'withdrawn'">NOT a.draft AND a.withdrawn</when>
                 <otherwise>(a.draft OR b.id IS NULL)</otherwise>
@@ -60,18 +62,22 @@ public interface StudioArticleMapper {
     @Select("<script>SELECT COUNT(*) " + MATCH + "</script>")
     long count(@Param("filter") Filter filter);
 
-    // 先分页再取同一篇的两份摘要。默认列表只需按编号聚合，不必逐行关联另一个版本。
+    // 先分页再取两份摘要。定时稿按发布时间升序，其他列表按两份稿件的最近修改时间降序。
     @Select("""
             <script>
             SELECT a.id, a.draft, a.title, a.post_date, a.summary, a.tags, a.project, a.series_id,
-                   a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn, a.purge_at
+                   a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn, a.purge_at, a.scheduled_at
             FROM article a JOIN (
                 <choose>
                     <when test="filter.status == 'all' and !filter.filtered()">
                         SELECT id AS entry_id, MAX(changed_at) AS latest FROM article WHERE purge_at IS NULL GROUP BY id
                     </when>
                     <otherwise>
-                        SELECT a.id AS entry_id, GREATEST(a.changed_at, COALESCE(b.changed_at, a.changed_at)) AS latest
+                        SELECT a.id AS entry_id,
+                        <choose>
+                            <when test="filter.status == 'scheduled'">-a.scheduled_at</when>
+                            <otherwise>GREATEST(a.changed_at, COALESCE(b.changed_at, a.changed_at))</otherwise>
+                        </choose> AS latest
             """ + MATCH + """
                     </otherwise>
                 </choose>

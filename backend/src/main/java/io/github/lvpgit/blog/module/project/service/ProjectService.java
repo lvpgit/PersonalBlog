@@ -56,6 +56,10 @@ public class ProjectService {
         return projects.lockVisibility(id);
     }
 
+    public void lockArticleProjects(String id) {
+        projects.lockPublication(id, null);
+    }
+
     public Boolean preparePublication(String id, String target) {
         Boolean hidden = null;
         for (var project : projects.lockPublication(id, target)) {

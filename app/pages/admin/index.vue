@@ -8,7 +8,7 @@ useHead({ title: '文章管理' })
 const { managed: projects, managedById } = usePortfolio()
 const { send } = useStudio()
 const { $notify } = useNuxtApp()
-const tabs = { all: '全部', draft: '草稿', published: '已发布', withdrawn: '已撤回', trash: '回收站' }
+const tabs = { all: '全部', draft: '草稿', scheduled: '已定时', published: '已发布', withdrawn: '已撤回', trash: '回收站' }
 const initial = { page: 1, status: 'all' as StudioStatus, q: '', project: '', series: '', tag: '' }
 const filters = useState('studio-article-filters', () => ({ ...initial })).value
 const trashId = useRoute().query.trash
@@ -72,13 +72,26 @@ const shown = computed(() => (feed.value?.tab === tab.value ? feed.value.items :
   return { ...entry, post, group, collection, live, hidden, state, date: date.toISOString(), displayDate }
 }))
 
+const nextPublication = computed(() => {
+  const times = shown.value.flatMap(item => item.draft?.scheduledAt ? [item.draft.scheduledAt] : [])
+  return times.length ? Math.min(...times) : undefined
+})
+usePublicationRefresh(() => nextPublication.value, async () => {
+  if (loading.value || saving.value || pending.value) return
+  const before = nextPublication.value
+  await refresh()
+  if (nextPublication.value !== before) $notify('articles')
+})
+
 const prompts = {
+  CANCEL_SCHEDULE: ['取消定时', '将保留草稿，不再按原定时间发布。'],
   WITHDRAW: ['撤回发布', '访客将无法查看这篇文章。原发布稿和未发布的修改都会保留，可以稍后重新发布。'],
   DISCARD_DRAFT: ['放弃修改', '将删除未发布的修改和草稿历史，保留已发布的版本。'],
   DELETE: ['移入回收站', '文章将停止公开。草稿、发布稿和历史版本保留 30 天，到期后自动清理。'],
   PURGE: ['彻底删除', '将永久删除这篇文章的草稿、发布稿和所有历史版本，无法恢复。图片库中的文件仍会保留。'],
 } as const
 const labels = {
+  CANCEL_SCHEDULE: '定时发布已取消，草稿已保留。',
   PIN: '已置顶，文章将在列表中优先显示。', UNPIN: '已取消置顶。',
   FEATURE: '已设为精选，首页会优先展示。', UNFEATURE: '已取消精选。',
   WITHDRAW: '已撤回发布，原稿已保留。', DISCARD_DRAFT: '已放弃未发布的修改。',
@@ -175,6 +188,9 @@ async function apply(item: Item, action: keyof typeof labels) {
     <p v-if="trash" class="retention">
       <Clock3 :size="16" /> 文章保留 30 天，恢复后仅自己可见。
     </p>
+    <p v-else-if="tab === 'scheduled'" class="retention">
+      <Clock3 :size="16" /> 按北京时间从早到晚排列。保存新的改动会取消定时。
+    </p>
     <div class="sheets" :class="{ trash }" :aria-busy="loading">
       <div v-if="shown.length && feed" class="grid columns" :class="{ summary: filtered || pages > 1 }">
         <span class="progress" role="status">
@@ -193,6 +209,9 @@ async function apply(item: Item, action: keyof typeof labels) {
               <NuxtLink :to="'/admin/write/' + item.post.id">{{ item.post.title }}</NuxtLink>
             </template>
           </h2>
+          <p v-if="item.draft?.scheduledAt" class="planned">
+            <Clock3 :size="14" /> 定时发布 · {{ scheduleLabel(item.draft.scheduledAt) }} <span>北京时间</span>
+          </p>
           <p v-if="item.post.purgeAt && item.published && item.post.title !== item.published.title" class="published-title">
             原发布稿 · {{ item.published.title }}
           </p>
@@ -204,7 +223,7 @@ async function apply(item: Item, action: keyof typeof labels) {
         <span class="group">{{ item.group?.name || '独立笔记' }}</span>
         <div class="state" :class="{ active: item.state === '已发布', draft: !item.published }">
           <span>{{ item.state }}</span>
-          <small v-if="item.draft && item.published">有未发布修改</small>
+          <small v-if="item.draft && item.published">{{ item.draft.scheduledAt ? '已定时更新' : '有未发布修改' }}</small>
         </div>
         <time :datetime="item.date">{{ item.displayDate }}<span v-if="item.post.purgeAt"> 清理</span></time>
         <div v-if="item.post.purgeAt" class="row-actions">
@@ -215,6 +234,9 @@ async function apply(item: Item, action: keyof typeof labels) {
           <NuxtLink v-if="item.live && !item.hidden" :to="'/articles/' + item.post.id" class="row-action" title="查看发布版" :aria-label="'查看发布版 · ' + item.post.title"><ArrowUpRight :size="18" /></NuxtLink>
           <NuxtLink :to="'/admin/write/' + item.post.id" class="row-action"><PenLine :size="15" />编辑</NuxtLink>
           <ActionMenu :label="item.post.title" :disabled="saving">
+            <button v-if="item.draft?.scheduledAt" @click="pending = { item, action: 'CANCEL_SCHEDULE' }">
+              <Clock3 :size="16" />取消定时
+            </button>
             <button @click="navigateTo('/admin/write/' + item.post.id + '?history=1')">
               <History :size="16" />历史版本
             </button>
@@ -254,8 +276,9 @@ async function apply(item: Item, action: keyof typeof labels) {
     <ArticlePager v-if="feed" :page="feed.page" :pages="pages" :select="selectPage" :busy="loading" />
     <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
     <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
-      :busy="saving" :danger="pending.action !== 'WITHDRAW'" @cancel="pending = undefined" @confirm="apply(pending.item, pending.action)">
+      :busy="saving" :danger="pending.action !== 'WITHDRAW' && pending.action !== 'CANCEL_SCHEDULE'" @cancel="pending = undefined" @confirm="apply(pending.item, pending.action)">
       {{ prompts[pending.action][1] }}
+      <template v-if="pending.item.draft?.scheduledAt && pending.action !== 'CANCEL_SCHEDULE'">定时发布也会取消。</template>
     </ConfirmAction>
     <DeskNotice v-model="message" :error="failed" />
   </div>
@@ -281,6 +304,8 @@ select { padding: 0 8px; width: 113px; text-overflow: ellipsis; cursor: pointer;
 .reset { display: grid; place-items: center; color: var(--muted); width: 32px; height: 36px; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 13%) 100px 115px 150px; align-items: center; gap: 16px; padding: 16px 25px; }
 .published-title { margin-top: 3px; color: var(--muted); font-size: 13px; }
+.planned { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 4px; color: var(--accent); font-size: 13px; font-variant-numeric: tabular-nums; }
+.planned span { color: var(--muted); font-size: 12px; }
 .row-action.purge { color: #aa3c35; }
 .row-action.purge:hover { color: #9f271e; background: #fff1ef; }
 time span { display: none; }
@@ -356,15 +381,18 @@ time { font-family: var(--mono); letter-spacing: .02em; }
   .full select { width: 100%; }
 }
 @media (max-width: 395px) {
+  .planned span { display: none; }
   .full select { padding-inline: 3px; font-size: 13px; }
   .new-actions svg { display: none; }
   .new-actions :is(a, button) { padding-inline: 9px; }
+}
+@media (max-width: 550px) {
+  .tabs svg, .tabs span { display: none; }
 }
 @media (max-width: 480px) {
   .lookup { flex-basis: 100%; }
   .tabs button { font-size: 13px; }
   .managed-post { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title title' 'project date' 'state actions'; }
-  .tabs svg, .tabs span { display: none; }
   time { justify-self: end; }
 }
 </style>

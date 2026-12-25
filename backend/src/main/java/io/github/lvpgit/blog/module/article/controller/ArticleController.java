@@ -68,7 +68,7 @@ public class ArticleController {
 
     @GetMapping("/api/admin/articles")
     StudioPage list(@RequestParam(defaultValue = "1") @Positive int page,
-                    @RequestParam(defaultValue = "all") @Pattern(regexp = "all|draft|published|withdrawn|trash") String status,
+                    @RequestParam(defaultValue = "all") @Pattern(regexp = "all|draft|scheduled|published|withdrawn|trash") String status,
                     @RequestParam(defaultValue = "") @Size(max = 64) String project,
                     @RequestParam(defaultValue = "") @Size(max = 64) String series,
                     @RequestParam(defaultValue = "") @Size(max = 64) String tag,
@@ -107,6 +107,13 @@ public class ArticleController {
     ArticleEntry save(@Valid @RequestBody Save request) {
         return articles.save(request.article(), request.publish(), request.version(), request.projectHidden(),
                 Boolean.TRUE.equals(request.automatic()));
+    }
+
+    record Schedule(@NotNull @Valid Article article, Long version, @NotNull Long scheduledAt) {}
+
+    @PutMapping("/api/admin/articles/schedule")
+    ArticleEntry schedule(@Valid @RequestBody Schedule request) {
+        return articles.schedule(request.article(), request.version(), request.scheduledAt());
     }
 
     record Edit(@NotNull ArticleService.Action action, long version) {}

@@ -25,13 +25,14 @@ class SeriesMigrationTest {
                     VALUES (1, '历史', '', '版本', '[]')
                     """);
             Flyway.configure().dataSource(url, "sa", "").load().migrate();
-            try (var rows = sql.executeQuery("SELECT body, series_id, series_position, purge_at FROM article ORDER BY row_id")) {
+            try (var rows = sql.executeQuery("SELECT body, series_id, series_position, purge_at, scheduled_at FROM article ORDER BY row_id")) {
                 for (var text : new String[]{"公开", "草稿"}) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getString("body")).isEqualTo(text);
                     assertThat(rows.getString("series_id")).isNull();
                     assertThat(rows.getInt("series_position")).isZero();
                     assertThat(rows.getObject("purge_at")).isNull();
+                    assertThat(rows.getObject("scheduled_at")).isNull();
                 }
                 assertThat(rows.next()).isFalse();
             }

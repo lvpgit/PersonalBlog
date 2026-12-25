@@ -93,6 +93,7 @@ public class PortfolioService {
         var site = nextRevision(revision);
         projects.save(project, site.revision, publishedCount);
         if (project.hidden) {
+            articles.cancelProjectSchedules(project.id);
             replaceFeatured(site, project.id);
         } else if (featured || site.featuredId == null) {
             site.featuredId = project.id;

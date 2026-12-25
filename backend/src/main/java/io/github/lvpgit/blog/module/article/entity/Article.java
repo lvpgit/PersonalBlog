@@ -21,6 +21,9 @@ public class Article {
     public long changedAt;
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public Long purgeAt;
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    public Long scheduledAt;
 
     public boolean withdrawn;
     public boolean pinned;

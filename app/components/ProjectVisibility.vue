@@ -11,6 +11,7 @@ const next = computed(() => projects.value.find(p => p.id !== props.project?.id)
     <template v-if="publishedCount">项目和 {{ publishedCount }} 篇已发布文章将一起{{ hidden ? '隐藏' : '公开' }}。</template>
     <template v-else>本次仅{{ hidden ? '隐藏' : '公开' }}项目，暂无已发布的关联文章。</template>
     <template v-if="!hidden">草稿和已撤回的文章仍不公开。</template>
+    <template v-else>本项目草稿的定时发布将取消。</template>
   </template>
   <template v-else-if="hidden">项目和关联文章仅自己可见，准备好后可在「项目管理」公开。</template>
   <template v-else-if="!project">创建后访客就能查看项目，文章草稿仍仅自己可见。</template>

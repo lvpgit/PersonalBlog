@@ -99,7 +99,7 @@ async function remove() {
       <DeskNotice v-model="message" :error="failed" />
       <ConfirmAction v-if="deleting" action="删除专栏" :name="deleting.name" :busy="saving" danger
         @confirm="remove" @cancel="deleting = undefined">
-        删除后，目录和专栏链接将失效。文章、草稿、项目关联和发布状态均会保留。
+        删除后，目录和专栏链接将失效。文章、草稿和项目关联会保留。当前发布稿不变，专栏内草稿的定时发布将取消。
       </ConfirmAction>
     </template>
     <LazySeriesDialog v-if="editing !== undefined" :item="editing ?? undefined" @close="editing = undefined"

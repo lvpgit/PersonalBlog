@@ -134,7 +134,7 @@ function move(from: number | undefined, to: number) {
     <ConfirmAction v-if="pending" :action="action" :name="pending.project.name" :busy="saving" :danger="pending.remove"
       @confirm="confirm" @cancel="pending = undefined">
       <template v-if="pending.remove">
-        项目将永久删除。关联的 {{ records(pending.project.id) }} 篇记录会保留并解除关联。
+        项目将永久删除。关联的 {{ records(pending.project.id) }} 篇记录会保留并解除关联，相关草稿的定时发布将取消。
         <template v-if="pending.project.hidden">随项目隐藏的文章将转为已撤回。</template>
         <template v-if="pending.project.id === featured?.id">首页将改用排序最靠前的其他公开项目。</template>
       </template>

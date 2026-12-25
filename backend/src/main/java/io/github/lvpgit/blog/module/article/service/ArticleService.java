@@ -1,6 +1,7 @@
 package io.github.lvpgit.blog.module.article.service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
@@ -35,8 +36,9 @@ import static java.util.stream.Collectors.*;
 public class ArticleService {
     private static final long DRAFT_INTERVAL = Duration.ofMinutes(5).toMillis();
     private static final long TRASH_RETENTION = Duration.ofDays(30).toMillis();
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
-    public enum Action { PIN, UNPIN, FEATURE, UNFEATURE, WITHDRAW, DISCARD_DRAFT, DELETE, RESTORE, PURGE }
+    public enum Action { PIN, UNPIN, FEATURE, UNFEATURE, WITHDRAW, DISCARD_DRAFT, CANCEL_SCHEDULE, DELETE, RESTORE, PURGE }
 
     private final ArticleMapper articles;
     private final ArticleRevisionMapper revisions;
@@ -72,6 +74,10 @@ public class ArticleService {
 
     public void detachProject(String id, boolean hidden) {
         articles.detachProject(id, hidden);
+    }
+
+    public void cancelProjectSchedules(String id) {
+        articles.cancelProjectSchedules(id, System.currentTimeMillis());
     }
 
     @Transactional(readOnly = true)
@@ -164,13 +170,31 @@ public class ArticleService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArticleEntry save(Article post, boolean publish, Long version, Boolean projectHidden, boolean automatic) {
-        if (publish && post.body.isBlank()) {
+        post.scheduledAt = null;
+        return write(post, publish, prepare(post, publish, version, projectHidden), automatic);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ArticleEntry schedule(Article post, Long version, long scheduledAt) {
+        post.scheduledAt = scheduledAt;
+        var entry = prepare(post, false, version, null);
+        if (scheduledAt <= System.currentTimeMillis() || Instant.ofEpochMilli(scheduledAt).atZone(ZONE).getYear() > 9999) {
+            throw new ContentException(INVALID, "请选择有效的未来发布时间。");
+        }
+        return write(post, false, entry, false);
+    }
+
+    private ArticleEntry prepare(Article post, boolean publish, Long version, Boolean projectHidden) {
+        if ((publish || post.scheduledAt != null) && post.body.isBlank()) {
             throw new ContentException(INVALID, "写些正文后再发布，或者先保存为草稿。");
         }
         var hidden = publish ? projects.preparePublication(post.id, post.project)
                 : post.project == null ? null : projects.lockVisibility(post.project);
         if (post.project != null) {
             if (hidden == null) throw new ContentException(INVALID, "请选择已有的项目。");
+            if (post.scheduledAt != null && hidden) {
+                throw new ContentException(CONFLICT, "所属项目已隐藏，请先公开项目或更改文章归属再定时发布。");
+            }
             if (publish && projectHidden != null && !hidden.equals(projectHidden)) {
                 throw new ContentException(CONFLICT, "项目的公开状态已改变，本次未发布。请核对可见范围后再发布。");
             }
@@ -178,7 +202,7 @@ public class ArticleService {
         if (post.seriesId != null && !series.lock(post.seriesId)) {
             throw new ContentException(INVALID, "请选择已有的专栏。");
         }
-        return write(post, publish, lock(post.id, version, false), automatic);
+        return lock(post.id, version, false);
     }
 
     @Transactional
@@ -214,7 +238,11 @@ public class ArticleService {
         if (!publish && draft != null) {
             if (draft.title.equals(post.title) && draft.body.equals(post.body) && draft.summary.equals(post.summary)
                     && draft.tags.equals(post.tags) && Objects.equals(draft.project, post.project)
-                    && Objects.equals(draft.seriesId, post.seriesId)) return entry;
+                    && Objects.equals(draft.seriesId, post.seriesId)) {
+                // 保存相同内容保留原预约。仅改期不新增草稿历史。
+                if (post.scheduledAt == null || post.scheduledAt.equals(draft.scheduledAt)) return entry;
+                return changeSchedule(entry, post.scheduledAt);
+            }
             if (!automatic || keepPrevious(draft, post)) revisions.archiveDraft(draft.rowId);
         }
         post.draft = !publish;
@@ -223,7 +251,7 @@ public class ArticleService {
         post.featured = publish && published != null && published.featured;
         post.seriesPosition = publish && post.seriesId != null ? series.position(post.seriesId, published) : 0;
         post.changedAt = nextVersion(entry.changedAt());
-        post.date = published == null ? LocalDate.now(ZoneId.of("Asia/Shanghai")) : published.date;
+        post.date = published == null ? LocalDate.now(ZONE) : published.date;
 
         // 另存草稿保留公开版本。发布时在同一事务中替换公开版本并移除草稿。
         var previous = publish ? published : draft;
@@ -235,10 +263,25 @@ public class ArticleService {
         return publish ? new ArticleEntry(post, null, post.changedAt) : new ArticleEntry(published, post, post.changedAt);
     }
 
-    @Transactional
+    private ArticleEntry changeSchedule(ArticleEntry entry, Long time) {
+        var draft = entry.draft();
+        draft.scheduledAt = time;
+        draft.changedAt = nextVersion(entry.changedAt());
+        articles.setSchedule(draft.rowId, time, draft.changedAt);
+        return new ArticleEntry(entry.published(), draft, draft.changedAt);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void manage(String id, Action action, long version) {
         if (action == Action.WITHDRAW || action == Action.DELETE) projects.preparePublication(id, null);
+        else projects.lockArticleProjects(id);
         var entry = lock(id, version, action == Action.RESTORE || action == Action.PURGE);
+        boolean scheduled = entry.draft() != null && entry.draft().scheduledAt != null;
+        if (action == Action.CANCEL_SCHEDULE) {
+            if (!scheduled) throw new ContentException(CONFLICT, "当前文章没有待发布的预约。");
+            changeSchedule(entry, null);
+            return;
+        }
         if (action == Action.PURGE) {
             articles.purge(id);
             return;
@@ -254,7 +297,10 @@ public class ArticleService {
         switch (action) {
             case PIN, UNPIN -> post.pinned = action == Action.PIN;
             case FEATURE, UNFEATURE -> post.featured = action == Action.FEATURE;
-            case WITHDRAW -> post.withdrawn = true;
+            case WITHDRAW -> {
+                post.withdrawn = true;
+                if (scheduled) changeSchedule(entry, null);
+            }
             case DISCARD_DRAFT -> {
                 if (entry.draft() == null) throw new ContentException(INVALID, "没有未发布的修改。");
                 articles.deleteById(entry.draft().rowId);

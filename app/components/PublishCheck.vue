@@ -1,26 +1,62 @@
 <script setup lang="ts">
-import { ArrowUpRight, CircleAlert, CircleCheck, Globe, LockKeyhole, Send } from '@lucide/vue'
-import type { Article } from '~/utils/notebook'
+import { ArrowUpRight, CircleAlert, CircleCheck, Clock3, Globe, LockKeyhole, Send } from '@lucide/vue'
+import { beijingMinute, publicationTime, type Article } from '~/utils/notebook'
 import type { SourcePosition } from '~/utils/markdown'
 import type { PublicationReport } from '~/utils/publication'
 
-const props = defineProps<{ article: Article, report: PublicationReport, hidden?: boolean, action: string }>()
-defineEmits<{
+const props = defineProps<{
+  article: Article, report: PublicationReport, hidden?: boolean, action: string,
+  scheduling: boolean, scheduledAt?: number, offline: boolean
+}>()
+const emit = defineEmits<{
   close: []
   edit: [field: 'title' | 'body' | 'summary', target?: SourcePosition]
-  publish: []
+  publish: [time?: number]
 }>()
 const missing = computed(() => !props.article.title ? 'title' : !props.article.body.trim() ? 'body' : undefined)
+const now = Date.now()
+const nextHour = beijingMinute(now + 3_600_000)
+const tomorrow = beijingMinute(now + 86_400_000).slice(0, 10) + 'T09:00'
+const time = ref(props.scheduledAt ? beijingMinute(props.scheduledAt) : nextHour)
+const invalid = ref(false)
+const confirmLabel = computed(() => {
+  if (!props.scheduling) return props.report.hasProblems ? '仍然发布' : props.action
+  if (props.report.hasProblems) return '仍然定时'
+  return props.scheduledAt ? '确认改期' : '确认定时'
+})
+
+function confirm() {
+  if (!props.scheduling) return emit('publish')
+  const at = publicationTime(time.value)
+  if (!(at > Date.now())) {
+    invalid.value = true
+    return
+  }
+  emit('publish', at)
+}
 </script>
 
 <template>
-  <ShowcaseDialog title="发布检查" class="publish-check" @close="$emit('close')">
+  <ShowcaseDialog :title="scheduling ? '定时发布' : '发布检查'" class="publish-check" @close="$emit('close')">
     <section>
       <h2>{{ article.title || '未命名文章' }}</h2>
       <p class="visibility" :class="{ warning: hidden }">
-        <template v-if="hidden"><LockKeyhole :size="14" />所属项目已隐藏，项目公开后访客才能阅读。</template>
+        <template v-if="hidden && scheduling"><LockKeyhole :size="14" />所属项目已隐藏，请先公开项目或更改文章归属。</template>
+        <template v-else-if="hidden"><LockKeyhole :size="14" />所属项目已隐藏，项目公开后访客才能阅读。</template>
         <template v-else><Globe :size="14" />发布后所有访客可见</template>
       </p>
+      <div v-if="scheduling && !hidden" class="schedule">
+        <label for="publish-at">发布时间 <span>北京时间</span></label>
+        <div class="choices">
+          <input id="publish-at" v-model="time" type="datetime-local" required :min="beijingMinute(now + 60_000)"
+            max="9999-12-31T23:59" :aria-invalid="invalid" aria-describedby="schedule-help" @input="invalid = false">
+          <button @click="time = nextHour; invalid = false">一小时后</button>
+          <button @click="time = tomorrow; invalid = false">明早九点</button>
+        </div>
+        <p v-if="invalid" id="schedule-help" role="alert" class="error-text">请选择未来的发布时间。</p>
+        <p v-else id="schedule-help">到时由服务器发布，关闭浏览器不影响预约。保存新的改动会取消定时。</p>
+      </div>
+      <p v-else-if="!scheduling && scheduledAt" class="hint">现在发布会取消原来的定时安排。</p>
       <p v-if="report.syntaxIssues" class="hint">点击问题可定位到正文。无法排版的内容将显示源码。</p>
       <div class="row" :class="{ required: missing }">
         <component :is="missing ? CircleAlert : CircleCheck" :size="18" />
@@ -58,8 +94,8 @@ const missing = computed(() => !props.article.title ? 'title' : !props.article.b
     </section>
     <footer>
       <button class="secondary" @click="$emit('close')">返回编辑</button>
-      <button class="primary" :disabled="!!missing" @click="$emit('publish')">
-        <Send :size="15" />{{ report.hasProblems ? '仍然发布' : action }}
+      <button class="primary" :disabled="!!missing || offline || (scheduling && hidden)" @click="confirm">
+        <Clock3 v-if="scheduling" :size="15" /><Send v-else :size="15" />{{ confirmLabel }}
       </button>
     </footer>
   </ShowcaseDialog>
@@ -72,6 +108,15 @@ h2 { font: 650 23px/1.5 var(--serif); }
 .visibility, .row span, .row p { color: var(--muted); font-size: 13px; }
 .visibility { margin: 7px 0 16px; }
 .hint { margin: -7px 0 14px; font-size: 13px; color: var(--secondary); line-height: 1.65; }
+.schedule { margin: 0 0 16px; padding: 14px 16px; border-radius: 10px; background: #eef4ff; font-size: 14px; }
+.schedule label { font-weight: 550; }
+.schedule label span { margin-left: 5px; font-weight: 400; font-size: 12px; color: var(--muted); }
+.choices { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 15px; margin: 9px 0; }
+.choices input { min-width: 0; width: 100%; flex: 1 1 205px; padding: 9px; border: 1px solid #bdcfee; border-radius: 7px; background: white; font: 15px var(--sans); }
+.choices button { color: var(--accent); min-height: 33px; font-size: 13px; }
+.choices button:hover { text-decoration: underline; }
+.schedule p { font-size: 13px; line-height: 1.65; }
+.schedule p:not(.error-text) { color: var(--secondary); }
 section { min-height: 0; overflow-y: auto; scrollbar-width: thin; scroll-padding: 6px; border-bottom: 1px solid var(--line); }
 .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 10px; padding: 12px 0; min-height: 56px; border-top: 1px solid var(--hairline); }
 .row > svg { color: #17735b; }
@@ -91,6 +136,9 @@ li span { color: var(--muted); flex: none; }
 li strong { font: 500 13px/1.65 var(--mono); flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 footer { flex: none; justify-content: flex-end; gap: 12px; padding-top: 18px; }
 @media (max-width: 520px) {
+  .schedule { padding: 12px; }
+  .choices input { flex-basis: 100%; font-size: 16px; }
+  .choices { margin-bottom: 2px; }
   h2 { font-size: 20px; }
   .row { min-height: 48px; padding: 9px 0; }
   .row p { margin-top: 2px; }

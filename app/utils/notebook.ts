@@ -10,6 +10,7 @@ export interface Article {
   pinned?: boolean
   featured?: boolean
   withdrawn?: boolean
+  scheduledAt?: number
 }
 
 export type ArticleSummary = Omit<Article, 'body'> & { snippet?: string, purgeAt?: number }
@@ -52,7 +53,7 @@ export interface ArticlePage {
   pageSize: number
 }
 
-export type StudioStatus = 'all' | 'draft' | 'published' | 'withdrawn' | 'trash'
+export type StudioStatus = 'all' | 'draft' | 'scheduled' | 'published' | 'withdrawn' | 'trash'
 
 export interface StudioPage {
   items: Entry<ArticleSummary>[]
@@ -102,4 +103,17 @@ export function readMinutes(body: string) {
 
 export function compactDate(date: string) {
   return date.slice(5).replace('-', '.')
+}
+
+// datetime-local 不含时区，写作台的输入和显示都固定使用北京时间。
+export function beijingMinute(ms: number) {
+  return new Date(ms + 8 * 3600_000).toISOString().slice(0, 16)
+}
+
+export function publicationTime(value: string) {
+  return Date.parse(value + '+08:00')
+}
+
+export function scheduleLabel(ms: number) {
+  return beijingMinute(ms).replace('T', ' ').replaceAll('-', '.')
 }

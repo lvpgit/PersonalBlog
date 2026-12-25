@@ -196,6 +196,7 @@ onBeforeUnmount(() => dialog.value?.close())
       :busy="busy" :danger="hasWorking" @cancel="confirming = false" @confirm="restore">
       <strong v-if="hasWorking">{{ dirty ? '编辑器中的未保存内容' : '现有草稿' }}{{ dirty && entry.draft ? '和现有草稿' : '' }}将被替换。</strong>
       <template v-if="entry.draft">已保存的草稿会保留在草稿记录里。</template>
+      <template v-if="entry.draft?.scheduledAt">恢复的内容如有变化，定时发布将取消。</template>
       <template v-if="deletedProject">原项目已删除，将恢复为独立草稿。</template>
       <template v-if="deletedSeries">原专栏已删除，恢复后不加入专栏。</template>
       恢复不会更改发布稿或公开状态。确认内容后可在编辑器中发布。

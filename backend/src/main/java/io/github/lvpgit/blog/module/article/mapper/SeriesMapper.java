@@ -80,7 +80,7 @@ public interface SeriesMapper {
 
     // 目录调整不触碰正文。只有归属改变时才让旧的编辑窗口失效。
     @Update("""
-            UPDATE article SET series_id = #{target}, series_position = #{position},
+            UPDATE article SET series_id = #{target}, series_position = #{position}, scheduled_at = NULL,
                 changed_at = GREATEST(changed_at + 1, #{now})
             WHERE id = #{article} AND draft = #{draft} AND purge_at IS NULL
               AND (series_id = #{source} OR (series_id IS NULL AND #{source} IS NULL))
@@ -88,7 +88,8 @@ public interface SeriesMapper {
     int assign(String article, boolean draft, String source, String target, int position, long now);
 
     @Update("""
-            UPDATE article SET series_id = NULL, series_position = 0, changed_at = GREATEST(changed_at + 1, #{now})
+            UPDATE article SET series_id = NULL, series_position = 0, scheduled_at = NULL,
+                changed_at = GREATEST(changed_at + 1, #{now})
             WHERE series_id = #{id}
             """)
     void detach(String id, long now);

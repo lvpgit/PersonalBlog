@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  ArrowLeft, ClipboardCheck, Columns2, Eye, FileDown, FileUp, Globe, History,
+  ArrowLeft, ClipboardCheck, Clock3, Columns2, Eye, FileDown, FileUp, Globe, History,
   LoaderCircle, LockKeyhole, MonitorSmartphone, PenLine, Plus, Send,
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
@@ -103,10 +103,14 @@ const uploading = ref(false)
 const editorDialog = ref<'image' | 'table' | null>(null)
 const visiting = ref(false)
 const checking = ref(false)
+const scheduling = ref(false)
+const scheduledAt = computed(() => entry.value?.draft?.scheduledAt)
+const scheduleRemoved = ref(false)
+const cancelling = ref(false)
 const report = shallowRef<PublicationReport>()
 const busy = computed(() => saving.value || uploading.value || checking.value)
-const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || comparing.value || visiting.value || !!report.value)
-const publishLabel = computed(() => entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
+const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || comparing.value || visiting.value || !!report.value || cancelling.value)
+const publishLabel = computed(() => scheduledAt.value ? '立即发布' : entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
 const article = computed<Article>(() => ({
   id: postId.value,
   title: form.title.replace(/\n+/g, ' ').trim(),
@@ -127,14 +131,14 @@ watch(form, () => {
 })
 watch(locked, value => {
   if (value) {
-    visiting.value = comparing.value = showHistory.value = false
+    visiting.value = comparing.value = showHistory.value = cancelling.value = false
     report.value = undefined
   }
 })
 watch([form, busy, dialogOpen, locked, offline, conflict, retry], (_, __, onCleanup) => {
   if (!dirty.value || !article.value.title || offline.value || conflict.value) return
   if (locked.value || busy.value || dialogOpen.value || error.value) return
-  const timer = setTimeout(() => submit(false, true), retry.value ? 15000 : 3000)
+  const timer = setTimeout(() => submit({ automatic: true }), retry.value ? 15000 : 3000)
   onCleanup(() => clearTimeout(timer))
 })
 
@@ -154,9 +158,8 @@ function recover(copy: LocalDraft) {
   mode.value = 'write'
 }
 
-// 图片或排版有问题才二次确认，未填写摘要仍可直接发布。
-async function inspect(publish: boolean) {
-  if (publish && conflict.value) {
+async function inspect(intent: 'check' | 'publish' | 'schedule') {
+  if (intent !== 'check' && conflict.value) {
     comparing.value = true
     return
   }
@@ -177,7 +180,8 @@ async function inspect(publish: boolean) {
     error.value = '检查期间文章有修改，请重新检查或发布。'
     return
   }
-  if (publish && !result.hasProblems) return submit(true)
+  if (intent === 'publish' && !scheduledAt.value && !result.hasProblems) return submit({ publish: true })
+  scheduling.value = intent === 'schedule'
   report.value = result
 }
 
@@ -191,7 +195,14 @@ function editIssue(field: 'title' | 'body' | 'summary', target?: SourcePosition)
   })
 }
 
-async function submit(publish: boolean, automatic = false, resolution?: number | 'copy') {
+interface Submission {
+  publish?: boolean
+  automatic?: boolean
+  resolution?: number | 'copy'
+  scheduledAt?: number
+}
+
+async function submit({ publish = false, automatic = false, resolution, scheduledAt: time }: Submission = {}) {
   if (locked.value || busy.value) return
   if (conflict.value && !resolution) {
     comparing.value = true
@@ -202,10 +213,10 @@ async function submit(publish: boolean, automatic = false, resolution?: number |
   error.value = ''
   if (!article.value.title || offline.value) {
     if (dirty.value) await persist()
-    if (!article.value.title && (publish || !dirty.value)) error.value = '请先填写文章标题。'
+    if (!article.value.title && (publish || time || !dirty.value)) error.value = '请先填写文章标题。'
     return
   }
-  if (publish && !article.value.body.trim()) {
+  if ((publish || time) && !article.value.body.trim()) {
     error.value = '写些正文后再发布，或者先保存为草稿。'
     return
   }
@@ -215,10 +226,13 @@ async function submit(publish: boolean, automatic = false, resolution?: number |
   const current = copy ? { ...article.value, id: crypto.randomUUID() } : article.value
   const base = copy ? undefined : resolution ?? version.value
   try {
-    const result = await send<Entry>('admin/articles', {
-      article: current, publish, version: base, automatic,
-      projectHidden: publish ? hidden.value : undefined,
-    })
+    const result = time
+      ? await send<Entry>('admin/articles/schedule', { article: current, version: base, scheduledAt: time })
+      : await send<Entry>('admin/articles', {
+          article: current, publish, version: base, automatic, projectHidden: publish ? hidden.value : undefined,
+        })
+    if (time || publish || copy) scheduleRemoved.value = false
+    else if (scheduledAt.value && !result.draft?.scheduledAt) scheduleRemoved.value = true
     entry.value = result
     version.value = result.changedAt
     postId.value = current.id
@@ -226,7 +240,7 @@ async function submit(publish: boolean, automatic = false, resolution?: number |
     retry.value = false
     snapshot.value = submitted
     autoSaved.value = automatic
-    restored.value = copy ? '已另存为新草稿' : ''
+    restored.value = copy ? '已另存为新草稿' : time ? '已设置定时发布' : ''
     app.$notify(publish ? 'articles' : 'draft')
     await persist()
     if (publish && !dirty.value) {
@@ -238,7 +252,7 @@ async function submit(publish: boolean, automatic = false, resolution?: number |
   } catch (e) {
     const status = (e as FetchError).status
     if (status === 409) {
-      if (publish && form.project) await refreshPortfolio(true)
+      if ((publish || time) && form.project) await refreshPortfolio(true)
       try {
         const latest = await readEntry(current.id)
         if (latest?.changedAt !== base) {
@@ -286,15 +300,42 @@ function imported(result: Entry) {
 }
 
 function restoreDraft(result: Entry, message: string) {
+  if (scheduledAt.value && !result.draft?.scheduledAt) scheduleRemoved.value = true
   loadDraft(result, message)
   app.$notify('draft')
   closeHistory()
 }
 
+async function cancelSchedule() {
+  saving.value = true
+  error.value = ''
+  try {
+    await send('admin/articles/' + postId.value + '/actions', { action: 'CANCEL_SCHEDULE', version: version.value }, 'POST')
+    app.$notify('draft')
+    const result = await readEntry(postId.value)
+    if (result) await loadDraft(result, '已取消定时，草稿已保留')
+  } catch (e) {
+    error.value = saveMessage(e)
+  } finally {
+    saving.value = cancelling.value = false
+  }
+}
+
+// 到期后只刷新没有本地修改的页面，避免覆盖请求期间的新输入。
+const canRefresh = computed(() => !dirty.value && !busy.value && !dialogOpen.value && !conflict.value && !offline.value && !locked.value)
+usePublicationRefresh(() => scheduledAt.value, async () => {
+  if (!canRefresh.value) return
+  const before = version.value
+  const latest = await readEntry(postId.value).catch(() => undefined)
+  if (!latest || latest.changedAt === before || version.value !== before || !canRefresh.value || !editor.value) return
+  await loadDraft(latest, latest.draft ? '已同步草稿' : '定时发布已完成')
+  if (!latest.draft) app.$notify('articles')
+})
+
 function keydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    if (!dialogOpen.value) submit(false)
+    if (!dialogOpen.value) submit()
   }
 }
 
@@ -342,8 +383,8 @@ onUnmounted(() => {
             :title="key === 'preview' ? '快速预览正文' : undefined" :disabled="uploading" @click="mode = key"><component :is="icon" :size="16" />{{ label }}</button>
         </div>
         <div class="actions">
-          <button class="secondary" :disabled="busy" @click="submit(false)">保存草稿</button>
-          <button class="primary" :disabled="busy || offline" aria-describedby="publish-visibility" @click="inspect(true)">
+          <button class="secondary" :disabled="busy" @click="submit()">保存草稿</button>
+          <button class="primary" :disabled="busy || offline" aria-describedby="publish-visibility" @click="inspect('publish')">
             <Send :size="15" />{{ publishLabel }}
           </button>
         </div>
@@ -353,10 +394,13 @@ onUnmounted(() => {
       <button class="visitor-button" title="查看电脑和手机上的文章页面" :disabled="busy" @click="visiting = true">
         <MonitorSmartphone :size="16" />访客预览
       </button>
-      <button :disabled="busy" @click="inspect(false)" aria-label="发布检查">
+      <button :disabled="busy" @click="inspect('check')" aria-label="发布检查">
         <LoaderCircle v-if="checking" class="spin" :size="16" /><ClipboardCheck v-else :size="16" />
         <span role="status">{{ checking ? '正在检查…' : '发布检查' }}</span>
         <small v-if="!checking && form.body && !article.summary">未填摘要</small>
+      </button>
+      <button v-if="!scheduledAt" :disabled="busy || offline" @click="inspect('schedule')">
+        <Clock3 :size="16" />定时发布
       </button>
       <button v-if="entry" class="history-button" :disabled="busy" @click="showHistory = true">
         <History :size="16" />历史版本
@@ -366,13 +410,26 @@ onUnmounted(() => {
         <template v-else><Globe :size="14" />发布后所有访客可见</template>
       </p>
     </div>
+    <div v-if="scheduledAt || scheduleRemoved" class="sync-note schedule-note" role="status">
+      <template v-if="scheduledAt">
+        <span><Clock3 :size="16" />{{ scheduleLabel(scheduledAt) }} 定时发布（北京时间）</span>
+        <small>{{ dirty ? '尚未同步，原预约仍有效。保存改动会取消定时。' : '保存新的改动会取消定时。' }}</small>
+        <button :disabled="busy || offline" @click="inspect('schedule')">修改时间</button>
+        <button :disabled="busy || offline || dirty || !!conflict" @click="cancelling = true">取消定时</button>
+      </template>
+      <template v-else>
+        <span>已保存改动，定时发布已取消。</span>
+        <button :disabled="busy || offline" @click="inspect('schedule')">重新定时</button>
+        <button @click="scheduleRemoved = false">知道了</button>
+      </template>
+    </div>
     <div v-if="conflict" class="sync-note" role="alert">
       <span>{{ conflict.latest ? '另一页面已修改这篇文章，自动保存已暂停。' : '原文章已删除，可以将当前内容另存为新草稿，也可以去回收站查找原文。' }}</span>
       <button :disabled="busy || offline" @click="comparing = true">{{ conflict.latest ? '对比修改' : '查看处理方式' }}</button>
     </div>
     <div v-else-if="dirty && (offline || retry)" class="sync-note" role="status">
       <span>{{ offline ? '已离线，' : '暂时无法连接服务器，' }}{{ article.title ? '重连后将自动保存草稿。' : '填写标题后才能同步。' }}</span>
-      <button v-if="!offline" :disabled="busy" @click="submit(false)">立即重试</button>
+      <button v-if="!offline" :disabled="busy" @click="submit()">立即重试</button>
     </div>
     <LocalDrafts v-if="!dirty && !busy" :key="postId" :article-id="entry ? postId : 'new'" @resume="recover" />
     <p v-if="localError && dirty" role="status" class="error-text">本机暂存不可用，离开前请保存到服务器或导出 Markdown。</p>
@@ -431,10 +488,15 @@ onUnmounted(() => {
     </div>
     <LazyVisitorPreview v-if="visiting" :draft="{ article }" @close="visiting = false" />
     <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
-      @close="report = undefined" @edit="editIssue" @publish="submit(true)" />
+      :scheduling="scheduling" :scheduled-at="scheduledAt" :offline="offline"
+      @close="report = undefined" @edit="editIssue" @publish="time => submit({ publish: time === undefined, scheduledAt: time })" />
+    <ConfirmAction v-if="cancelling" action="取消定时" :name="form.title" :busy="saving"
+      @cancel="cancelling = false" @confirm="cancelSchedule">
+      将保留草稿，不再按原定时间发布。
+    </ConfirmAction>
     <LazyMarkdownImport v-if="importing" :draft-id="postId" :project="form.project" :series="series" :series-id="form.seriesId" @created="imported" @close="importing = false" />
     <LazyDraftConflict v-if="comparing && conflict" :latest="conflict.latest" :working="article" :series="series"
-      @close="comparing = false" @keep="submit(false, false, $event)" @copy="submit(false, false, 'copy')"
+      @close="comparing = false" @keep="submit({ resolution: $event })" @copy="submit({ resolution: 'copy' })"
       @accept="loadDraft($event, '已载入服务器版本')" />
     <LazyArticleHistory v-if="showHistory && entry" :entry="entry" :series="series" :working="article" :dirty="dirty"
       @close="closeHistory" @restored="restoreDraft" />
@@ -471,6 +533,9 @@ onUnmounted(() => {
 .error-text { margin: 0 0 18px; }
 .sync-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid #d2dff5; background: #f0f5ff; border-radius: 10px; color: var(--secondary); font-size: 14px; }
 .sync-note button { color: var(--accent); font-weight: 550; padding-block: 4px; }
+.schedule-note span { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.schedule-note svg { color: var(--accent); flex: none; }
+.schedule-note small { font-size: 13px; margin-right: auto; }
 .workbench { display: grid; grid-template-columns: minmax(0, 1fr) 294px; align-items: start; gap: clamp(18px, 2vw, 32px); }
 .workbench.split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .preview :deep(.prose :is(button, pre, a)) { scroll-margin-top: 82px; }
@@ -519,6 +584,9 @@ aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
   .writer { width: calc(100% - 28px); }
   .publication { column-gap: 12px; }
   .publication button { gap: 4px; }
+  .publication:has(.history-button) small { display: none; }
+  .schedule-note { padding: 10px 12px; }
+  .schedule-note small { width: 100%; }
   .modes { padding: 3px; }
   .modes button { padding: 5px 9px; }
   .modes svg, .actions svg { display: none; }
@@ -527,7 +595,9 @@ aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
   aside { padding: 18px; }
 }
 @media (max-width: 365px) {
-  .publication:has(.history-button) small { width: 6px; height: 6px; padding: 0; background: #ba7716; font-size: 0; }
+  .publication { column-gap: 9px; }
+  .publication:has(.history-button) button svg { display: none; }
+  .schedule-note span { font-size: 13px; }
   .modes button, .actions button { padding-inline: 7px; font-size: 13px; }
 }
 </style>

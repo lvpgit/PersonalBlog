@@ -31,10 +31,10 @@ public interface ProjectMapper extends BaseMapper<Project> {
 
     record PublicationProject(String id, boolean hidden, String leadArticleId) {}
 
-    // 项目变更和文章发布都先锁项目，再锁文章。转移文章时按同一顺序锁住两个项目。
+    // 草稿和发布稿可能属于不同项目。更新文章索引时 MySQL 也会校验项目外键，先按同一顺序锁住相关项目。
     @Select("""
             SELECT id, hidden, lead_article_id FROM project
-            WHERE id = #{target} OR id = (SELECT project FROM article WHERE id = #{article} AND NOT draft)
+            WHERE id = #{target} OR id IN (SELECT project FROM article WHERE id = #{article})
             ORDER BY id FOR UPDATE
             """)
     List<PublicationProject> lockPublication(String article, String target);

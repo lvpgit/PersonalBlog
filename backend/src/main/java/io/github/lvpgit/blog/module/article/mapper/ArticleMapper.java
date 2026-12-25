@@ -173,7 +173,25 @@ public interface ArticleMapper extends BaseMapper<Article> {
                 .isNull(!forUpdate, "purge_at").last(forUpdate, "FOR UPDATE"));
     }
 
-    @Update("UPDATE article SET purge_at = #{purgeAt}, withdrawn = NOT draft, changed_at = #{version} WHERE id = #{id}")
+    @Select("""
+            SELECT id FROM article WHERE scheduled_at <= #{now} AND draft AND purge_at IS NULL
+            ORDER BY scheduled_at, row_id LIMIT 50
+            """)
+    List<String> due(long now);
+
+    @Update("UPDATE article SET scheduled_at = #{time}, changed_at = #{version} WHERE row_id = #{rowId}")
+    void setSchedule(long rowId, Long time, long version);
+
+    @Update("""
+            UPDATE article SET scheduled_at = NULL, changed_at = GREATEST(changed_at + 1, #{now})
+            WHERE project = #{project} AND scheduled_at IS NOT NULL
+            """)
+    void cancelProjectSchedules(String project, long now);
+
+    @Update("""
+            UPDATE article SET purge_at = #{purgeAt}, scheduled_at = NULL, withdrawn = NOT draft, changed_at = #{version}
+            WHERE id = #{id}
+            """)
     void setTrashDeadline(String id, Long purgeAt, long version);
 
     @Delete("DELETE FROM article WHERE id = #{id} AND purge_at IS NOT NULL")
@@ -183,7 +201,7 @@ public interface ArticleMapper extends BaseMapper<Article> {
     void purgeExpired(long now);
 
     default void detachProject(String id, boolean hidden) {
-        update(Wrappers.<Article>update().eq("project", id).set("project", null)
+        update(Wrappers.<Article>update().eq("project", id).set("project", null).set("scheduled_at", null)
                 .setSql(hidden, "withdrawn = NOT draft")
                 .setSql("changed_at = GREATEST(changed_at + 1, {0})", System.currentTimeMillis()));
     }
