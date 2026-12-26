@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { ArrowUp, BookOpen, Maximize, Minimize } from '@lucide/vue'
 import ChapterGuide from './ChapterGuide.vue'
+import type { ArticleNavigation } from '~/utils/notebook'
 import type { Chapter } from '~/utils/markdown'
 import { readingPosition, readSetting, rememberReading, saveSetting } from '~/utils/reading'
 
-const props = defineProps<{ chapters: Chapter[], postId: string, seriesId?: string, preview?: boolean }>()
+const props = defineProps<{
+  chapters: Chapter[]
+  postId: string
+  seriesId?: string
+  series?: ArticleNavigation['series']
+  preview?: boolean
+}>()
+const seriesPosition = computed(() => {
+  if (!props.preview && props.seriesId && props.series) return props.series.number + '/' + props.series.total
+})
 const focus = defineModel<boolean>('focus', { required: true })
 const size = defineModel<number>('size', { required: true })
 const router = useRouter()
@@ -15,7 +25,7 @@ const progress = ref(0)
 const resumeAt = ref(0)
 const fontKey = 'personal-blog:font'
 let article: HTMLElement
-let sections: { id: string, top: number }[]
+let sections: { id: string, anchor: string, top: number }[]
 let observer: ResizeObserver
 let distance = 0
 let inset = 0
@@ -27,8 +37,24 @@ function measure() {
   inset = window.matchMedia('(max-width: 1000px)').matches ? guide.value!.root!.offsetHeight : 0
   sections = [...article.querySelectorAll('.prose :is(h2,h3)[id]')].map(el => ({
     id: el.id, top: el.getBoundingClientRect().top + scrollY,
+    anchor: encodeURIComponent(el.querySelector('.section-copy')?.id || ''),
   }))
   track()
+}
+
+function linkedSection() {
+  const hash = location.hash.slice(1)
+  return hash && sections.find(section => section.id === hash || section.anchor === hash)
+}
+
+function openSection() {
+  const section = linkedSection()
+  if (!section) return track()
+  const heading = document.getElementById(section.id)!
+  locate(() => {
+    heading.scrollIntoView({ behavior: 'instant' })
+    measure()
+  })
 }
 
 function track() {
@@ -37,7 +63,9 @@ function track() {
   progress.value = Math.round(exactProgress)
   const current = sections.findLast(section => section.top <= scrollY + inset + 48)
   const bottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2
-  active.value = (bottom && scrollY > 0 ? sections.at(-1) : current)?.id || ''
+  // 短文末尾可能有多个小节同时可见，跳转时优先标出指定的小节。
+  const target = bottom && linkedSection()
+  active.value = target && target.top >= scrollY + inset ? target.id : (bottom && scrollY > 0 ? sections.at(-1) : current)?.id || ''
 }
 
 function remember() {
@@ -143,10 +171,12 @@ onMounted(() => {
     }
   }
   measure()
+  if (location.hash) nextTick(openSection)
   observer = new ResizeObserver(measure)
   observer.observe(article)
   window.addEventListener('scroll', track, { passive: true })
   window.addEventListener('resize', measure)
+  window.addEventListener('hashchange', openSection)
   window.addEventListener('keydown', escape)
   window.addEventListener('pagehide', remember)
   document.addEventListener('visibilitychange', saveOnHide)
@@ -158,6 +188,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('storage', refreshBookmark)
   window.removeEventListener('scroll', track)
   window.removeEventListener('resize', measure)
+  window.removeEventListener('hashchange', openSection)
   window.removeEventListener('keydown', escape)
   window.removeEventListener('pagehide', remember)
   document.removeEventListener('visibilitychange', saveOnHide)
@@ -165,7 +196,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ChapterGuide ref="guide" title="文章目录" :chapters="chapters" :active="active" :progress="progress" :compact="focus">
+  <ChapterGuide ref="guide" title="文章目录" :chapters="chapters" :active="active" :progress="progress" :compact="focus" :series-position="seriesPosition">
+    <template v-if="seriesId && seriesPosition" #series="{ close, visible }">
+      <SeriesOutline :key="seriesId" :series-id="seriesId" :post-id="postId" :visible="visible" @navigate="close" />
+    </template>
     <div class="controls">
       <button type="button" title="减小字号" aria-label="减小字号" :disabled="!guide || size <= -2" @click="adjust(-2)">A−</button>
       <button type="button" title="增大字号" aria-label="增大字号" :disabled="!guide || size >= 4" @click="adjust(2)">A+</button>

@@ -237,10 +237,29 @@ export function nextListItem(body: string, at: number) {
 
 export type Chapter = { id: string, title: string, level: 2 | 3 }
 
-export function renderMarkdown(body: string) {
+// 保留目录使用的数字 id，给公开小节另取一个不随前文增删而改变的分享地址。
+function sectionAnchor(title: string, used: Map<string, number>) {
+  const slug = title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'untitled'
+  let count = used.get(slug) ?? 0
+  let key = slug
+  while (used.has(key)) key = slug + '-' + ++count
+  used.set(slug, count || 1)
+  used.set(key, 1)
+  return 'heading-' + key
+}
+
+md.renderer.rules.heading_close = (tokens, index, options, _, renderer) => {
+  const end = renderer.renderToken(tokens, index, options)
+  const anchor = tokens[index]!.meta?.anchor
+  if (!anchor) return end
+  return `<button type="button" class="section-copy" id="${anchor}" title="复制小节链接" aria-label="复制小节链接"></button>` + end
+}
+
+export function renderMarkdown(body: string, { sectionLinks = false } = {}) {
   const env = {}
   const tokens = md.parse(body, env)
   const headings: Chapter[] = []
+  const anchors = new Map<string, number>()
   let excerpt = ''
   let cover: { src: string, alt: string } | undefined
   let section = 0
@@ -267,6 +286,7 @@ export function renderMarkdown(body: string) {
     const id = 'section-' + section + (level === 3 ? '-' + ++subsection : '')
     token.attrSet('id', id)
     const title = tokens[index + 1]?.children?.map(child => child.content).join('').trim()
+    if (sectionLinks) tokens[index + 2]!.meta = { anchor: sectionAnchor(title || '', anchors) }
     headings.push({ id, level, title: title || '未命名章节' })
   })
   return { html: md.renderer.render(tokens, md.options, env), headings, excerpt, cover }

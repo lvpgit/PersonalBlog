@@ -9,7 +9,8 @@ const post = toRef(props, 'post')
 const { projectById, managedById } = usePortfolio()
 const focused = ref(false)
 const size = ref(0)
-const content = computed(() => renderMarkdown(post.value?.body ?? ''))
+const share = useTemplateRef('share')
+const content = computed(() => renderMarkdown(post.value?.body ?? '', { sectionLinks: !props.preview }))
 const project = computed(() => (props.preview ? managedById : projectById)(post.value?.project))
 const lead = computed(() => {
   const current = post.value
@@ -63,16 +64,19 @@ onMounted(() => {
   <div v-if="post" class="inner reading" :class="{ focused }" :style="{ '--text-offset': size + 'px' }">
     <div id="reading-actions">
       <NuxtLink class="back" :to="back.to" :title="back.label"><ArrowLeft :size="17" /><span>{{ back.label }}</span></NuxtLink>
-      <ShareActions v-if="!preview" :url="shareUrl" :title="post.title" />
+      <ShareActions v-if="!preview" ref="share" :url="shareUrl" :title="post.title" />
     </div>
-    <ArticleBody :post="post" :project="project" :html="content.html" :representative="post.projectLead?.id === post.id">
+    <ArticleBody :post="post" :project="project" :html="content.html" :representative="post.projectLead?.id === post.id"
+      @copy-section="share?.copy($event)">
       <template #meta>
         <NuxtLink v-if="post.series" class="series-link" :to="'/series/' + post.seriesId">
           <BookOpenText :size="15" /><span>{{ post.series.name }} · 第 {{ post.series.number }} / {{ post.series.total }} 篇</span>
         </NuxtLink>
       </template>
-      <ReadingGuide v-model:focus="focused" v-model:size="size" :chapters="content.headings"
-        :post-id="post.id" :series-id="post.seriesId" :preview="preview" />
+      <div class="guide-column" :class="{ 'with-series': post.series && !preview }">
+        <ReadingGuide v-model:focus="focused" v-model:size="size" :chapters="content.headings"
+          :post-id="post.id" :series-id="post.seriesId" :series="post.series" :preview="preview" />
+      </div>
     </ArticleBody>
     <footer v-if="post.series || project || links.length">
       <div v-if="post.series" class="related">
@@ -109,11 +113,20 @@ onMounted(() => {
   padding-top: 14px;
 }
 .reading:not(.focused) article {
-  display: grid; grid-template-columns: 190px minmax(0, var(--reading-width)); grid-template-rows: auto 1fr auto;
+  display: grid; grid-template-columns: var(--guide-width, 190px) minmax(0, var(--reading-width)); grid-template-rows: auto 1fr auto;
   justify-content: space-between; column-gap: 7.5%; align-items: start;
 }
 .reading :deep(.article-heading) { grid-column: 1 / -1; }
+.guide-column { display: contents; }
 .reader-guide { grid-column: 1; grid-row: 2 / 4; }
+@media (min-width: 1001px) {
+  /* 长专栏只在侧栏内滚动，切换目录时正文高度和阅读进度不变。 */
+  article:has(.with-series) { --guide-width: clamp(190px, 100% - 760px, 216px); }
+  .reading:not(.focused) .with-series {
+    display: block; grid-column: 1; grid-row: 2 / 4; align-self: stretch; container-type: size; min-height: 292px;
+  }
+  .with-series .reader-guide { --list-limit: calc(100cqh - 152px); }
+}
 #reading-actions { display: flex; align-items: center; gap: 16px; margin-bottom: 23px; }
 .back { min-height: 44px; margin: 0 auto 0 0; }
 /* 仅为章节留出跳转间距，避免聚焦顶部悬停按钮时浏览器滚动整页。 */

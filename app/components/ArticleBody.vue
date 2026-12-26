@@ -5,6 +5,7 @@ import type { Project } from '~/utils/portfolio'
 import { renderMarkdown } from '~/utils/markdown'
 
 const { managedById } = usePortfolio()
+const emit = defineEmits<{ copySection: [anchor: string] }>()
 const props = defineProps<{ post: Article, html?: string, preview?: boolean, project?: Project, projectName?: string | null, representative?: boolean }>()
 const project = computed(() => props.preview ? managedById(props.post.project) : props.project)
 const content = computed(() => props.html ?? renderMarkdown(props.post.body).html)
@@ -15,6 +16,7 @@ const picture = shallowRef<HTMLImageElement>()
 async function contentAction(event: MouseEvent) {
   const node = (event.target as Element).closest('button')
   if (!node) return
+  if (node.matches('.section-copy')) return emit('copySection', node.id)
   if (node.hasAttribute('data-zoom')) {
     picture.value = node.querySelector('img')!
     return
@@ -109,6 +111,18 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose h2 { position: relative; }
 .prose h2::before { content: ''; display: block; width: .29em; height: .29em; transform: rotate(45deg); position: absolute; left: -.68em; top: .66em; background: var(--accent); }
 .prose h3 { font-size: 1.18em; }
+.prose :is(h2, h3):has(.section-copy) { position: relative; padding-right: 40px; }
+.prose .section-copy {
+  position: absolute; right: 0; top: 0; width: 38px; height: 1.6em; min-height: 36px;
+  color: var(--muted); border-radius: 4px;
+}
+.section-copy::before { content: '#'; font: 400 18px/1 var(--mono); }
+.prose .section-copy:is(:hover, :focus-visible, :target) { background: var(--pale); color: var(--accent); }
+.prose :is(h2, h3):has(.section-copy:target) { color: var(--accent); }
+@media (hover: hover) {
+  .prose :is(h2, h3):not(:hover, :focus-within) .section-copy:not(:target) { opacity: .78; }
+}
+@media print { .prose .section-copy { display: none; } }
 .prose h4 { font-size: 1.08em; }
 .prose :is(h5, h6) { font: 600 1em/1.65 var(--sans); }
 .prose h6 { color: var(--secondary); }

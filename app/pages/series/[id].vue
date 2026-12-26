@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, Bookmark, Check } from '@lucide/vue'
 import type { SeriesDetail } from '~/utils/notebook'
-import { clearSeriesProgress, seriesProgress } from '~/utils/reading'
+import { clearSeriesProgress } from '~/utils/reading'
 
 const id = String(useRoute().params.id)
 const { data: item, error } = await useFetch<SeriesDetail>(usePublicApi('series/' + encodeURIComponent(id)), {
@@ -15,7 +15,7 @@ const shareUrl = usePublicHead(() => item.value && {
   description: item.value.summary || item.value.name + ' · 共 ' + item.value.chapters.length + ' 篇',
 })
 
-const progress = shallowRef<ReturnType<typeof seriesProgress>>()
+const { progress, refreshProgress } = useSeriesProgress(item)
 const confirming = ref(false)
 const start = computed(() => {
   const saved = progress.value
@@ -31,26 +31,12 @@ const start = computed(() => {
   }
 })
 
-function refreshProgress() {
-  progress.value = item.value ? seriesProgress(item.value) : undefined
-  if (!progress.value) confirming.value = false
-}
-
 function clearProgress() {
   clearSeriesProgress(item.value!)
   refreshProgress()
 }
 
-watch(item, refreshProgress)
-onMounted(() => {
-  refreshProgress()
-  window.addEventListener('storage', refreshProgress)
-  window.addEventListener('pageshow', refreshProgress)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('storage', refreshProgress)
-  window.removeEventListener('pageshow', refreshProgress)
-})
+watch(progress, value => { if (!value) confirming.value = false })
 </script>
 
 <template>

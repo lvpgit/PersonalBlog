@@ -16,6 +16,16 @@ test('subheadings do not renumber existing section links or include headings ins
   assert.match(html, /<h3 id="section-1-1">/)
 })
 
+test('public section links survive inserted headings, normalize titles and avoid collisions', () => {
+  const body = '## 先看 **索引**\n### `Term` 查询\n## 先看 索引\n## 先看 索引-2\n## 先看 索引\n## ☆\n## ☆\n~~~\n## 示例\n~~~\n#### 不入目录'
+  assert.doesNotMatch(renderMarkdown(body).html, /section-copy/)
+  const links = text => [...renderMarkdown(text, { sectionLinks: true }).html.matchAll(/id="heading-([^"]+)"/g)].map(match => match[1])
+  assert.deepEqual(links(body), ['先看-索引', 'term-查询', '先看-索引-2', '先看-索引-2-2', '先看-索引-3', 'untitled', 'untitled-2'])
+  assert.deepEqual(links('## 新章节\n' + body).slice(1), links(body))
+  assert.deepEqual(links('## " onclick="x <tag> & <文本>'), ['onclick-x-tag-文本'])
+  assert.match(renderMarkdown(body, { sectionLinks: true }).html, /<h3 id="section-1-1">.*<button [^>]*id="heading-term-查询"/)
+})
+
 test('unknown code languages are escaped and JavaScript aliases keep highlighting', () => {
   const { html } = renderMarkdown('~~~<script>\n<img onerror=x>\n~~~\n\n~~~js\nconst code = 3\n~~~')
   assert.doesNotMatch(html, /<script>|<img /)
