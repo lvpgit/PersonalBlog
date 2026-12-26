@@ -4,8 +4,8 @@ import type { ArticleLink, ArticleSummary } from '~/utils/notebook'
 
 const { projectById } = usePortfolio()
 type Post = ArticleLink & Partial<ArticleSummary>
-const props = defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: boolean, leadId?: string, query?: string }>()
-const words = computed(() => searchWords(props.query || ''))
+const props = defineProps<{ articles: Post[], compact?: boolean, terse?: boolean, showPins?: boolean, leadId?: string, filters?: { type?: string, q?: string } }>()
+const words = computed(() => searchWords(props.filters?.q || ''))
 const rows = computed(() => props.articles.map(post => {
   const { to, snippet } = articleResult(post, words.value, 36)
   return { post, to, description: snippet || post.summary }
@@ -33,7 +33,7 @@ const rows = computed(() => props.articles.map(post => {
           <NuxtLink v-if="post.project" class="mark" :to="'/projects/' + post.project">
             <SearchText :text="projectById(post.project)?.name || ''" :words="words" />
           </NuxtLink>
-          <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#<SearchText :text="tag" :words="words" /></NuxtLink>
+          <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { ...filters, tag } }">#<SearchText :text="tag" :words="words" /></NuxtLink>
         </div>
       </div>
     </article>

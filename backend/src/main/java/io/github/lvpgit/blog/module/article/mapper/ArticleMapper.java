@@ -8,6 +8,7 @@ import java.util.Locale;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import io.github.lvpgit.blog.common.dto.ArticleLink;
 import io.github.lvpgit.blog.common.sql.ArticleVisibility;
 import io.github.lvpgit.blog.module.article.dto.ArticleArchive;
@@ -41,8 +42,10 @@ public interface ArticleMapper extends BaseMapper<Article> {
                 .filter(word -> !word.isEmpty()).distinct().toList();
     }
 
-    private QueryWrapper<Article> matching(List<String> words) {
-        var rows = visible();
+    private QueryWrapper<Article> matching(List<String> words, String type) {
+        var rows = visible().eq(type.equals("featured"), "featured", true)
+                .isNull(type.equals("notes"), "project")
+                .isNotNull(type.equals("projects"), "project");
         for (String word : words) {
             rows.apply("""
                     LOCATE({0}, LOWER(CONCAT_WS(' ', title, summary, tags, body,
@@ -53,15 +56,12 @@ public interface ArticleMapper extends BaseMapper<Article> {
     }
 
     default List<Article> publishedSummaries(String query) {
-        return selectList(summaries(matching(terms(query))).orderByDesc(CHRONOLOGY));
+        return selectList(summaries(matching(terms(query), "")).orderByDesc(CHRONOLOGY));
     }
 
     default ArticlePage page(int page, String type, String tag, String query) {
         var words = terms(query);
-        var rows = matching(words)
-                .eq(type.equals("featured"), "featured", true)
-                .isNull(type.equals("notes"), "project")
-                .isNotNull(type.equals("projects"), "project")
+        var rows = matching(words, type)
                 .apply(!tag.isEmpty(), "JSON_CONTAINS(tags, JSON_ARRAY({0}))", tag);
         if (!words.isEmpty()) {
             var hits = search(summaries(rows), words, PAGE_SIZE, page);
@@ -76,6 +76,20 @@ public interface ArticleMapper extends BaseMapper<Article> {
                 .last("LIMIT " + PAGE_SIZE + " OFFSET " + offset));
         return new ArticlePage(items, total, current, PAGE_SIZE);
     }
+
+    record TagGroup(List<String> tags, long total) {}
+
+    default List<TagGroup> tagGroups(String type, String query) {
+        return tagGroups(matching(terms(query), type));
+    }
+
+    // 先合并相同的标签组合。按字节区分大小写，与 JSON_CONTAINS 的精确匹配一致。
+    @Select("SELECT tags, COUNT(*) AS total FROM article ${ew.customSqlSegment} GROUP BY tags, CAST(tags AS BINARY)")
+    @ConstructorArgs({
+            @Arg(name = "tags", column = "tags", javaType = List.class, typeHandler = Jackson3TypeHandler.class),
+            @Arg(name = "total", column = "total", javaType = long.class)
+    })
+    List<TagGroup> tagGroups(@Param("ew") QueryWrapper<Article> rows);
 
     private int currentPage(int requested, long total) {
         return (int) Math.min(requested, Math.max(1, Math.ceilDiv(total, PAGE_SIZE)));

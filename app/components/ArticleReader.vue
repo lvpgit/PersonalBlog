@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, BookOpenText } from '@lucide/vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { renderMarkdown } from '~/utils/markdown'
 import { rememberReading } from '~/utils/reading'
 import type { ArticleDetail } from '~/utils/notebook'
@@ -44,7 +45,8 @@ function finishShortChapter() {
 }
 
 const router = useRouter()
-const back = ref({ to: '/articles', label: '全部文章' })
+const place = useFeedPosition()
+const back = ref<{ to: RouteLocationRaw, label: string }>({ to: '/articles', label: '全部文章' })
 // 进入文章时记住列表来源，后续章节跳转不会覆盖它。
 onMounted(() => {
   if (props.preview) return
@@ -53,8 +55,15 @@ onMounted(() => {
   const url = new URL(previous, location.origin)
   if (url.origin !== location.origin) return
   const to = url.pathname + url.search + url.hash
-  if (url.pathname === '/articles' && url.search) back.value = { to, label: '返回文章列表' }
-  else if (post.value?.seriesId && url.pathname === '/series/' + post.value.seriesId) back.value = { to, label: '返回专栏' }
+  if (url.pathname === '/articles') {
+    // 正文刷新后也能恢复来源列表，仅将位置附在当前浏览记录上。
+    if (history.state?.feedPosition) place.value = history.state.feedPosition
+    else if (place.value.path === to) history.replaceState({ ...history.state, feedPosition: { ...place.value } }, '')
+    back.value = {
+      to: { path: url.pathname, query: router.resolve(to).query, state: { restoreFeed: true } },
+      label: '返回文章列表',
+    }
+  } else if (post.value?.seriesId && url.pathname === '/series/' + post.value.seriesId) back.value = { to, label: '返回专栏' }
   else if (url.pathname === '/archive') back.value = { to, label: '返回归档' }
   else if (project.value && url.pathname === '/projects/' + project.value.id) back.value = { to, label: '返回项目' }
 })

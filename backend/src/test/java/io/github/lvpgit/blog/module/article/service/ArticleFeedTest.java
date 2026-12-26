@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import io.github.lvpgit.blog.common.dto.ArticleLink;
+import io.github.lvpgit.blog.module.article.dto.ArticlePage.TagCount;
 import io.github.lvpgit.blog.module.article.dto.FeedItem;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
 import io.github.lvpgit.blog.module.article.entity.Article;
@@ -120,6 +121,37 @@ class ArticleFeedTest {
         assertThat(missing.total()).isZero();
         assertThat(missing.page()).isOne();
         assertThat(missing.items()).isEmpty();
+    }
+
+    @Test
+    void tagCountsMatchTheWholeFilteredFeedAndCountEachPublicArticleOnce() {
+        for (int i = 1; i <= 18; i++) {
+            var item = post(i);
+            item.tags = i <= 12 ? List.of("Go", "批处理", "Go") : List.of("go", "批处理", "C++", " ");
+            item.project = i == 13 ? "needle" : null;
+            item.featured = i == 14;
+            item.draft = i == 16;
+            item.withdrawn = i == 17;
+            if (i == 18) item.purgeAt = 1L;
+            mapper.insert(item);
+        }
+
+        var query = "并发样本 正文检索";
+        var counts = articles.tagCounts("", query);
+        assertThat(counts).containsExactly(new TagCount("批处理", 15), new TagCount("Go", 12),
+                new TagCount("C++", 3), new TagCount("go", 3));
+        for (var count : counts) {
+            assertThat(articles.page(1, "", count.name(), query).total()).isEqualTo(count.total());
+        }
+        assertThat(articles.tagCounts("notes", query)).contains(new TagCount("批处理", 14));
+        assertThat(articles.tagCounts("featured", query)).containsExactly(new TagCount("C++", 1),
+                new TagCount("go", 1), new TagCount("批处理", 1));
+        assertThat(articles.tagCounts("projects", query)).contains(new TagCount("go", 1));
+        var project = projects.detail("needle").project();
+        project.hidden = true;
+        portfolio.saveProject(project, false, portfolio.view().revision(), null);
+        assertThat(articles.tagCounts("projects", query)).isEmpty();
+        assertThat(articles.tagCounts("", query)).isEqualTo(articles.tagCounts("notes", query));
     }
 
     @Test

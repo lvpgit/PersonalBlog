@@ -5,7 +5,7 @@ test('dynamic pages, missing items and session responses are not stored', async 
   for (const [path, status] of [
     ['/', 200], ['/articles/build-a-search-engine', 200], ['/articles/missing', 404],
     ['/projects/needle', 200], ['/missing', 404], ['/admin', 200], ['/admin/login', 200],
-    ['/api/feed', 200], ['/api/session', 200], ['/api/admin/articles', 401],
+    ['/api/feed', 200], ['/api/feed/tags', 200], ['/api/session', 200], ['/api/admin/articles', 401],
   ] as const) {
     const response = await request.get(path)
     expect(response.status(), path).toBe(status)

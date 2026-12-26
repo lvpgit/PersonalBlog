@@ -27,6 +27,10 @@ export function useStudioKeyword(input: Ref<string>) {
   return keyword
 }
 
+export function useFeedPosition() {
+  return useState('feed-position', () => ({ path: '', top: 0, expanded: false }))
+}
+
 export function useRecentArticles(featuredFirst = false) {
   return useFetch<ArticleSummary[]>(usePublicApi('feed/recent'), {
     key: featuredFirst ? 'public:highlights' : 'public:recent',

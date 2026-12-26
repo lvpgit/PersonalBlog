@@ -5,6 +5,7 @@ test('an empty blog serves site details without a sample identity or author link
   const data = await (await request.get('/api/portfolio')).json()
   expect(data).toMatchObject({ profile: null, featuredId: null, projects: [], series: [] })
   expect(data).not.toHaveProperty('sampleProfile')
+  expect(await (await request.get('/api/feed/tags')).json()).toEqual([])
   const rss = await request.get('/rss.xml')
   expect(rss.headers()['x-robots-tag']).toBe('noindex, nofollow')
   expect(await rss.text()).toContain('<link>' + new URL('/', rss.url()).href + '</link>')
@@ -21,7 +22,7 @@ test('an empty blog serves site details without a sample identity or author link
     await expect(page.locator('.search-button')).toBeEnabled()
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow')
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', page.url())
-    await expect(page.locator('.sample, .contacts, .panels, .history, .tools, a[href^="/admin"]')).toHaveCount(0)
+    await expect(page.locator('.sample, .contacts, .panels, .history, .tools, .topics, .feed-heading form, a[href^="/admin"]')).toHaveCount(0)
     await expect(page.locator('main img, meta[property="og:image"]')).toHaveCount(0)
     if (path === '/' || path === '/about') {
       await expect(page.locator('h1')).toHaveText(data.site.name)

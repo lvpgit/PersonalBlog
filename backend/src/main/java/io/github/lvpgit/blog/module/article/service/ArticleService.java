@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,7 @@ import io.github.lvpgit.blog.module.article.dto.ArticleArchive;
 import io.github.lvpgit.blog.module.article.dto.ArticleDetail;
 import io.github.lvpgit.blog.module.article.dto.ArticleEntry;
 import io.github.lvpgit.blog.module.article.dto.ArticlePage;
+import io.github.lvpgit.blog.module.article.dto.ArticlePage.TagCount;
 import io.github.lvpgit.blog.module.article.dto.FeedItem;
 import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
@@ -62,6 +65,16 @@ public class ArticleService {
     @Transactional(readOnly = true)
     public ArticlePage page(int page, String type, String tag, String query) {
         return articles.page(page, type, tag, query);
+    }
+
+    public List<TagCount> tagCounts(String type, String query) {
+        var counts = new HashMap<String, Long>();
+        for (var group : articles.tagGroups(type, query)) {
+            group.tags().stream().filter(tag -> tag != null && !tag.isBlank()).distinct()
+                    .forEach(tag -> counts.merge(tag, group.total(), Long::sum));
+        }
+        return counts.entrySet().stream().map(e -> new TagCount(e.getKey(), e.getValue()))
+                .sorted(Comparator.comparingLong(TagCount::total).reversed().thenComparing(TagCount::name)).toList();
     }
 
     public List<Article> recent(boolean featuredFirst) {

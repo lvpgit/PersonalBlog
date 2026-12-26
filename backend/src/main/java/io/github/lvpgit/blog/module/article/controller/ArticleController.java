@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 public class ArticleController {
+    private static final String TYPES = "(featured|notes|projects)?";
     private final ArticleService articles;
 
     ArticleController(ArticleService articles) {
@@ -35,10 +36,16 @@ public class ArticleController {
 
     @GetMapping("/api/feed")
     ArticlePage page(@RequestParam(defaultValue = "1") @Positive int page,
-                     @RequestParam(defaultValue = "") @Pattern(regexp = "(featured|notes|projects)?") String type,
+                     @RequestParam(defaultValue = "") @Pattern(regexp = TYPES) String type,
                      @RequestParam(defaultValue = "") @Size(max = 64) String tag,
                      @RequestParam(defaultValue = "") @Size(max = 100) String q) {
         return articles.page(page, type, tag, q);
+    }
+
+    @GetMapping("/api/feed/tags")
+    List<ArticlePage.TagCount> tags(@RequestParam(defaultValue = "") @Pattern(regexp = TYPES) String type,
+                                    @RequestParam(defaultValue = "") @Size(max = 100) String q) {
+        return articles.tagCounts(type, q);
     }
 
     @GetMapping("/api/feed/recent")
