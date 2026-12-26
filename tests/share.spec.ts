@@ -109,7 +109,8 @@ test('section links keep the current position on copy and open below the mobile 
   await expect(page.locator('.search-button')).toBeEnabled()
   await expect(heading).toBeInViewport()
   await expect(page.locator('.toc-toggle')).toHaveText('把写入过程实现出来')
-  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator('.reader-guide').boundingBox())!.height)
+  const guide = (await page.locator('.reader-guide').boundingBox())!
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(guide.y + guide.height)
   await checkWidth(page)
 })
 

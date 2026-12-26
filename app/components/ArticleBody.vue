@@ -37,7 +37,9 @@ async function contentAction(event: MouseEvent) {
     const folded = block.classList.toggle('folded')
     node.setAttribute('aria-expanded', String(!folded))
     node.textContent = folded ? '展开全部 ' + node.dataset.fold + ' 行' : '收起代码'
-    if (folded && block.getBoundingClientRect().top < 0) block.scrollIntoView({ block: 'start' })
+    if (folded && block.getBoundingClientRect().top < parseFloat(getComputedStyle(block).scrollMarginTop)) {
+      block.scrollIntoView({ block: 'start' })
+    }
     return
   }
   const code = block.querySelector('code')!
@@ -194,7 +196,7 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose .code-block {
   --code-pad: 18px; --code-size: 14.5px; --row: 1.8em;
   overflow: hidden; border-radius: 5px; background: var(--code, #f4f7fb); border: 1px solid var(--line);
-  color: var(--ink); scroll-margin-top: 65px;
+  color: var(--ink); scroll-margin-top: var(--anchor-gap, 65px);
 }
 .prose .code-label { display: flex; align-items: center; padding: 4px var(--code-pad); gap: 18px; border-bottom: 1px solid var(--line); }
 .prose .code-label span { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }

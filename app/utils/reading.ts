@@ -3,6 +3,11 @@ import type { SeriesDetail } from './notebook'
 const articleKey = (id: string) => 'personal-blog:reading:' + id
 const seriesKey = (id: string) => 'personal-blog:series:' + id
 
+export function readingInset() {
+  const style = getComputedStyle(document.documentElement)
+  return parseFloat(style.getPropertyValue('--nav-height')) + parseFloat(style.getPropertyValue('--tools-height'))
+}
+
 export function readSetting(key: string) {
   try { return localStorage.getItem(key) }
   catch { return null }

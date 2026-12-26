@@ -45,7 +45,7 @@ usePublicHead(() => {
 .years [aria-current=true] { border-color: currentColor; }
 small { font-size: 12px; vertical-align: super; }
 .archive-year { display: grid; grid-template-columns: 22% minmax(0, 1fr); margin-top: 26px; }
-.archive-year h2 { position: sticky; top: 24px; align-self: start; font-size: 25px; padding: 13px 0 16px; }
+.archive-year h2 { position: sticky; top: calc(var(--nav-height) + 18px); align-self: start; font-size: 25px; padding: 13px 0 16px; }
 @media (max-width: 700px) { .archive-year { display: block; margin-top: 19px; }
   .archive-year h2 { position: static; font-size: 22px; padding-block: 0 6px; } }
 </style>

@@ -28,7 +28,7 @@ defineProps<{ portrait?: boolean, title: string, subtitle: string, image: string
 </template>
 
 <style scoped>
-.showcase { max-width: 1040px; padding-block: 22px 72px; }
+.showcase { padding-block: 28px 72px; }
 .actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 28px; }
 .actions :deep(.back) { margin: 0; }
 .lead { margin-bottom: 38px; overflow-wrap: anywhere; }
@@ -43,7 +43,6 @@ h1 { font: 500 clamp(49px, 4.55vw, 68px)/1.22 Georgia, var(--serif); letter-spac
 .summary { max-width: 41em; color: var(--secondary); font: 500 17px/1.95 var(--serif); text-wrap: pretty; }
 .links { gap: 10px 22px; margin-top: 22px; color: var(--secondary); }
 .links > :slotted(a), .links > :slotted(button) { display: inline-flex; align-items: center; min-height: 40px; gap: 7px; font-size: 14px; }
-.portrait { max-width: 1020px; }
 .portrait .identity { margin-block: 14px 10px; gap: 6px 18px; }
 .portrait h1 { font: 650 clamp(44px, 4.2vw, 62px)/1.35 var(--serif); letter-spacing: .06em; }
 .portrait .identity span { font: 400 16px/1.65 var(--sans); color: var(--muted); }

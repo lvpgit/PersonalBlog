@@ -3,7 +3,7 @@ import { ArrowUp, BookOpen, Maximize, Minimize } from '@lucide/vue'
 import ChapterGuide from './ChapterGuide.vue'
 import type { ArticleNavigation } from '~/utils/notebook'
 import type { Chapter } from '~/utils/markdown'
-import { readingPosition, readSetting, rememberReading, saveSetting } from '~/utils/reading'
+import { readingInset, readingPosition, readSetting, rememberReading, saveSetting } from '~/utils/reading'
 
 const props = defineProps<{
   chapters: Chapter[]
@@ -34,7 +34,7 @@ let lastSaved = 0
 
 function measure() {
   distance = Math.max(0, article.getBoundingClientRect().bottom + scrollY - innerHeight + 24)
-  inset = window.matchMedia('(max-width: 1000px)').matches ? guide.value!.root!.offsetHeight : 0
+  inset = readingInset()
   sections = [...article.querySelectorAll('.prose :is(h2,h3)[id]')].map(el => ({
     id: el.id, top: el.getBoundingClientRect().top + scrollY,
     anchor: encodeURIComponent(el.querySelector('.section-copy')?.id || ''),
@@ -110,7 +110,7 @@ function openMatch() {
   if (CSS.highlights) CSS.highlights.set('article-match', new Highlight(range))
   else window.getSelection()?.addRange(range)
   locate(() => {
-    window.scrollBy({ top: range.getBoundingClientRect().top - innerHeight / 3, behavior: 'instant' })
+    window.scrollBy({ top: range.getBoundingClientRect().top - Math.max(inset + 20, innerHeight / 3), behavior: 'instant' })
     measure()
     // 仅查看搜索命中时保留之前的阅读进度。
     lastSaved = exactProgress
@@ -132,10 +132,10 @@ async function locate(jump: () => void) {
   article.style.overflowAnchor = ''
 }
 
-// 调整字号和专注模式时，保持视窗内同一段落的位置。
+// 专注模式会收起导航，按可阅读区域的上沿保持同一段落的位置。
 async function adjust(step: number) {
   const anchor = scrollY ? [...article.querySelectorAll('.prose > *')].find(el => el.getBoundingClientRect().bottom > inset) : undefined
-  const before = anchor?.getBoundingClientRect().top ?? 0
+  const before = (anchor?.getBoundingClientRect().top ?? 0) - inset
   if (step) {
     const next = size.value + step
     size.value = next
@@ -144,7 +144,7 @@ async function adjust(step: number) {
     focus.value = !focus.value
   }
   await nextTick()
-  if (anchor) window.scrollBy(0, anchor.getBoundingClientRect().top - before)
+  if (anchor) window.scrollBy(0, anchor.getBoundingClientRect().top - readingInset() - before)
   measure()
 }
 

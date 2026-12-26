@@ -7,7 +7,7 @@ usePublicHead(() => ({ path: '/series', title: '技术专栏', description, noin
 </script>
 
 <template>
-  <div class="inner bookshelf">
+  <div class="inner">
     <PageHeading title="技术专栏" :description="series.length ? description : ''" />
     <NuxtLink v-for="(item, index) in series" :key="item.id" class="entry" :to="'/series/' + item.id">
       <span class="number numerals" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
@@ -23,7 +23,6 @@ usePublicHead(() => ({ path: '/series', title: '技术专栏', description, noin
 </template>
 
 <style scoped>
-.bookshelf { --inner-width: 970px; }
 .entry {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: 4.6%; padding: 32px 4px; border-top: 1px solid var(--line);
@@ -38,6 +37,10 @@ p { margin-top: 9px; color: var(--secondary); font-size: 15px; line-height: 1.85
 .meta span { display: inline-flex; align-items: center; gap: 5px; }
 .meta span::before { content: ''; width: 18px; height: 1px; margin-right: 11px; background: var(--rule); }
 time { font-size: 15px; }
+@media (min-width: 1001px) {
+  .copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 6%; }
+  .meta { grid-column: 2; grid-row: 1; margin: 0; }
+}
 @media (max-width: 650px) {
   .entry { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 24px 0; gap: 15px; }
   .number { font-size: 21px; }

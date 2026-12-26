@@ -94,7 +94,7 @@ watch(progress, value => { if (!value) confirming.value = false })
 </template>
 
 <style scoped>
-.series-page { --inner-width: 1060px; padding-top: 14px; }
+.series-page { padding-top: 22px; }
 .actions, h2 { display: flex; align-items: center; }
 .actions { justify-content: space-between; margin-bottom: clamp(28px, 4.5vw, 66px); }
 .back { margin: 0; min-height: 44px; }

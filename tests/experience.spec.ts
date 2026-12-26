@@ -1,6 +1,44 @@
 import { test, expect } from '@playwright/test'
 import { checkWidth } from './studio'
 
+test('wide pages share the navigation margins and leave room for the article and outline', async ({ page }) => {
+  await page.setViewportSize({ width: 1680, height: 800 })
+  await page.goto('/articles')
+  await expect(page.locator('.search-button')).toBeEnabled()
+  const nav = page.locator('.topbar')
+  const header = (await nav.locator('.shell').boundingBox())!
+  expect(header.width).toBeGreaterThan(1250)
+  const list = (await page.locator('.post-list').boundingBox())!
+  expect(list.x).toBeCloseTo(header.x, 0)
+  expect(list.width).toBeCloseTo(header.width, 0)
+  await page.evaluate(() => window.scrollTo(0, 350))
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(250)
+  expect((await nav.boundingBox())!.y).toBe(0)
+  await nav.getByRole('link', { name: '项目', exact: true }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  expect((await page.locator('.work').first().boundingBox())!.x).toBeCloseTo(header.x, 0)
+
+  await page.goto('/articles/build-a-search-engine#section-2')
+  await expect(page.locator('.contents [aria-current]')).toHaveAttribute('href', '#section-2')
+  const guide = (await page.locator('.reader-guide').boundingBox())!
+  const body = (await page.locator('.prose').boundingBox())!
+  expect(guide.x).toBeCloseTo(header.x, 0)
+  expect(guide.x + guide.width).toBeLessThan(body.x)
+  expect(body.width).toBeGreaterThan(900)
+  expect(body.x + body.width).toBeCloseTo(header.x + header.width, 0)
+  await checkWidth(page)
+})
+
+test('project links leave the selected section visible below both toolbars in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto('/projects/needle#structure')
+  const tools = page.locator('.reader-guide')
+  await expect(tools.locator('.contents [aria-current]')).toHaveAttribute('href', '#structure')
+  const bounds = (await tools.boundingBox())!
+  expect(bounds.y).toBeCloseTo((await page.locator('.topbar').boundingBox())!.height, 0)
+  expect((await page.locator('#structure h2').boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height)
+})
+
 test('the mobile menu follows keyboard order, returns focus and closes on resize', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 })
   await page.goto('/articles/build-a-search-engine')
@@ -8,6 +46,8 @@ test('the mobile menu follows keyboard order, returns focus and closes on resize
   const nav = page.getByRole('navigation', { name: '主导航' })
   await expect(toggle).toBeEnabled()
   await expect(toggle).toHaveAccessibleName('打开导航')
+  await page.locator('#section-2').evaluate(el => el.scrollIntoView())
+  await expect(toggle).toBeInViewport()
   await expect(page.locator('.quick-about')).toBeVisible()
   await toggle.press('Enter')
   await page.keyboard.press('Tab')
@@ -94,6 +134,9 @@ test('on a phone, project anchors, article chapters and the way back stay visibl
   await expect(menu).toBeInViewport()
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   const bar = (await page.locator('.reader-guide').boundingBox())!
+  const nav = (await page.locator('.topbar').boundingBox())!
+  expect(nav.y).toBe(0)
+  expect(bar.y).toBeCloseTo(nav.height, 0)
   expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height)
   await menu.click()
   await guide.getByText('开发记录').click()

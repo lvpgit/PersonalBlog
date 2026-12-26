@@ -69,7 +69,7 @@ const heading = computed(() => {
 .panels, .headline { display: grid; column-gap: var(--gap); }
 .panels { grid-template-columns: minmax(0, 1fr); padding-bottom: 32px; }
 .paired, .headline { grid-template-columns: var(--columns); }
-.opening { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.opening { grid-column: 1 / -1; }
 .opening:has(~ section) { border-bottom: 1px solid var(--rule); }
 .headline, .intro { padding-block: clamp(42px, 4.6vw, 70px); overflow-wrap: anywhere; }
 .headline { align-items: center; }

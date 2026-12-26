@@ -2,6 +2,7 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, CodeXml, Files, FileText, Layers, ListFilter, Scissors, Search } from '@lucide/vue'
 import type { ArticleLink } from '~/utils/notebook'
 import type { Project } from '~/utils/portfolio'
+import { readingInset } from '~/utils/reading'
 
 const props = defineProps<{ project: Project, records: ArticleLink[] }>()
 const lead = computed(() => props.records.find(post => post.id === props.project.leadArticleId))
@@ -37,18 +38,23 @@ function markChapter() {
   const distance = document.documentElement.scrollHeight - window.innerHeight
   progress.value = distance > 0 ? Math.min(100, Math.round(window.scrollY / distance * 100)) : 100
   const atEnd = window.scrollY > 0 && window.scrollY >= distance - 4
-  const here = chapters.value.findLast(item => (document.getElementById(item.id)?.getBoundingClientRect().top ?? Infinity) < window.innerHeight * .28)
-  current.value = atEnd ? chapters.value.at(-1)?.id : here?.id
+  const inset = readingInset()
+  const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity
+  const here = chapters.value.findLast(item => top(item.id) < Math.max(inset + 48, window.innerHeight * .28))
+  const target = atEnd && chapters.value.find(item => '#' + item.id === location.hash && top(item.id) >= inset)
+  current.value = (target || (atEnd ? chapters.value.at(-1) : here))?.id
 }
 
 onMounted(() => {
   markChapter()
   window.addEventListener('scroll', markChapter, { passive: true })
   window.addEventListener('resize', markChapter)
+  window.addEventListener('hashchange', markChapter)
 })
 onUnmounted(() => {
   window.removeEventListener('scroll', markChapter)
   window.removeEventListener('resize', markChapter)
+  window.removeEventListener('hashchange', markChapter)
 })
 watch(chapters, markChapter, { flush: 'post' })
 </script>
@@ -174,9 +180,9 @@ watch(chapters, markChapter, { flush: 'post' })
 .metrics dd { margin-top: 6px; }
 .metrics dd:first-of-type { font: 560 clamp(22px, 2vw, 29px)/1.4 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--accent); }
 .metrics .context { font-size: 13px; line-height: 1.7; color: var(--muted); }
-.case { display: grid; grid-template-columns: 205px minmax(0, 1fr); column-gap: 10%; padding-top: 45px; border-top: 1px solid var(--rule); }
+.case { display: grid; grid-template-columns: var(--guide-width) minmax(0, 1fr); column-gap: var(--guide-gap); padding-top: 45px; border-top: 1px solid var(--rule); }
 .case.simple { display: block; }
-.simple .chapters { max-width: 740px; }
+.simple .chapters { max-width: 56rem; }
 .chapters { counter-reset: part; overflow-wrap: anywhere; }
 .chapters section + section { border-top: 1px solid var(--line); padding-top: 32px; margin-top: 38px; }
 .chapters h2 { display: flex; align-items: center; gap: 15px; font-size: 23px; margin-bottom: 14px; }
@@ -207,9 +213,8 @@ code { font: 15px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhe
   .comparison { gap: 15px; }
 }
 @media (max-width: 1000px) {
-  .case { display: block; max-width: 714px; margin-inline: auto; border: none; padding-top: 0; }
+  .case { display: block; border: none; padding-top: 0; }
   .case.simple { border-top: 1px solid var(--line); padding-top: 26px; }
-  .chapters section { scroll-margin-top: 38px; }
   .chapters p { font-size: 16px; }
 }
 @media (max-width: 760px) {

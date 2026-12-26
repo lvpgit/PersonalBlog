@@ -25,14 +25,16 @@ const rows = computed(() => props.articles.map(post => {
         <h2><SearchText :text="post.title" :words="words" /></h2>
         <p v-if="description"><SearchText :text="description" :words="words" /></p>
       </NuxtLink>
-      <div class="tags">
+      <div class="details">
         <time class="numerals" :datetime="post.date">{{ post.date.replaceAll('-', '.') }}</time>
-        <span v-if="showPins && post.pinned" class="mark"><Pin :size="13" />置顶</span>
-        <span v-if="post.featured" class="mark"><Star :size="13" />精选</span>
-        <NuxtLink v-if="post.project" class="mark" :to="'/projects/' + post.project">
-          <SearchText :text="projectById(post.project)?.name || ''" :words="words" />
-        </NuxtLink>
-        <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#<SearchText :text="tag" :words="words" /></NuxtLink>
+        <div class="tags">
+          <span v-if="showPins && post.pinned" class="mark"><Pin :size="13" />置顶</span>
+          <span v-if="post.featured" class="mark"><Star :size="13" />精选</span>
+          <NuxtLink v-if="post.project" class="mark" :to="'/projects/' + post.project">
+            <SearchText :text="projectById(post.project)?.name || ''" :words="words" />
+          </NuxtLink>
+          <NuxtLink v-for="tag in post.tags" :key="tag" :to="{ path: '/articles', query: { tag } }">#<SearchText :text="tag" :words="words" /></NuxtLink>
+        </div>
       </div>
     </article>
   </div>
@@ -42,7 +44,8 @@ const rows = computed(() => props.articles.map(post => {
 .post-link { display: block; overflow-wrap: anywhere; }
 .post-item { padding: 29px 0 23px; border-top: 1px solid var(--line); }
 .post-item:last-child { border-bottom: 1px solid var(--line); }
-.tags { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; margin-top: 9px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.details { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; margin-top: 9px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.tags { display: contents; }
 .tags a { display: inline-block; line-height: 36px; }
 .tags a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
@@ -54,6 +57,13 @@ p { color: var(--secondary); margin-top: 8px; font-size: 16px; line-height: 1.92
 .entry svg { display: inline; margin-right: 8px; color: var(--accent); }
 .entry:hover span { transform: translateX(3px); }
 time { font-size: 14px; white-space: nowrap; color: var(--muted); }
+@media (min-width: 1001px) {
+  .post-item { display: grid; grid-template-columns: 10% minmax(0, 1fr) 22%; gap: 4%; align-items: baseline; padding-block: 30px; }
+  .post-item .post-link { grid-column: 2; grid-row: 1; }
+  .details { display: contents; }
+  .details time { grid-column: 1; grid-row: 1; font-size: 16px; }
+  .tags { grid-column: 3; grid-row: 1; display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; justify-content: flex-end; }
+}
 @media (max-width: 960px) {
   .entry { font-size: 16px; }
   time { font-size: 13px; }
@@ -61,7 +71,7 @@ time { font-size: 14px; white-space: nowrap; color: var(--muted); }
 @media (max-width: 750px) {
   .entry { gap: 10px; padding: 13px 0; min-height: 54px; }
   .post-item { padding: 22px 0 15px; }
-  .tags { font-size: 13px; gap: 0 13px; margin-top: 5px; }
+  .details { font-size: 13px; gap: 0 13px; margin-top: 5px; }
   .tags a { line-height: 40px; }
   h2 { font-size: 20px; }
   p { font-size: 15px; }

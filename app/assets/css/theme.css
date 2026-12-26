@@ -103,11 +103,35 @@ button[data-zoom] { position: relative; display: block; max-width: 100%; margin-
     --on-accent: var(--paper); color-scheme: dark;
   }
 }
+/* 章节跳转、键盘聚焦和阅读位置共用顶部栏实际占用的空间。 */
+html:has(.public-site) {
+  --nav-height: 76px;
+  --tools-height: 0px;
+  --anchor-gap: calc(var(--nav-height) + var(--tools-height) + 24px);
+  scroll-padding-top: 0;
+}
+/* 只为正文中的跳转目标留出空间，避免工具栏按钮获得焦点时带动整页滚动。 */
+.public-site main { scroll-margin-top: var(--nav-height); }
+.public-site main :where([id], :focus-visible):not(:where(.reader-guide *, dialog *, [popover] *)) {
+  scroll-margin-top: var(--anchor-gap);
+}
+@media (max-width: 1000px) {
+  html:has(.public-site .reader-guide) { --tools-height: 52px; }
+}
+@media (max-width: 760px) {
+  html:has(.public-site) { --nav-height: 60px; }
+}
+@media (max-height: 480px) {
+  html:has(.public-site) { --nav-height: 50px; }
+}
+html:has(.public-site .reading.focused) { --nav-height: 0px; }
 .public-site {
   --glass: var(--panel);
-  --site-width: 1100px;
-  --gutter: clamp(32px, 6vw, 90px);
-  --inner-width: 820px;
+  --site-width: 1360px;
+  --gutter: clamp(32px, 5vw, 84px);
+  --inner-width: var(--site-width);
+  --guide-width: clamp(204px, 20%, 272px);
+  --guide-gap: 7%;
   color: var(--ink);
   background: var(--paper);
   font: 400 16px/1.75 var(--sans);

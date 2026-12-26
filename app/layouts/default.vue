@@ -86,27 +86,29 @@ onUnmounted(() => {
   <div class="public-site">
     <ThemeFilters />
     <a href="#content" class="skip-link">跳到主要内容</a>
-    <header class="topbar shell">
-      <SiteMark stamp />
-      <span v-if="site.headline" class="site-headline">{{ site.headline }}</span>
-      <div class="navigation">
-        <NuxtLink class="quick-about" to="/about" :aria-current="path === '/about' ? 'page' : undefined" @click="menuOpen = false">{{ about }}</NuxtLink>
-        <button ref="menuButton" class="menu-toggle" :disabled="!ready" aria-controls="main-nav" :aria-expanded="menuOpen"
-          :aria-label="menuOpen ? '关闭导航' : '打开导航'" @click="menuOpen = !menuOpen">
-          <component :is="menuOpen ? X : Menu" :size="20" />
-        </button>
-        <nav id="main-nav" :class="{ expanded: menuOpen }" aria-label="主导航">
-          <NuxtLink v-for="link in links" :key="link.to" :to="link.to"
-            :aria-current="link.current ? 'page' : undefined" @click="menuOpen = false">
-            {{ link.label }}
-          </NuxtLink>
-          <NuxtLink v-if="showStudio" class="mobile-studio" to="/admin">写作台 <ArrowUpRight :size="16" /></NuxtLink>
-        </nav>
-        <button class="search-button" :disabled="!ready || !!previewPath" :aria-label="series.length ? '搜索文章、专栏和项目' : '搜索文章和项目'" aria-keyshortcuts="Control+k Meta+k"
-          :title="'搜索 (' + shortcut + ')'" @click="openSearch">
-          <Search :size="18" :stroke-width="1.7" />
-        </button>
-        <ThemePicker />
+    <header class="topbar">
+      <div class="shell">
+        <SiteMark stamp />
+        <span v-if="site.headline" class="site-headline">{{ site.headline }}</span>
+        <div class="navigation">
+          <NuxtLink class="quick-about" to="/about" :aria-current="path === '/about' ? 'page' : undefined" @click="menuOpen = false">{{ about }}</NuxtLink>
+          <button ref="menuButton" class="menu-toggle" :disabled="!ready" aria-controls="main-nav" :aria-expanded="menuOpen"
+            :aria-label="menuOpen ? '关闭导航' : '打开导航'" @click="menuOpen = !menuOpen">
+            <component :is="menuOpen ? X : Menu" :size="20" />
+          </button>
+          <nav id="main-nav" :class="{ expanded: menuOpen }" aria-label="主导航">
+            <NuxtLink v-for="link in links" :key="link.to" :to="link.to"
+              :aria-current="link.current ? 'page' : undefined" @click="menuOpen = false">
+              {{ link.label }}
+            </NuxtLink>
+            <NuxtLink v-if="showStudio" class="mobile-studio" to="/admin">写作台 <ArrowUpRight :size="16" /></NuxtLink>
+          </nav>
+          <button class="search-button" :disabled="!ready || !!previewPath" :aria-label="series.length ? '搜索文章、专栏和项目' : '搜索文章和项目'" aria-keyshortcuts="Control+k Meta+k"
+            :title="'搜索 (' + shortcut + ')'" @click="openSearch">
+            <Search :size="18" :stroke-width="1.7" />
+          </button>
+          <ThemePicker />
+        </div>
       </div>
     </header>
     <main id="content">
@@ -127,7 +129,12 @@ onUnmounted(() => {
 <style scoped>
 .public-site { min-height: 100svh; display: flex; flex-direction: column; }
 main { flex: 1; }
-.topbar { height: 108px; position: relative; z-index: 4; display: flex; align-items: center; }
+.topbar {
+  position: sticky; top: 0; z-index: 4; height: var(--nav-height);
+  background: color-mix(in srgb, var(--paper) 95%, transparent); backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar .shell { height: 100%; display: flex; align-items: center; }
 .topbar .site-mark { font: 760 28px/1.25 var(--serif); letter-spacing: .05em; gap: 12px; }
 .site-headline {
   font: 14px/1.3 var(--serif); letter-spacing: .16em; color: var(--muted); max-width: 21vw;
@@ -136,7 +143,7 @@ main { flex: 1; }
 }
 .navigation {
   container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: flex-end;
-  flex: 1; min-width: 148px; height: 100%;
+  flex: 1; min-width: 168px; height: 100%;
 }
 nav, .search-button { display: flex; align-items: center; }
 nav { gap: clamp(22px, 2.65vw, 41px); margin-left: 14px; font: 560 15px/1.6 var(--serif); }
@@ -158,11 +165,9 @@ nav a:hover::after { transform: scaleX(1); }
 .footer-links { display: flex; align-items: center; gap: 24px; flex-shrink: 0; }
 .footer-links > :deep(a) { display: inline-flex; gap: 7px; align-items: center; min-height: 36px; }
 @media (max-width: 990px) {
-  .topbar { height: 84px; }
   .site-headline { display: none; }
 }
 @media (max-width: 760px) {
-  .topbar { height: 73px; }
   .topbar .site-mark { font-size: 23px; gap: 9px; }
   .navigation { max-width: 355px; margin-left: auto; }
   .bottom { padding-block: 15px; font-size: 12px; gap: 10px; }
@@ -171,14 +176,14 @@ nav a:hover::after { transform: scaleX(1); }
 }
 @container (max-width: 518px) {
   .menu-toggle, .quick-about { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
-  .menu-toggle { order: 1; width: 44px; margin-right: -10px; }
+  .menu-toggle { order: 1; width: 44px; }
   .quick-about { font: 560 14px/1.6 var(--serif); white-space: nowrap; }
   .search-button { margin: 0 0 0 5px; }
   .search-button::before { display: none; }
   nav {
     display: none; position: absolute; inset: calc(100% - 5px) 0 auto auto; width: min(232px, 82vw);
     background: var(--paper); border: 1px solid var(--line); padding: 7px;
-    border-radius: 10px; box-shadow: 0 12px 36px #0f254617; max-height: calc(100dvh - 96px); overflow-y: auto;
+    border-radius: 10px; box-shadow: 0 12px 36px #0f254617; max-height: calc(100dvh - var(--nav-height) - 12px); overflow-y: auto;
   }
   nav.expanded { display: grid; gap: 0; }
   nav a { padding: 11px 15px; border-radius: 6px; }
@@ -187,6 +192,7 @@ nav a:hover::after { transform: scaleX(1); }
   .mobile-studio { display: flex; align-items: center; gap: 6px; }
 }
 @media (max-width: 360px) {
+  .navigation { min-width: 158px; }
   .search-button, .menu-toggle { width: 37px; }
 }
 </style>

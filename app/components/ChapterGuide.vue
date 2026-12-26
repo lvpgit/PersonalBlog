@@ -104,10 +104,10 @@ watch([visible, showSeries, () => props.active, panel], () => {
 </template>
 
 <style scoped>
-.reader-guide { position: sticky; top: 36px; align-self: start; min-width: 0; color: var(--secondary); z-index: 2; }
+.reader-guide { position: sticky; top: calc(var(--nav-height) + 24px); align-self: start; min-width: 0; color: var(--secondary); z-index: 2; }
 .progress { height: 3px; background: var(--pale); pointer-events: none; }
 .progress div { height: 100%; transform-origin: left; background: var(--accent); }
-.guide-panel { --outline-height: clamp(100px, 100dvh - 220px, var(--list-limit, 100dvh)); }
+.guide-panel { --outline-height: clamp(100px, 100dvh - var(--nav-height) - 200px, var(--list-limit, 100dvh)); }
 .guide-title, h2, .switcher { display: flex; align-items: center; }
 .guide-title { justify-content: space-between; min-height: 36px; margin-top: 17px; gap: 8px; }
 h2 { color: var(--ink); font: 550 14px var(--sans); letter-spacing: .04em; gap: 9px; }
@@ -129,7 +129,7 @@ h2 svg { color: var(--accent); }
 }
 @media (max-width: 1000px) {
   .reader-guide {
-    top: 0; display: flex; align-items: center; justify-content: space-between; min-height: 52px; margin: 0 0 22px;
+    top: var(--nav-height); display: flex; align-items: center; justify-content: space-between; min-height: var(--tools-height); margin: 0 0 22px;
     background: color-mix(in srgb, var(--paper) 94%, transparent); backdrop-filter: blur(16px); border-block: 1px solid var(--line);
   }
   .progress { position: absolute; inset: -1px 0 auto; height: 2px; background: none; }

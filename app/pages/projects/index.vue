@@ -45,6 +45,11 @@ h2 span { font: 400 16px/1.6 var(--sans); letter-spacing: 0; color: var(--muted)
 p { color: var(--secondary); font-size: 15px; line-height: 1.85; }
 .arrow { color: var(--muted); width: 18px; transition: transform .25s var(--ease); }
 .work:hover .arrow { transform: translate(4px, -4px); }
+@media (min-width: 1001px) {
+  .work > div:has(p) { display: grid; grid-template-columns: 40% minmax(0, 1fr); column-gap: 7%; }
+  .work p { grid-column: 2; grid-row: 1 / 4; align-self: center; font: 500 16px/1.9 var(--serif); text-wrap: pretty; }
+  .project-meta { margin-top: 0; }
+}
 @media (max-width: 700px) {
   .work { display: block; padding: 26px 0; }
   .work::after { content: ''; display: block; clear: both; }

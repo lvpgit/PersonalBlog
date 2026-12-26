@@ -11,11 +11,14 @@ test('the outline follows the reader and font, focus and resume keep their place
   await page.goto(sample)
   await expect(page.locator('.search-button')).toBeEnabled()
   const chapter = page.locator('#section-1')
-  const top = () => chapter.evaluate(el => el.getBoundingClientRect().top)
+  const top = () => chapter.evaluate(el => el.getBoundingClientRect().top - document.querySelector('.topbar')!.getBoundingClientRect().bottom)
   const progress = page.getByRole('progressbar', { name: '阅读进度' })
   await page.locator('.contents a').first().click()
   await expect(page).toHaveURL(/#section-1$/)
-  await expect.poll(top).toBeLessThan(60)
+  const nav = (await page.locator('.topbar').boundingBox())!
+  expect(nav.y).toBe(0)
+  await expect.poll(top).toBeCloseTo(24, 0)
+  expect((await page.locator('.reader-guide').boundingBox())!.y).toBeGreaterThanOrEqual(nav.height)
   const y = await top()
   const drift = async () => Math.abs(await top() - y)
   await page.getByRole('button', { name: '增大字号' }).click()
@@ -63,7 +66,11 @@ test('a phone reader can navigate chapters and wrap long code with storage disab
   await expect(page).toHaveURL(/#section-2$/)
   const heading = page.locator('#section-2')
   await expect(heading).toBeInViewport()
-  expect(await heading.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(52)
+  const nav = (await page.locator('.topbar').boundingBox())!
+  const tools = (await page.locator('.reader-guide').boundingBox())!
+  expect(nav.y).toBe(0)
+  expect(tools.y).toBeCloseTo(nav.height, 0)
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(tools.y + tools.height)
   const overflow = () => page.locator('pre').evaluate(el => el.scrollWidth - el.clientWidth)
   const wrap = page.getByRole('button', { name: '自动换行' })
   await expect(wrap).toHaveAttribute('aria-pressed', 'true')
@@ -164,8 +171,12 @@ test('published code copies all original lines without numbers and has nested ch
   const folded = await height()
   await page.getByRole('button', { name: '展开全部 24 行' }).click()
   expect(await height()).toBeGreaterThan(folded)
-  await page.getByRole('button', { name: '收起代码' }).click()
+  const collapse = page.getByRole('button', { name: '收起代码' })
+  await collapse.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  await collapse.click()
   expect(await height()).toBe(folded)
+  const nav = (await page.locator('.topbar').boundingBox())!
+  expect((await page.locator('.code-label').boundingBox())!.y).toBeGreaterThanOrEqual(nav.height)
 })
 
 test('pasted and dropped images use the existing upload and preview flow', async ({ page }) => {

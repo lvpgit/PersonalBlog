@@ -107,43 +107,38 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.reading {
-  --reading-width: 684px;
-  --inner-width: 978px;
-  padding-top: 14px;
-}
+.reading { padding-top: 20px; }
 .reading:not(.focused) article {
-  display: grid; grid-template-columns: var(--guide-width, 190px) minmax(0, var(--reading-width)); grid-template-rows: auto 1fr auto;
-  justify-content: space-between; column-gap: 7.5%; align-items: start;
+  display: grid; grid-template-columns: var(--guide-width) minmax(0, 1fr); grid-template-rows: auto 1fr auto;
+  column-gap: var(--guide-gap); align-items: start;
 }
 .reading :deep(.article-heading) { grid-column: 1 / -1; }
 .guide-column { display: contents; }
 .reader-guide { grid-column: 1; grid-row: 2 / 4; }
 @media (min-width: 1001px) {
   /* 长专栏只在侧栏内滚动，切换目录时正文高度和阅读进度不变。 */
-  article:has(.with-series) { --guide-width: clamp(190px, 100% - 760px, 216px); }
   .reading:not(.focused) .with-series {
     display: block; grid-column: 1; grid-row: 2 / 4; align-self: stretch; container-type: size; min-height: 292px;
   }
   .with-series .reader-guide { --list-limit: calc(100cqh - 152px); }
+  .reading:not(.focused) footer { margin-left: calc(var(--guide-width) + var(--guide-gap)); }
+  .reading.focused { max-width: min(920px, 100vw - 320px); }
+}
+@media (min-width: 1440px) {
+  .reading :deep(.prose) { font-size: calc(19px + var(--text-offset)); }
 }
 #reading-actions { display: flex; align-items: center; gap: 16px; margin-bottom: 23px; }
 .back { min-height: 44px; margin: 0 auto 0 0; }
-/* 仅为章节留出跳转间距，避免聚焦顶部悬停按钮时浏览器滚动整页。 */
-:global(html:has(.reading)) { scroll-padding-top: 0; }
-.reading :deep(.prose [id]) { scroll-margin-top: 32px; }
-footer { max-width: var(--reading-width); margin: 28px 0 0 auto; border-top: 1px solid var(--line); padding-top: 24px; }
-.reading.focused { max-width: var(--reading-width); }
+footer { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 24px; }
 .focused #reading-actions { display: none; }
 :global(.public-site:has(.reading.focused) > :is(.topbar, .bottom)) { display: none; }
 :global(.public-site:has(.reading.focused)) { background: var(--paper); }
 @media (max-width: 1000px) {
-  .reading { max-width: var(--reading-width); padding-top: 12px; }
+  .reading { padding-top: 12px; }
   .reading:not(.focused) article { display: block; }
   .reading :deep(.article-heading) { border: 0; padding-bottom: 0; margin-bottom: 18px; }
   #reading-actions { margin-bottom: 8px; }
   .reading.focused { padding-top: 0; }
-  .reading :deep(.prose [id]) { scroll-margin-top: 84px; }
 }
 /* 续读按钮在滚动后消失，工具栏换行会改变文章高度和已保存的阅读位置。 */
 @media (max-width: 540px) {
