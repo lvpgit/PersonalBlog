@@ -7,6 +7,7 @@ const props = defineProps<{ project?: Project, inEditor?: boolean }>()
 const emit = defineEmits<{ saved: [project: Project], close: [] }>()
 const { featured, revision, savePortfolio, saving } = usePortfolio()
 const dialog = ref<HTMLDialogElement>()
+const references = ref<{ loading: boolean }>()
 const nameInput = ref<HTMLInputElement>()
 const version = revision.value
 const current = !!props.project && props.project.id === featured.value?.id
@@ -115,6 +116,7 @@ async function submit() {
             <template v-if="project && status !== 'success'">加载关联文章后可确认可见范围。</template>
             <ProjectVisibility v-else :project="project" :hidden="form.hidden" :published-count="records?.length" :highlight="highlight" />
           </p>
+          <LinkImpact v-if="project && !project.hidden && form.hidden" ref="references" :path="'/projects/' + project.id" hide />
         </div>
         <p v-if="project && status === 'error'" class="error-text" role="alert">
           无法加载项目文章。<button type="button" class="text-link" @click="refresh()">重试</button>
@@ -186,7 +188,7 @@ async function submit() {
         <div class="buttons">
           <button type="button" class="preview" :disabled="saving || uploading" aria-label="预览项目" @click="preview = true"><Eye :size="16" />预览</button>
           <button type="button" class="secondary" @click="dialog?.close()">取消</button>
-          <button type="submit" class="primary" :disabled="saving || uploading || (!!project && status !== 'success')">{{ submitLabel }}</button>
+          <button type="submit" class="primary" :disabled="saving || uploading || references?.loading || (!!project && status !== 'success')">{{ submitLabel }}</button>
         </div>
       </footer>
     </form>

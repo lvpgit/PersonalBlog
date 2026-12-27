@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import io.github.lvpgit.blog.common.sql.ArticleVisibility;
+import io.github.lvpgit.blog.module.article.dto.LinkSource;
 import io.github.lvpgit.blog.module.article.dto.StudioPage.Counts;
 import io.github.lvpgit.blog.module.article.dto.StudioPage.Filter;
 import io.github.lvpgit.blog.module.article.entity.Article;
@@ -129,6 +130,21 @@ public interface StudioArticleMapper {
     record LinkTarget(String id, String state) {}
 
     String IDS = "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>";
+
+    // 首次只读当前公开目录，按需分批取有变更的发布稿。两个查询使用同一可见性条件。
+    @Select("""
+            <script>
+            SELECT id, title, project, series_id, changed_at,
+                   <choose><when test="ids != null">body</when><otherwise>NULL AS body</otherwise></choose>
+            FROM article WHERE
+            """ + ArticleVisibility.VISIBLE + """
+            <if test="ids != null">AND id IN
+            """ + IDS + """
+            </if>
+            ORDER BY id
+            </script>
+            """)
+    List<LinkSource> linkSources(@Param("ids") List<String> ids);
 
     // 已有发布稿时按它的可见性判断，未发布的修改不影响读者正在访问的链接。
     @Select("""

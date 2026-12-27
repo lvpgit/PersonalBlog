@@ -6,6 +6,7 @@ defineProps<{
   counts: Record<string, number>
   picking?: boolean
   refined?: boolean
+  unavailable?: boolean
 }>()
 const emit = defineEmits<{ reset: [] }>()
 const query = defineModel<string>({ required: true })
@@ -28,11 +29,11 @@ const filter = defineModel<string>('filter', { required: true })
     </div>
     <div class="collection-body">
       <slot name="notice" />
-      <div v-if="!counts[filter] && (query.trim() || filter !== '全部' || refined)" class="empty">
+      <div v-if="!unavailable && !counts[filter] && (query.trim() || filter !== '全部' || refined)" class="empty">
         <h2>没有匹配的{{ kind }}</h2>
         <button type="button" class="secondary" @click="query = ''; filter = '全部'; emit('reset')">清除筛选</button>
       </div>
-      <slot v-else />
+      <slot v-else-if="!unavailable" />
     </div>
     <slot name="dialogs" />
   </div>

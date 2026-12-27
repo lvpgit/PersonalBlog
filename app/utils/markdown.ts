@@ -132,6 +132,31 @@ export function siteLinkPath(href: string, origin: string, siteOrigin: string) {
   if (/^\/(articles|projects|series)\/[a-z0-9-]{1,64}$/.test(path)) return path
 }
 
+export function internalLinks(links: MarkdownLink[], origin: string, siteOrigin: string) {
+  const counts = new Map<string, number>()
+  return links.flatMap(link => {
+    const path = siteLinkPath(link.href, origin, siteOrigin)
+    if (!path) return []
+    const occurrence = (counts.get(path) ?? 0) + 1
+    counts.set(path, occurrence)
+    return [{ ...link, path, occurrence }]
+  })
+}
+
+// 已发布的链接可能已在草稿里移动或被改掉。只在可以对应到原引用时选中。
+export function locateReference(body: string, published: string, path: string, occurrence: number, origin: string, site: string) {
+  const links = (text: string) => internalLinks(articleParts(text).links, origin, site).filter(link => link.path === path)
+  const current = links(body)
+  if (body === published) return current[occurrence - 1]
+  const before = links(published)
+  const original = before[occurrence - 1]
+  if (!original) return
+  const same = (link: MarkdownLink) => link.href === original.href && link.label === original.label
+  const matches = current.filter(same)
+  if (matches.length !== before.filter(same).length) return
+  return matches[before.slice(0, occurrence - 1).filter(same).length]
+}
+
 export interface Expression extends SourcePosition {
   source: string
   inline?: boolean

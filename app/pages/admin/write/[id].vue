@@ -5,7 +5,7 @@ import {
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
 import type { LocalDraft } from '~/utils/localDrafts'
-import type { SourcePosition } from '~/utils/markdown'
+import { locateReference, type SourcePosition } from '~/utils/markdown'
 import { downloadMarkdown, noteTags } from '~/utils/markdownFile'
 import { checkPublication, type PublicationReport } from '~/utils/publication'
 import type { Article, Entry } from '~/utils/notebook'
@@ -30,6 +30,11 @@ function readEntry(articleId: string) {
   })
 }
 const entry = ref(id === 'new' ? undefined : await readEntry(id))
+const linkTarget = typeof route.query.ref === 'string' && /^(articles|projects|series)\/[a-z0-9-]{1,64}$/.test(route.query.ref)
+  ? route.query.ref : ''
+const returnTo = linkTarget ? '/admin/links' + (route.query.back === '1' ? '?target=' + linkTarget : '') : '/admin'
+const returnLabel = linkTarget ? '站内链接' : '文章管理'
+const linkNotice = ref('')
 // 本机暂存的原文可能已经删除，此时只允许恢复为新稿。
 const isNew = id === 'new' || (!entry.value && route.hash.startsWith('#local-'))
 const version = ref(entry.value?.changedAt)
@@ -163,6 +168,7 @@ const previewPost = computed<Article | undefined>(last => mode.value === 'write'
 useHead(() => ({ title: entry.value ? '编辑文章' : '写文章' }))
 
 watch(form, () => {
+  linkNotice.value = ''
   error.value = ''
   retry.value = false
 })
@@ -388,6 +394,12 @@ function keydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  if (linkTarget && entry.value) {
+    const published = entry.value.published
+    const target = published && locateReference(form.body, published.body, '/' + linkTarget, Number(route.query.at), location.origin, siteOrigin)
+    if (target) editIssue('body', target)
+    else linkNotice.value = '当前稿件中找不到这处原始链接，请核对后再编辑。'
+  }
   compact.addEventListener('change', singlePane)
   window.addEventListener('keydown', keydown)
   window.addEventListener('online', connectionChanged)
@@ -404,8 +416,8 @@ onUnmounted(() => {
 <template>
   <div v-if="!locked && (isNew || original)" class="writer" :class="{ focused, reviewing: mode === 'preview' }">
     <header class="writer-head">
-      <NuxtLink class="back" to="/admin" aria-label="返回文章管理" title="返回文章管理">
-        <ArrowLeft :size="18" /><span>文章管理</span>
+      <NuxtLink class="back" :to="returnTo" :aria-label="'返回' + returnLabel" :title="'返回' + returnLabel">
+        <ArrowLeft :size="18" /><span>{{ returnLabel }}</span>
       </NuxtLink>
       <h1 class="sr-only">{{ entry ? '编辑文章' : '写文章' }}</h1>
       <div class="save-state" role="status">
@@ -450,6 +462,9 @@ onUnmounted(() => {
         <template v-if="hidden"><LockKeyhole :size="14" />发布后仅自己可见，项目公开时一并展示。</template>
         <template v-else>发布后所有访客可见</template>
       </p>
+      <div v-if="linkNotice" class="sync-note" role="status">
+        <span>{{ linkNotice }}</span><button @click="linkNotice = ''">知道了</button>
+      </div>
       <div v-if="scheduledAt || scheduleRemoved" class="sync-note schedule-note" role="status">
         <template v-if="scheduledAt">
           <span><Clock3 :size="16" />{{ scheduleLabel(scheduledAt) }} 定时发布（北京时间）</span>

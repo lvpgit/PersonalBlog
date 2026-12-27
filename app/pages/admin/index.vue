@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {
   ArrowDown, ArrowDownWideNarrow, ArrowLeft, ArrowUp, ArrowUpRight, ArrowUpWideNarrow, CircleCheck, Clock3,
-  Eye, FileDown, FilePenLine, FileUp, History, ListChecks, LockKeyhole, PenLine, Pin, PinOff, Plus, RotateCcw,
+  Eye, FileDown, FilePenLine, FileUp, History, Link2, ListChecks, LockKeyhole, PenLine, Pin, PinOff, Plus, RotateCcw,
   SlidersHorizontal, Star, StarOff, Trash2, Undo2, X,
 } from '@lucide/vue'
 import { downloadArchive, downloadMarkdown } from '~/utils/markdownFile'
-import type { ArticleSummary, Entry, StudioPage, StudioStatus } from '~/utils/notebook'
+import type { Entry, StudioPage, StudioStatus } from '~/utils/notebook'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '文章管理' })
@@ -122,7 +122,7 @@ const labels = {
   WITHDRAW: '已撤回发布，原稿已保留。', DISCARD_DRAFT: '已放弃未发布的修改。',
   DELETE: '已移入回收站，30 天内可恢复。', RESTORE: '文章已恢复，仅自己可见。', PURGE: '文章已彻底删除。',
 }
-type Item = Entry<ArticleSummary> & { post: ArticleSummary }
+type Item = (typeof shown.value)[number]
 const pending = ref<{ item: Item, action: keyof typeof prompts }>()
 const saving = ref(false)
 const message = ref('')
@@ -373,6 +373,9 @@ async function apply(item: Item, action: keyof typeof labels) {
               <button @click="navigateTo('/admin/write/' + item.post.id + '?history=1')">
                 <History :size="16" />历史版本
               </button>
+              <button @click="navigateTo('/admin/links?target=articles/' + item.post.id)">
+                <Link2 :size="16" />查看引用
+              </button>
               <button v-if="item.draft" @click="exportSaved([item], 'draft')">
                 <FileDown :size="16" />{{ item.published ? '导出草稿' : '导出 Markdown' }}
               </button>
@@ -418,6 +421,8 @@ async function apply(item: Item, action: keyof typeof labels) {
     </ConfirmAction>
     <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
     <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
+      :impact="pending.item.live && !pending.item.hidden
+        && (pending.action === 'WITHDRAW' || pending.action === 'DELETE') ? { path: '/articles/' + pending.item.post.id } : undefined"
       :busy="saving" :danger="pending.action !== 'WITHDRAW' && pending.action !== 'CANCEL_SCHEDULE'" @cancel="pending = undefined" @confirm="apply(pending.item, pending.action)">
       {{ prompts[pending.action][1] }}
       <template v-if="pending.item.draft?.scheduledAt && pending.action !== 'CANCEL_SCHEDULE'">定时发布也会取消。</template>

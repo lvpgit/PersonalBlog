@@ -49,6 +49,8 @@ test('an empty blog serves site details without a sample identity or author link
 
 test('the first article can open and cancel the empty site link picker', async ({ page }) => {
   await signIn(page)
+  await page.goto('/admin/links')
+  await expect(page.getByRole('heading', { name: '还没有公开文章' })).toBeVisible()
   await page.goto('/admin/write/new')
   const body = page.getByLabel('正文', { exact: true })
   await body.fill('第一篇文章')

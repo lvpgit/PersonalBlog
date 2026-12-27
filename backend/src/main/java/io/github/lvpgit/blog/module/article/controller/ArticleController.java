@@ -7,6 +7,7 @@ import io.github.lvpgit.blog.module.article.dto.ArticleArchive;
 import io.github.lvpgit.blog.module.article.dto.ArticleDetail;
 import io.github.lvpgit.blog.module.article.dto.ArticleEntry;
 import io.github.lvpgit.blog.module.article.dto.ArticlePage;
+import io.github.lvpgit.blog.module.article.dto.LinkSource;
 import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
 import io.github.lvpgit.blog.module.article.dto.StudioPage;
@@ -82,6 +83,12 @@ public class ArticleController {
                     @RequestParam(defaultValue = "") @Size(max = 120) String q,
                     @RequestParam(defaultValue = "changed") @Pattern(regexp = "changed|old|published|views") String sort) {
         return articles.list(page, new StudioPage.Filter(status, project, series, tag, q.strip(), sort));
+    }
+
+    @GetMapping("/api/admin/links/sources")
+    List<LinkSource> linkSources(@RequestParam(required = false) @Size(min = 1, max = 16)
+                                 List<@Pattern(regexp = "[a-z0-9-]{1,64}") String> ids) {
+        return articles.linkSources(ids);
     }
 
     record LinkCheck(@NotNull @Size(min = 1, max = 100)

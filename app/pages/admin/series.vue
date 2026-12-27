@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, BookOpen, ChevronRight, EyeOff, ListOrdered, PenLine, Plus, SquarePen, Trash2 } from '@lucide/vue'
+import { ArrowUpRight, BookOpen, ChevronRight, EyeOff, Link2, ListOrdered, PenLine, Plus, SquarePen, Trash2 } from '@lucide/vue'
 import type { ManagedChapter, ManagedSeries } from '~/utils/notebook'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
@@ -21,7 +21,7 @@ const { search, filter, tabs, filtered } = useDeskFilter(rows, ['已公开', '�
 
 const editing = ref<ManagedSeries | null>()
 const arranging = ref<{ item: ManagedSeries, chapters: ManagedChapter[] }>()
-const deleting = ref<ManagedSeries>()
+const deleting = ref<{ item: ManagedSeries, visible?: number }>()
 const saving = ref(false)
 const message = ref('')
 const failed = ref(false)
@@ -48,7 +48,7 @@ async function arrange(item: ManagedSeries) {
 }
 
 async function remove() {
-  const item = deleting.value!
+  const { item } = deleting.value!
   saving.value = true
   try {
     await send('admin/series/' + item.id + '?revision=' + item.revision, undefined, 'DELETE')
@@ -96,12 +96,17 @@ async function remove() {
             {{ total ?? 0 }} 篇文章<ChevronRight :size="14" />
           </NuxtLink>
           <div class="row-actions">
-            <button class="row-action emphasis" :disabled="saving" @click="arrange(item)"><ListOrdered :size="16" />编排目录</button>
+            <button class="row-action emphasis" :disabled="saving" aria-label="编排目录" title="编排目录" @click="arrange(item)">
+              <ListOrdered :size="16" /><span>编排目录</span>
+            </button>
             <NuxtLink class="row-action write" aria-label="写文章" title="写文章" :to="{ path: '/admin/write/new', query: { series: item.id } }">
               <SquarePen :size="15" /><span>写文章</span>
             </NuxtLink>
             <button class="row-action" aria-label="编辑" title="编辑专栏" :disabled="saving" @click="editing = item"><PenLine :size="16" /></button>
-            <button class="row-action remove" :disabled="saving" aria-label="删除专栏" title="删除专栏" @click="deleting = item"><Trash2 :size="16" /></button>
+            <NuxtLink class="row-action" aria-label="查看引用" title="查看引用" :to="'/admin/links?target=series/' + item.id">
+              <Link2 :size="16" />
+            </NuxtLink>
+            <button class="row-action remove" :disabled="saving" aria-label="删除专栏" title="删除专栏" @click="deleting = { item, visible }"><Trash2 :size="16" /></button>
           </div>
         </article>
       </div>
@@ -111,7 +116,8 @@ async function remove() {
       </div>
       <template #dialogs>
         <DeskNotice v-model="message" :error="failed" />
-        <ConfirmAction v-if="deleting" action="删除专栏" :name="deleting.name" :busy="saving" danger
+        <ConfirmAction v-if="deleting" action="删除专栏" :name="deleting.item.name" :busy="saving" danger
+          :impact="deleting.visible ? { path: '/series/' + deleting.item.id } : undefined"
           @confirm="remove" @cancel="deleting = undefined">
           删除后，目录和专栏链接将失效。文章、草稿和项目关联会保留。当前发布稿不变，专栏内草稿的定时发布将取消。
         </ConfirmAction>
@@ -125,16 +131,16 @@ async function remove() {
 </template>
 
 <style scoped>
-.series-list { --tracks: minmax(0, 1fr) 146px 80px 110px 262px; }
+.series-list { --tracks: minmax(0, 1fr) 146px 80px 110px 300px; }
 .hint { font-size: 12px; }
 .publication { display: grid; gap: 3px; }
 .publication small { font-size: 12px; color: var(--muted); }
 .draft-count { font-size: 13px; color: var(--secondary); }
 .draft-count > span { display: none; }
-.series-list .row-action.write { width: auto; }
+.series-list .row-action:is(.write, .emphasis) { width: auto; }
 .series-list .row-action.remove:hover { background: #fff3f1; color: #b42f29; }
 @container collection (max-width: 1050px) {
-  .series-list { --tracks: minmax(0, 1fr) 120px 55px 85px 205px; }
+  .series-list { --tracks: minmax(0, 1fr) 120px 55px 85px 243px; }
   .write span { display: none; }
   .series-list .row-action.write { width: 36px; }
 }
@@ -150,7 +156,8 @@ async function remove() {
   .draft-count > span { display: inline; }
   .none { display: none; }
 }
-@container collection (max-width: 375px) {
-  .series-list .row-action.emphasis { padding-inline: 5px; gap: 4px; }
+@container collection (max-width: 380px) {
+  .series-list .row-action.emphasis { width: 36px; }
+  .emphasis span { display: none; }
 }
 </style>

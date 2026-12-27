@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  ArrowUpRight, BookMarked, BookOpenText, ChartNoAxesCombined, FolderKanban, Globe, Images,
+  ArrowUpRight, BookMarked, BookOpenText, ChartNoAxesCombined, FolderKanban, Globe, Images, Link2,
   LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings2, SquarePen, UserRound, X,
 } from '@lucide/vue'
 
@@ -12,6 +12,7 @@ const sections = [
   { path: '/admin/series', label: '专栏管理', icon: BookMarked },
   { path: '/admin/projects', label: '项目管理', icon: FolderKanban },
   { path: '/admin/images', label: '图片库', icon: Images },
+  { path: '/admin/links', label: '站内链接', icon: Link2 },
   { path: '/admin/stats', label: '数据概览', icon: ChartNoAxesCombined, group: '站点' },
   { path: '/admin/profile', label: '个人资料', icon: UserRound },
   { path: '/admin/settings', label: '设置', icon: Settings2 },

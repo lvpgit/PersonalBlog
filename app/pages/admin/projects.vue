@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, GripVertical, PenLine, Plus, SquarePen, Star, Trash2 } from '@lucide/vue'
+import { ArrowUpRight, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, GripVertical, Link2, PenLine, Plus, SquarePen, Star, Trash2 } from '@lucide/vue'
 import type { PortfolioChange, Project } from '~/utils/portfolio'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
@@ -143,6 +143,7 @@ function move(from: number | undefined, to: number) {
           </button>
           <button class="row-action" aria-label="编辑" title="编辑项目" :disabled="saving" @click="open(project)"><PenLine :size="16" /></button>
           <ActionMenu :label="project.name" :disabled="saving">
+            <button @click="navigateTo('/admin/links?target=projects/' + project.id)"><Link2 :size="16" />查看引用</button>
             <button @click="pending = { project, remove: false, version: revision }">
               <Eye v-if="project.hidden" :size="16" /><EyeOff v-else :size="16" />{{ project.hidden ? '公开项目' : '隐藏项目' }}
             </button>
@@ -160,6 +161,7 @@ function move(from: number | undefined, to: number) {
       <ProjectDialog v-if="opened" :project="editing" @close="closeProject"
         @saved="notify($event.name + (editing ? ' 已更新。' : ' 已创建，可以开始写记录了。'))" />
       <ConfirmAction v-if="pending" :action="action" :name="pending.project.name" :busy="saving" :danger="pending.remove"
+        :impact="pending.project.hidden ? undefined : { path: '/projects/' + pending.project.id, hide: !pending.remove }"
         @confirm="confirm" @cancel="pending = undefined">
         <template v-if="pending.remove">
           项目将永久删除。关联的 {{ records(pending.project.id) }} 篇记录会保留并解除关联，相关草稿的定时发布将取消。

@@ -19,6 +19,7 @@ import io.github.lvpgit.blog.module.article.dto.ArticleEntry;
 import io.github.lvpgit.blog.module.article.dto.ArticlePage;
 import io.github.lvpgit.blog.module.article.dto.ArticlePage.TagCount;
 import io.github.lvpgit.blog.module.article.dto.FeedItem;
+import io.github.lvpgit.blog.module.article.dto.LinkSource;
 import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
 import io.github.lvpgit.blog.module.article.dto.Sitemap;
 import io.github.lvpgit.blog.module.article.dto.StudioPage;
@@ -124,6 +125,10 @@ public class ArticleService {
             return new ArticleDetail(article, nav.previous(), nav.next(), lead, nav.series());
         }
         return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead, null);
+    }
+
+    public List<LinkSource> linkSources(List<String> ids) {
+        return studio.linkSources(ids);
     }
 
     @Transactional(readOnly = true)

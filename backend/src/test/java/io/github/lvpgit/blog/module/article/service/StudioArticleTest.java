@@ -3,6 +3,7 @@ package io.github.lvpgit.blog.module.article.service;
 import java.time.LocalDate;
 import java.util.List;
 
+import io.github.lvpgit.blog.module.article.dto.LinkSource;
 import io.github.lvpgit.blog.module.article.dto.SeriesDetail;
 import io.github.lvpgit.blog.module.article.dto.StudioPage;
 import io.github.lvpgit.blog.module.article.dto.StudioPage.Filter;
@@ -42,6 +43,39 @@ class StudioArticleTest {
         article.draft = draft;
         article.changedAt = 100;
         return article;
+    }
+
+    @Test
+    void linkSourcesOnlyReadPublicVersionsAndFetchBodiesInBatches() {
+        var seriesId = series.save(null, "公开引用来源", "", 0).id();
+        var project = new Project();
+        project.id = "source-project";
+        project.name = "来源项目";
+        projects.insert(project);
+        var live = post("source-live", false, "发布稿");
+        live.body = "[记录](/articles/one)";
+        live.project = project.id;
+        live.seriesId = seriesId;
+        mapper.insert(live);
+        var draft = post(live.id, true, "新稿");
+        draft.body = "作者还没发布的内容";
+        draft.changedAt++;
+        mapper.insert(draft);
+        var withdrawn = post("source-withdrawn", false, "已撤回");
+        withdrawn.withdrawn = true;
+        mapper.insert(withdrawn);
+        var trash = post("source-trash", false, "回收站");
+        trash.purgeAt = System.currentTimeMillis() + 60_000;
+        mapper.insert(trash);
+        var ids = List.of(live.id, withdrawn.id, trash.id, "absent");
+        var metadata = new LinkSource(live.id, live.title, project.id, seriesId, live.changedAt, null);
+        assertThat(articles.linkSources(null)).contains(metadata).allMatch(source -> source.body() == null);
+        assertThat(articles.linkSources(ids))
+                .containsExactly(new LinkSource(live.id, live.title, project.id, seriesId, live.changedAt, live.body));
+        project.hidden = true;
+        projects.updateById(project);
+        assertThat(articles.linkSources(null)).doesNotContain(metadata);
+        assertThat(articles.linkSources(ids)).isEmpty();
     }
 
     @Test

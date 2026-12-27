@@ -1,4 +1,5 @@
-import { articleParts, katexOptions, mermaidOptions, siteLinkPath, type ArticleImage, type Expression, type MarkdownLink, type SourcePosition } from './markdown'
+import { articleParts, katexOptions, mermaidOptions, internalLinks, type ArticleImage, type Expression, type MarkdownLink, type SourcePosition } from './markdown'
+import { linkIssue, linkStates, type LinkLookup } from './references'
 
 interface Problem extends SourcePosition {
   label: string
@@ -48,30 +49,14 @@ async function checkImages(images: ArticleImage[]): Promise<CheckGroup> {
   }
 }
 
-type LinkLookup = (paths: string[]) => Promise<Record<string, string>>
-
-const issues: Record<string, string> = {
-  draft: '尚未发布', withdrawn: '文章已撤回', trash: '文章在回收站',
-  hidden: '项目已隐藏', empty: '专栏暂无公开文章', missing: '目标不存在',
-}
-
 async function checkLinks(links: MarkdownLink[], siteOrigin: string, lookup: LinkLookup): Promise<CheckGroup | undefined> {
-  const internal = links.flatMap(link => {
-    const path = siteLinkPath(link.href, location.origin, siteOrigin)
-    return path ? [{ ...link, path }] : []
-  })
+  const internal = internalLinks(links, location.origin, siteOrigin)
   if (!internal.length) return
-  const paths = [...new Set(internal.map(link => link.path))]
-  const states: Record<string, string> = {}
-  for (let i = 0; i < paths.length; i += 100) {
-    Object.assign(states, await lookup(paths.slice(i, i + 100)))
-  }
+  const states = await linkStates(internal, lookup)
   const problems: Problem[] = []
   for (const { line, range, label, path } of internal) {
-    const state = states[path]!
-    if (state === 'public') continue
-    const issue = state === 'hidden' && path.startsWith('/articles/') ? '所属项目已隐藏' : issues[state]!
-    problems.push({ line, range, label: label || path, issue })
+    const issue = linkIssue(path, states[path]!)
+    if (issue) problems.push({ line, range, label: label || path, issue })
   }
   return {
     title: '站内链接', passed: internal.length + ' 处均可访问', problems,
