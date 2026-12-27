@@ -118,18 +118,32 @@ export interface SourcePosition {
   range?: [number, number]
 }
 
+export interface MarkdownLink extends SourcePosition {
+  href: string
+  label: string
+}
+
+export function siteLinkPath(href: string, origin: string, siteOrigin: string) {
+  const base = origin + '/articles/'
+  if (!href || /^[?#]/.test(href) || !URL.canParse(href, base)) return
+  const url = new URL(href, base)
+  if (url.origin !== origin && url.origin !== siteOrigin) return
+  const path = url.pathname.replace(/\/$/, '')
+  if (/^\/(articles|projects|series)\/[a-z0-9-]{1,64}$/.test(path)) return path
+}
+
 export interface Expression extends SourcePosition {
   source: string
   inline?: boolean
   unclosed?: string
 }
 
-// 同一行可能先有转义的示例，再出现真正要检查的公式。
+// 跳过转义示例和图片的左括号。
 function inlineStart(row: string, marker: string, from: number) {
   for (let at = row.indexOf(marker, from); at >= 0; at = row.indexOf(marker, at + 1)) {
     let start = at
     while (row[start - 1] === '\\') start--
-    if ((at - start) % 2 === 0) return at
+    if ((at - start) % 2 === 0 && !(marker[0] === '[' && row[at - 1] === '!')) return at
   }
   return -1
 }
@@ -138,14 +152,52 @@ export function articleParts(body: string) {
   const images: ArticleImage[] = []
   const diagrams: Expression[] = []
   const formulas: Expression[] = []
-  const parts = { images, diagrams, formulas }
-  if (!/!\[|\$|`{3}|~{3}/.test(body)) return parts
+  const links: MarkdownLink[] = []
+  const parts = { images, diagrams, formulas, links }
+  if (!/\[|<https?:|\$|`{3}|~{3}/i.test(body)) return parts
 
   const rows = body.split(/\r\n?|\n/)
   // file: 会被渲染器当作普通文本，仅在检查用的副本中标记它，保留引用式图片和代码块的解析规则。
   const source = body.replace(/(\]\(\s*<?|\]:\s*<?)file:(?=[\\/])/gi, '$1local-file:')
   let line = 1
   let column = 0
+
+  // 解析器已确认是链接。按原文定位，保留中文锚点和换行，不把图片地址当成链接。
+  function locateLink(link: MarkdownLink, from: number, lastLine: number) {
+    const row = rows[line - 1]!
+    if (row.startsWith('<' + link.label + '>', from)) {
+      column = from + link.label.length + 1
+      link.range = [from + 1, column]
+      return
+    }
+    const caption = '[' + link.label + ']'
+    const at = inlineStart(row, caption, from)
+    const marker = /\]\(\s*/g
+    marker.lastIndex = from
+    for (let match = marker.exec(row); match; match = marker.exec(row)) {
+      if (at >= 0 && at + caption.length <= match.index) break
+      const wrapped = marker.lastIndex === row.length && line < lastLine
+      const text = wrapped ? rows[line]! : row
+      const start = wrapped ? text.search(/[^\s>]/) : marker.lastIndex
+      const target = md.helpers.parseLinkDestination(text, start, text.length)
+      if (!target.ok || md.normalizeLink(target.str) !== link.href) continue
+      if (wrapped) line++
+      link.line = line
+      link.range = text[start] === '<' ? [start + 1, target.pos - 1] : [start, target.pos]
+      column = target.pos
+      // 地址、可选标题和右括号之间的换行不会产生 softbreak。
+      while (line < lastLine && !rows[line - 1]!.includes(')', column)) {
+        line++
+        column = 0
+      }
+      return
+    }
+    if (at >= 0) {
+      column = at + caption.length
+      link.range = [at, column]
+    }
+  }
+
   function add(src: string, alt: string) {
     src = src.replace(/^local-file:/, 'file:')
     const local = !/^(?:https?:\/\/|\/|data:)/i.test(src) || /^(?:https?:)?\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(src)
@@ -173,7 +225,18 @@ export function articleParts(body: string) {
         }
       }
     }
+    let link: MarkdownLink | undefined
+    let linkColumn = 0
     for (const child of token.children ?? []) {
+      if (child.type === 'link_open') {
+        link = { href: child.attrGet('href')!, label: '', line }
+        const start = inlineStart(rows[line - 1]!, child.markup === 'autolink' ? '<' : '[', column)
+        linkColumn = start < 0 ? column : start
+      } else if (child.type === 'link_close' && link) {
+        locateLink(link, line === link.line ? linkColumn : 0, token.map?.[1] ?? line)
+        links.push(link)
+        link = undefined
+      } else if (link) link.label += child.content
       if (child.type.endsWith('break')) {
         line++
         column = 0

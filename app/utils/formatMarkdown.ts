@@ -13,6 +13,11 @@ const diagrams: Record<string, string> = {
   class: 'classDiagram\n  ArticleService --> ArticleMapper\n  class ArticleService {\n    +findById(id) Article\n  }',
 }
 
+export function markdownLink(text: string, path: string) {
+  const label = text.replace(/[\\[\]*_~`|$<>&]/g, '\\$&')
+  return '[' + label + '](' + path + ')'
+}
+
 export function markdownTable(columns: number, rows: number, data: string[][] = []) {
   function row(cells: string[]) {
     const values = Array.from({ length: columns }, (_, i) => (cells[i] ?? '').trim().replace(/[\\|]/g, '\\$&'))
@@ -47,6 +52,7 @@ export function formatMarkdown(text: string, from: number, to: number, action: F
   }
 
   if (action === 'link') {
+    if (value) return replace(value, value.length, 0)
     const link = '[' + (selected || '链接文字') + ']('
     return replace(link + 'https://)', link.length, 8)
   }

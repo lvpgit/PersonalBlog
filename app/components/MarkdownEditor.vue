@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import {
-  Bold, CheckCheck, ChevronDown, ChevronUp, Code, CodeXml, Ellipsis, FileText, Heading, ImagePlus, Images, IndentDecrease, IndentIncrease,
+  Bold, BookOpenText, CheckCheck, ChevronDown, ChevronUp, Code, CodeXml, Ellipsis, FileText, Heading, ImagePlus, Images, IndentDecrease, IndentIncrease,
   Italic, Lightbulb, Link, List, ListOrdered, ListTodo, Quote, SeparatorHorizontal, Sigma, Strikethrough, Table2, Workflow,
 } from '@lucide/vue'
 import { alertTitles, codeLanguages, nextListItem, type SourcePosition } from '~/utils/markdown'
-import { formatMarkdown, type Format } from '~/utils/formatMarkdown'
+import { formatMarkdown, markdownLink, type Format } from '~/utils/formatMarkdown'
 
 defineProps<{ mode: 'write' | 'split' | 'preview' }>()
 const expanded = ref(false)
@@ -12,7 +12,7 @@ const body = defineModel<string>({ required: true })
 const uploading = defineModel<boolean>('uploading', { required: true })
 const emit = defineEmits<{ error: [message: string], scroll: [fraction: number] }>()
 const { uploadFile } = useStudio()
-const dialog = defineModel<'image' | 'table' | null>('dialog', { required: true })
+const dialog = defineModel<'image' | 'table' | 'link' | null>('dialog', { required: true })
 const input = ref<HTMLTextAreaElement>()
 const picker = ref<HTMLInputElement>()
 const dropping = ref(false)
@@ -78,6 +78,10 @@ function shortcut(event: KeyboardEvent) {
   }
   if (!command) return
   const shortcutKey = (event.shiftKey ? 'Shift + ' : '') + event.key.toUpperCase()
+  if (shortcutKey === 'Shift + K') {
+    event.preventDefault()
+    return openDialog('link')
+  }
   const tool = tools.find(([, , , key]) => key === shortcutKey)
   if (!tool) return
   event.preventDefault()
@@ -92,11 +96,20 @@ function selectFormat(event: Event, kind: 'heading' | typeof inserts[number]['ki
 }
 
 let selection: [number, number]
+let replaceAddress = false
 
-function openDialog(kind: 'image' | 'table') {
+function openDialog(kind: 'image' | 'table' | 'link') {
   const field = input.value!
-  selection = [field.selectionStart, field.selectionEnd]
+  const { selectionStart: from, selectionEnd: to, value } = field
+  selection = [from, to]
+  // 从发布检查跳回时已选中原地址，保留链接文字和可选标题。
+  replaceAddress = kind === 'link' && from < to && /\]\(\s*<?$/.test(value.slice(0, from))
+    && /^>?(?:\s*\)|\s+["'(])/.test(value.slice(to))
   dialog.value = kind
+}
+
+function insertLink(title: string, path: string) {
+  closeDialog(replaceAddress ? path : markdownLink(body.value.slice(...selection) || title, path))
 }
 
 async function closeDialog(value?: string) {
@@ -178,6 +191,8 @@ defineExpose({ sync, focus })
             :title="key ? label + ' (Ctrl / ⌘ + ' + key + ')' : label" @mousedown.prevent @click="format(action)">
             <component :is="icon" :size="17" />
           </button>
+          <button type="button" class="reference" aria-label="插入站内链接" title="插入站内链接 (Ctrl / ⌘ + Shift + K)"
+            @mousedown.prevent @click="openDialog('link')"><BookOpenText :size="17" /></button>
           <button type="button" class="table" aria-label="插入表格" title="插入表格或粘贴表格数据"
             @mousedown.prevent @click="openDialog('table')"><Table2 :size="17" /></button>
           <button type="button" class="image" aria-label="插入图片" title="插入图片，也可以直接粘贴或拖入" :disabled="uploading" @click="picker?.click()">
@@ -223,6 +238,8 @@ defineExpose({ sync, focus })
       <span class="reading-time">{{ characters }} 字<span>符</span><template v-if="characters"> · 约 {{ readMinutes(body) }} 分钟<span>阅读</span></template></span>
       <slot name="actions" />
     </div>
+    <LazySiteSearch v-if="dialog === 'link'" :link-text="body.slice(...selection)" :replace-address="replaceAddress"
+      @insert="insertLink" @close="closeDialog()" />
     <LazyImageDialog v-if="dialog === 'image'" @select="closeDialog" @close="closeDialog()" />
     <TableDialog v-if="dialog === 'table'" :selected="body.slice(...selection)" @insert="closeDialog" @close="closeDialog()" />
   </section>
@@ -247,7 +264,7 @@ defineExpose({ sync, focus })
 .toolbar :is(.list, .quote, .more-format) { margin-left: 12px; }
 .toolbar :is(.list, .quote, .more-format)::before { position: absolute; content: ''; height: 15px; left: -7px; border-left: 1px solid var(--line); }
 .toolbar :is(.inline, .quote) { order: 2; }
-.toolbar :is(.table, .image, .gallery, .link, .fence) { order: 3; }
+.toolbar :is(.table, .image, .gallery, .link, .reference, .fence) { order: 3; }
 .more-format { order: 4; }
 .toolbar :is(.indent, .outdent, .divider, .done, .diagram, .formula, .alert) { order: 5; }
 .toolbar:not(.expanded) :is(.indent, .outdent, .divider, .done, .diagram, .formula, .alert) { display: none; }
@@ -276,11 +293,12 @@ textarea {
 .previewing .tool-strip { background: white; position: sticky; top: var(--head-height); z-index: 1; }
 .previewing .tool-line { justify-content: center; border: 0; }
 @container editor (max-width: 970px) {
+  .tool-strip { padding-inline: 16px; }
   .toolbar:not(.expanded) :is(.strike, .inline, .gallery, .ordered, .task) { display: none; }
   .toolbar button { width: 30px; }
 }
 @container editor (max-width: 700px) {
-  .toolbar:not(.expanded) :is(.image, .link, .table) { display: none; }
+  .toolbar:not(.expanded) :is(.image, .link, .reference, .table) { display: none; }
   .toolbar :is(.list, .quote, .more-format) { margin: 0; }
   .toolbar :is(.list, .quote, .more-format)::before { content: none; }
   .tool-strip { padding-inline: 12px; border-bottom: 1px solid var(--line); }

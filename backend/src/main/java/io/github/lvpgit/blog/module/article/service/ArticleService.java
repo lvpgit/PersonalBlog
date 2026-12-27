@@ -127,6 +127,24 @@ public class ArticleService {
     }
 
     @Transactional(readOnly = true)
+    public Map<String, String> checkLinks(List<String> paths) {
+        var result = new HashMap<String, String>();
+        paths.forEach(path -> result.put(path, "missing"));
+        var groups = result.keySet().stream().collect(groupingBy(path -> path.substring(0, path.lastIndexOf('/') + 1)));
+        groups.forEach((prefix, links) -> {
+            var ids = links.stream().map(path -> path.substring(prefix.length())).toList();
+            var targets = switch (prefix) {
+                case "/articles/" -> studio.articleLinks(ids);
+                case "/projects/" -> studio.projectLinks(ids);
+                case "/series/" -> studio.seriesLinks(ids);
+                default -> throw new IllegalArgumentException(prefix);
+            };
+            targets.forEach(target -> result.put(prefix + target.id(), target.state()));
+        });
+        return result;
+    }
+
+    @Transactional(readOnly = true)
     public StudioPage list(int requested, StudioPage.Filter filter) {
         int size = 20;
         var counts = studio.counts();

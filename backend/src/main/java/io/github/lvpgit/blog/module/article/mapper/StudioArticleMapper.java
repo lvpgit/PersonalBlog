@@ -3,6 +3,7 @@ package io.github.lvpgit.blog.module.article.mapper;
 import java.util.List;
 
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
+import io.github.lvpgit.blog.common.sql.ArticleVisibility;
 import io.github.lvpgit.blog.module.article.dto.StudioPage.Counts;
 import io.github.lvpgit.blog.module.article.dto.StudioPage.Filter;
 import io.github.lvpgit.blog.module.article.entity.Article;
@@ -116,6 +117,31 @@ public interface StudioArticleMapper {
             @Result(property = "tags", column = "tags", typeHandler = Jackson3TypeHandler.class)
     })
     List<Article> summaries(Filter filter, int size, long offset);
+
+    record LinkTarget(String id, String state) {}
+
+    String IDS = "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>";
+
+    // 已有发布稿时按它的可见性判断，未发布的修改不影响读者正在访问的链接。
+    @Select("""
+            <script>
+            SELECT a.id, CASE WHEN a.purge_at IS NOT NULL THEN 'trash'
+                WHEN a.draft THEN 'draft' WHEN a.withdrawn THEN 'withdrawn'
+                WHEN p.hidden THEN 'hidden' ELSE 'public' END AS state
+            """ + VERSIONS + """
+            LEFT JOIN project p ON p.id = a.project
+            WHERE (NOT a.draft OR b.id IS NULL) AND a.id IN
+            """ + IDS + "</script>")
+    List<LinkTarget> articleLinks(@Param("ids") List<String> ids);
+
+    @Select("<script>SELECT id, CASE WHEN hidden THEN 'hidden' ELSE 'public' END AS state "
+            + "FROM project WHERE id IN " + IDS + "</script>")
+    List<LinkTarget> projectLinks(@Param("ids") List<String> ids);
+
+    @Select("<script>SELECT s.id, CASE WHEN EXISTS (SELECT 1 FROM article WHERE series_id = s.id AND "
+            + ArticleVisibility.VISIBLE + ") THEN 'public' ELSE 'empty' END AS state "
+            + "FROM article_series s WHERE s.id IN " + IDS + "</script>")
+    List<LinkTarget> seriesLinks(@Param("ids") List<String> ids);
 
     // MySQL 默认排序规则不区分大小写，标签筛选则要求完全一致。
     @Select("SELECT tags FROM article WHERE (purge_at IS NOT NULL) = #{trash} GROUP BY tags, CAST(tags AS BINARY)")

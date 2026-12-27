@@ -1,4 +1,4 @@
-import { articleParts, katexOptions, mermaidOptions, type ArticleImage, type Expression, type SourcePosition } from './markdown'
+import { articleParts, katexOptions, mermaidOptions, siteLinkPath, type ArticleImage, type Expression, type MarkdownLink, type SourcePosition } from './markdown'
 
 interface Problem extends SourcePosition {
   label: string
@@ -45,6 +45,37 @@ async function checkImages(images: ArticleImage[]): Promise<CheckGroup> {
   return {
     title: '正文图片', problems, passed: images.length ? images.length + ' 张均已加载' : '未使用图片',
     hint: images.some(image => image.local) ? '本机图片请先上传，再替换路径。' : '请确认地址或稍后重试。',
+  }
+}
+
+type LinkLookup = (paths: string[]) => Promise<Record<string, string>>
+
+const issues: Record<string, string> = {
+  draft: '尚未发布', withdrawn: '文章已撤回', trash: '文章在回收站',
+  hidden: '项目已隐藏', empty: '专栏暂无公开文章', missing: '目标不存在',
+}
+
+async function checkLinks(links: MarkdownLink[], siteOrigin: string, lookup: LinkLookup): Promise<CheckGroup | undefined> {
+  const internal = links.flatMap(link => {
+    const path = siteLinkPath(link.href, location.origin, siteOrigin)
+    return path ? [{ ...link, path }] : []
+  })
+  if (!internal.length) return
+  const paths = [...new Set(internal.map(link => link.path))]
+  const states: Record<string, string> = {}
+  for (let i = 0; i < paths.length; i += 100) {
+    Object.assign(states, await lookup(paths.slice(i, i + 100)))
+  }
+  const problems: Problem[] = []
+  for (const { line, range, label, path } of internal) {
+    const state = states[path]!
+    if (state === 'public') continue
+    const issue = state === 'hidden' && path.startsWith('/articles/') ? '所属项目已隐藏' : issues[state]!
+    problems.push({ line, range, label: label || path, issue })
+  }
+  return {
+    title: '站内链接', passed: internal.length + ' 处均可访问', problems,
+    hint: '访客目前无法打开以下内容。点击可定位到正文。',
   }
 }
 
@@ -104,16 +135,17 @@ async function checkExpressions(
   return { title, problems, passed: items.length + ' 处语法正确' }
 }
 
-export async function checkPublication(body: string) {
-  const { images, diagrams, formulas } = articleParts(body)
-  const [pictures, chart, math] = await Promise.all([
+export async function checkPublication(body: string, siteOrigin: string, lookup: LinkLookup) {
+  const { images, diagrams, formulas, links } = articleParts(body)
+  const [pictures, references, chart, math] = await Promise.all([
     checkImages(images),
+    checkLinks(links, siteOrigin, lookup),
     checkExpressions(diagrams, 'Mermaid 图表', diagramChecker),
     checkExpressions(formulas, '数学公式', formulaChecker),
   ])
-  const groups = [pictures, chart, math].filter(group => group !== undefined)
+  const groups = [pictures, references, chart, math].filter(group => group !== undefined)
   const syntaxIssues = !!(chart?.problems.length || math?.problems.length)
-  return { groups, syntaxIssues, hasProblems: syntaxIssues || pictures.problems.length > 0 }
+  return { groups, syntaxIssues, hasProblems: groups.some(group => group.problems.length > 0) }
 }
 
 export type PublicationReport = Awaited<ReturnType<typeof checkPublication>>

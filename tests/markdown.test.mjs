@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatMarkdown as format, markdownTable } from '../app/utils/formatMarkdown.ts'
-import { alertTitles, articleImages, articleParts, nextListItem, renderMarkdown } from '../app/utils/markdown.ts'
+import { formatMarkdown as format, markdownLink, markdownTable } from '../app/utils/formatMarkdown.ts'
+import { alertTitles, articleImages, articleParts, nextListItem, renderMarkdown, siteLinkPath } from '../app/utils/markdown.ts'
 
 function formatMarkdown(text, ...args) {
   const { from, to, insert, start, end } = format(text, ...args)
@@ -63,6 +63,68 @@ test('a code-only post has no automated excerpt and private or untrusted paths c
   assert.equal(excerpt, '')
   assert.equal(cover, undefined)
   assert.equal(renderMarkdown('长'.repeat(200)).excerpt.length, 160)
+})
+
+test('a picked link keeps title punctuation literal and leaves the caret after the link', () => {
+  const title = '接口 [v2]、*标记*、a_b 与 C:\\src'
+  const value = markdownLink(title, '/articles/article-v2')
+  const result = formatMarkdown('选择下文', 0, 2, 'link', value)
+  assert.equal(result.body, value + '下文')
+  assert.equal(result.start, value.length)
+  assert.equal(result.end, value.length)
+  assert.ok(renderMarkdown(value).html.includes('<a href="/articles/article-v2">' + title + '</a>'))
+})
+
+test('only site detail URLs are checked, independent of domain, query and fragment', () => {
+  const path = href => siteLinkPath(href, 'http://127.0.0.1:3000', 'https://blog.example')
+  for (const href of ['/articles/a', 'a', './a?mode=1', '/articles/a/#章节', 'http://127.0.0.1:3000/articles/a',
+    'https://blog.example/articles/a?from=x#section']) assert.equal(path(href), '/articles/a')
+  assert.equal(path('../projects/needle'), '/projects/needle')
+  assert.equal(path('/series/section-1'), '/series/section-1')
+  for (const href of ['', '#章节', '?from=x', '/about', '/articles', '/articles/a/b', '/api/admin/articles',
+    'https://blog.example.org/articles/a', 'https://blog.example@outside.example/projects/x', '//outside.example/series/test',
+    'mailto:hi@example.com', 'https://[']) assert.equal(path(href), undefined)
+})
+
+test('link positions keep the exact typed address with Chinese anchors and repeated labels', () => {
+  const body = '[**文档**](/articles/p#新章节) [文档](</articles/p#另一节> "备注") [文档][ref] <https://blog.example/articles/q> [再引](https://blog.example/articles/q)'
+  const { links } = articleParts(body + '\n\n[ref]: /articles/p')
+  assert.deepEqual(links.map(link => body.slice(...link.range)), [
+    '/articles/p#新章节', '/articles/p#另一节', '[文档]', 'https://blog.example/articles/q', 'https://blog.example/articles/q',
+  ])
+  assert.ok(links[3].range[1] < links[4].range[0])
+})
+
+test('link navigation skips escaped examples and images and follows wrapped destinations and titles', () => {
+  const path = '/articles/a'
+  const first = '![图](' + path + ') \\[图](' + path + ') [图](' + path + ')'
+  const rows = [first, '[换行](', '  ' + path, '  "标题")', '[![封面](/uploads/a.png)](/articles/b)']
+  const { links } = articleParts(rows.join('\n'))
+  assert.deepEqual(links.map(link => link.line), [1, 3, 5])
+  assert.equal(links[0].range[0], first.lastIndexOf(path))
+  for (const link of links) assert.equal(rows[link.line - 1].slice(...link.range), link.href)
+})
+
+test('publication finds real links and source ranges inside paragraphs, quotes and tables', () => {
+  const rows = [
+    '`[示例](/articles/wrong)` [甲](/articles/a) 与 [乙](/articles/a)',
+    '![图片](/projects/ignored) [项目][ref]',
+    '',
+    '> [**专栏**](/series/s?ref=2#top)',
+    '',
+    '| 名称 | 地址 |', '| --- | --- |', '| [一](/articles/c) | [二](/articles/d) |',
+    '',
+    '~~~md', '[代码块](/series/ignored)', '~~~',
+    '',
+    '[ref]: /projects/rill',
+  ]
+  const { links } = articleParts(rows.join('\r\n'))
+  assert.deepEqual(links.map(item => [item.line, item.label, item.href]), [
+    [1, '甲', '/articles/a'], [1, '乙', '/articles/a'], [2, '项目', '/projects/rill'],
+    [4, '专栏', '/series/s?ref=2#top'], [8, '一', '/articles/c'], [8, '二', '/articles/d'],
+  ])
+  assert.ok(links[0].range[1] < links[1].range[0])
+  for (const link of links) assert.equal(rows[link.line - 1].slice(...link.range), link.line === 2 ? '[项目]' : link.href)
 })
 
 test('inline formatting preserves selected text and can be toggled off', () => {
@@ -239,7 +301,7 @@ test('publication uses the renderer tokens, preserving absolute lines, table cel
 
 test('code examples, escaped text and prices do not count as publication issues', () => {
   const body = '````md\n~~~mermaid\nwrong\n~~~\n$\\bad$\n````\n\n`$ignored$`，单价 $5 和 $8，\\$x\\$。'
-  assert.deepEqual(articleParts(body), { images: [], diagrams: [], formulas: [] })
+  assert.deepEqual(articleParts(body), { images: [], diagrams: [], formulas: [], links: [] })
   const price = '价格 $5 和 $9，示例 `$\\bad$`，计算 $9+2$。'
   assert.deepEqual(articleParts(price).formulas.map(item => item.source), ['9+2'])
   assert.ok(renderMarkdown(price).html.includes('<code>$\\bad$</code>'))

@@ -45,6 +45,49 @@ class StudioArticleTest {
     }
 
     @Test
+    void checksPublishedVersionsAndChangesInProjectAndSeriesVisibility() {
+        var column = series.save(null, "站内引用", "", 0);
+        var project = new Project();
+        project.id = "link-project";
+        project.name = "引用测试项目";
+        project.hidden = true;
+        projects.insert(project);
+        var live = post("link-live", false, "引用");
+        live.project = project.id;
+        live.seriesId = column.id();
+        mapper.insert(live);
+        mapper.insert(post(live.id, true, "新稿未关联项目"));
+        mapper.insert(post("link-draft", true, "未发布"));
+        var withdrawn = post("link-withdrawn", false, "已撤回");
+        withdrawn.withdrawn = true;
+        withdrawn.seriesId = column.id();
+        mapper.insert(withdrawn);
+        var trashed = post("link-trash", false, "回收站");
+        trashed.purgeAt = System.currentTimeMillis() + 60_000;
+        mapper.insert(trashed);
+
+        var paths = List.of("/articles/link-live", "/articles/link-live", "/articles/link-draft",
+                "/articles/link-trash", "/articles/link-withdrawn", "/projects/link-project",
+                "/series/" + column.id(), "/articles/link-missing", "/projects/link-missing", "/series/link-missing");
+        assertThat(articles.checkLinks(paths)).hasSize(9)
+                .containsEntry("/articles/link-live", "hidden")
+                .containsEntry("/articles/link-draft", "draft")
+                .containsEntry("/articles/link-trash", "trash")
+                .containsEntry("/articles/link-withdrawn", "withdrawn")
+                .containsEntry("/projects/link-project", "hidden")
+                .containsEntry("/series/" + column.id(), "empty")
+                .containsEntry("/articles/link-missing", "missing")
+                .containsEntry("/projects/link-missing", "missing")
+                .containsEntry("/series/link-missing", "missing");
+        project.hidden = false;
+        projects.updateById(project);
+        assertThat(articles.checkLinks(paths))
+                .containsEntry("/articles/link-live", "public")
+                .containsEntry("/series/" + column.id(), "public")
+                .containsEntry("/projects/link-project", "public");
+    }
+
+    @Test
     void sortsBeforePagingAndUsesPublishedMetricsForEditedArticles() {
         for (int i = 1; i <= 21; i++) {
             var entry = post("sort-" + i, false, "管理排序");

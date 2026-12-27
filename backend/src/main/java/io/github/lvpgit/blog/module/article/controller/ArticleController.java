@@ -84,6 +84,14 @@ public class ArticleController {
         return articles.list(page, new StudioPage.Filter(status, project, series, tag, q.strip(), sort));
     }
 
+    record LinkCheck(@NotNull @Size(min = 1, max = 100)
+                     List<@NotNull @Pattern(regexp = "/(articles|projects|series)/[a-z0-9-]{1,64}") String> paths) {}
+
+    @PostMapping("/api/admin/links/check")
+    Map<String, String> checkLinks(@Valid @RequestBody LinkCheck request) {
+        return articles.checkLinks(request.paths());
+    }
+
     @GetMapping("/api/admin/articles/{id}")
     ArticleEntry edit(@PathVariable String id) {
         return articles.edit(id);

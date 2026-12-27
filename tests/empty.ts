@@ -39,12 +39,28 @@ test('an empty blog serves site details without a sample identity or author link
   }
   await page.locator('.search-button').click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('暂时没有可以搜索的文章或项目')
+  await expect(dialog).toContainText('暂时没有可搜索的公开内容')
   await page.getByRole('combobox').fill('空站')
   await expect(dialog).toContainText('没有匹配的内容')
   await expect(dialog).not.toContainText(/Java|Needle/)
   await page.goto('/articles?tag=空站')
   await expect(page.getByRole('link', { name: '查看全部文章' })).toHaveAttribute('href', '/articles')
+})
+
+test('the first article can open and cancel the empty site link picker', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/admin/write/new')
+  const body = page.getByLabel('正文', { exact: true })
+  await body.fill('第一篇文章')
+  await body.press('Control+Shift+k')
+  const picker = page.getByRole('dialog', { name: '插入站内链接' })
+  await expect(picker).toContainText('暂时没有可搜索的公开内容')
+  await picker.getByRole('button', { name: /^专栏/ }).click()
+  await expect(picker).toContainText('暂无公开专栏')
+  await expect(picker.getByRole('option')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(body).toBeFocused()
+  await expect(body).toHaveValue('第一篇文章')
 })
 
 test('disabled statistics do not send or store views and the dashboard remains usable', async ({ page, request }) => {

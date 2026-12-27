@@ -15,6 +15,7 @@ definePageMeta({ layout: 'studio', middleware: 'author', key: 'writer' })
 const route = useRoute()
 const app = useNuxtApp()
 const { send, signOut } = useStudio()
+const { origin: siteOrigin } = publicSite(useRuntimeConfig().public, location.origin)
 const saving = ref(false)
 const { managed: projects, managedById, refreshPortfolio } = usePortfolio()
 const creatingProject = ref(false)
@@ -136,7 +137,7 @@ function enterBody(event: KeyboardEvent) {
 
 const error = ref('')
 const uploading = ref(false)
-const editorDialog = ref<'image' | 'table' | null>(null)
+const editorDialog = ref<'image' | 'table' | 'link' | null>(null)
 const visiting = ref(false)
 const checking = ref(false)
 const scheduling = ref(false)
@@ -205,7 +206,8 @@ async function inspect(intent: 'check' | 'publish' | 'schedule') {
   error.value = ''
   let result: PublicationReport
   try {
-    result = await checkPublication(current.body)
+    result = await checkPublication(current.body, siteOrigin,
+      paths => send('admin/links/check', { paths }, 'POST'))
   } catch {
     error.value = '发布检查未完成，请稍后重试。仍可保存草稿。'
     return
