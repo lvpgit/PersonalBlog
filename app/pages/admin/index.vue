@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
-  ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpRight, ArrowUpWideNarrow, ChevronRight, CircleCheck, Clock3,
+  ArrowDown, ArrowDownWideNarrow, ArrowLeft, ArrowUp, ArrowUpRight, ArrowUpWideNarrow, CircleCheck, Clock3,
   Eye, FileDown, FilePenLine, FileUp, History, ListChecks, LockKeyhole, PenLine, Pin, PinOff, Plus, RotateCcw,
-  Search, SlidersHorizontal, Star, StarOff, Trash2, Undo2, X,
+  SlidersHorizontal, Star, StarOff, Trash2, Undo2, X,
 } from '@lucide/vue'
 import { downloadArchive, downloadMarkdown } from '~/utils/markdownFile'
 import type { ArticleSummary, Entry, StudioPage, StudioStatus } from '~/utils/notebook'
@@ -16,10 +16,14 @@ const tabs = { all: '全部', draft: '草稿', scheduled: '已定时', published
 const sortOptions = { changed: '最后修改', old: '最早修改', views: '浏览量', published: '发布日期' }
 const initial = { page: 1, sort: 'changed' as keyof typeof sortOptions, status: 'all' as StudioStatus, q: '', project: '', series: '', tag: '' }
 const filters = useState('studio-article-filters', () => ({ ...initial })).value
-const trashId = useRoute().query.trash
+const { trash: trashId, project: projectId, series: columnId } = useRoute().query
 if (typeof trashId === 'string') {
   Object.assign(filters, initial, { status: 'trash', q: trashId })
   onMounted(() => navigateTo('/admin', { replace: true }))
+} else if (typeof projectId === 'string' || typeof columnId === 'string') {
+  const key = typeof projectId === 'string' ? 'project' : 'series'
+  Object.assign(filters, initial, { [key]: key === 'project' ? projectId : columnId })
+  watch(() => filters[key], () => navigateTo('/admin', { replace: true }), { once: true })
 }
 const { status: tab, q: search, project, series: seriesId, tag, sort } = toRefs(filters)
 const trash = computed(() => tab.value === 'trash')
@@ -75,7 +79,12 @@ function dateLabel(date: Date, purge?: number) {
 
 const shown = computed(() => (feed.value?.tab === tab.value ? feed.value.items : []).map(entry => {
   const { draft, published } = entry
-  const post = (feed.value?.tab === 'published' || feed.value?.tab === 'withdrawn' ? published : draft || published)!
+  const publication = tab.value === 'published' || tab.value === 'withdrawn'
+  // 当修改稿移到别处，列表仍要展示、导出命中当前项目或专栏的发布稿。
+  const moved = tab.value === 'all' && draft && published && (
+    (project.value && project.value !== (draft.project || '_none')) ||
+    (seriesId.value && seriesId.value !== (draft.seriesId || '_none')))
+  const post = (publication || moved ? published : draft || published)!
   const group = managedById(post.project)
   const collection = series.value.find(s => s.id === post.seriesId)
   const hidden = managedById(published?.project)?.hidden
@@ -85,7 +94,7 @@ const shown = computed(() => (feed.value?.tab === tab.value ? feed.value.items :
     : published.withdrawn ? '已撤回' : hidden ? '项目已隐藏' : '已发布'
   const date = new Date(post.purgeAt ?? entry.changedAt)
   const displayDate = dateLabel(date, post.purgeAt)
-  return { ...entry, post, group, collection, live, hidden, state, views, date: date.toISOString(), displayDate }
+  return { ...entry, post, group, collection, live, hidden, moved, state, views, date: date.toISOString(), displayDate }
 }))
 
 const nextPublication = computed(() => {
@@ -124,18 +133,9 @@ const selecting = ref(false)
 const restoring = ref(false)
 const selected = computed(() => shown.value.filter(item => selection.value.includes(item.post.id)))
 const allSelected = computed(() => !!shown.value.length && selection.value.length === shown.value.length)
-const searchBox = ref<HTMLInputElement>()
 const filterOpen = ref(false)
 const filterCount = computed(() => [project.value, seriesId.value, tag.value].filter(Boolean).length)
 
-function focusSearch(event: KeyboardEvent) {
-  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || document.querySelector('dialog[open]')) return
-  if (event.target instanceof HTMLElement && event.target.matches('input, textarea, select')) return
-  event.preventDefault()
-  searchBox.value?.focus()
-}
-onMounted(() => window.addEventListener('keydown', focusSearch))
-onUnmounted(() => window.removeEventListener('keydown', focusSearch))
 
 function clearSelection() {
   selection.value = []
@@ -209,13 +209,8 @@ async function apply(item: Item, action: keyof typeof labels) {
 <template>
   <div class="articles">
     <div class="article-head">
-      <div class="crumb">写作台 <ChevronRight :size="14" /><strong>文章管理</strong></div>
-      <label class="lookup" :class="{ blank: !search }">
-        <Search :size="16" /><input ref="searchBox" v-model="search" maxlength="120" aria-label="搜索文章" type="search" aria-keyshortcuts="/"
-          :placeholder="series.length ? '搜索文章、项目、标签、专栏' : '搜索文章、项目、标签'">
-        <span v-if="!search">搜索文章</span>
-        <kbd v-if="!search">/</kbd>
-      </label>
+      <DeskSearch v-model="search" title="文章管理" label="搜索文章"
+        :placeholder="series.length ? '搜索文章、项目、标签、专栏' : '搜索文章、项目、标签'" />
       <div class="heading-row">
         <h1>文章管理</h1>
         <button class="secondary" aria-label="导入 Markdown" @click="importing = true">
@@ -229,7 +224,7 @@ async function apply(item: Item, action: keyof typeof labels) {
           <button v-for="(label, name) in tabs" :key="name" :aria-pressed="tab === name"
             :title="name === 'draft' ? '包含已定时的稿件和未发布的修改' : undefined" @click="selectTab(name)">
             <Trash2 v-if="name === 'trash'" :size="14" />
-            {{ label }} <span>{{ feed?.counts[name] ?? '–' }}</span>
+            {{ label }} <span v-if="!filtered || tab === name">{{ filtered ? feed?.total : feed?.counts[name] ?? '–' }}</span>
           </button>
         </div>
         <div class="switches">
@@ -270,11 +265,13 @@ async function apply(item: Item, action: keyof typeof labels) {
           </select>
         </div>
         <template v-if="!filterOpen">
-          <button v-if="project" class="chip" @click="project = ''">{{ managedById(project)?.name ?? '独立笔记' }}<X :size="13" /></button>
-          <button v-if="seriesId" class="chip" @click="seriesId = ''">{{ series.find(s => s.id === seriesId)?.name ?? '未加入专栏' }}<X :size="13" /></button>
+          <button v-if="project" class="chip" @click="project = ''">{{ managedById(project)?.name ?? (project === '_none' ? '独立笔记' : '项目已删除') }}<X :size="13" /></button>
+          <button v-if="seriesId" class="chip" @click="seriesId = ''">{{ series.find(s => s.id === seriesId)?.name ?? (seriesId === '_none' ? '未加入专栏' : '专栏已删除') }}<X :size="13" /></button>
           <button v-if="tag" class="chip" @click="tag = ''">#{{ tag }}<X :size="13" /></button>
         </template>
         <button v-if="filtered" class="reset" aria-label="清除筛选" @click="reset">清除筛选</button>
+        <NuxtLink v-if="project && project !== '_none'" class="origin" to="/admin/projects"><ArrowLeft :size="14" />返回项目管理</NuxtLink>
+        <NuxtLink v-else-if="seriesId && seriesId !== '_none'" class="origin" to="/admin/series"><ArrowLeft :size="14" />返回专栏管理</NuxtLink>
       </div>
     </div>
 
@@ -289,7 +286,7 @@ async function apply(item: Item, action: keyof typeof labels) {
         <label><input type="checkbox" :checked="allSelected" :indeterminate="!!selection.length && !allSelected" :disabled="saving || loading"
           @change="toggleAll"> 本页全选</label>
         <span role="status">已选 {{ selection.length }} 篇</span>
-        <span v-if="!trash" class="hint">{{ tab === 'published' || tab === 'withdrawn' ? '导出发布稿' : '有草稿时优先导出草稿' }}</span>
+        <span v-if="!trash" class="hint">按列表所示版本导出</span>
         <button class="primary" :disabled="saving || loading || !selection.length"
           :title="trash ? '恢复选中的文章' : '按当前列表版本导出 Markdown 压缩包'"
           @click="trash ? restoring = true : exportSaved(selected)">
@@ -329,6 +326,7 @@ async function apply(item: Item, action: keyof typeof labels) {
             <p v-if="item.post.purgeAt && item.published && item.post.title !== item.published.title" class="published-title">
               原发布稿 · {{ item.published.title }}
             </p>
+            <p v-if="item.moved" class="published-title">匹配发布稿 · 草稿归属已变更</p>
             <div v-if="item.collection || item.post.tags.length" class="tags">
               <button v-if="item.collection" class="series" @click="seriesId = item.collection.id">{{ item.collection.name }}</button>
               <button v-for="label in item.post.tags" :key="label" @click="tag = label">#{{ label }}</button>
@@ -409,7 +407,7 @@ async function apply(item: Item, action: keyof typeof labels) {
         </div>
         <footer v-if="feed && shown.length" class="totals">
           <span>共 {{ feed.total }} 篇文章</span>
-          <span v-if="!trash">公开 {{ feed.counts.visible }} 篇 · 精选 {{ feed.counts.featured }} 篇 · 置顶 {{ feed.counts.pinned }} 篇</span>
+          <span v-if="!trash && !filtered">公开 {{ feed.counts.visible }} 篇 · 精选 {{ feed.counts.featured }} 篇 · 置顶 {{ feed.counts.pinned }} 篇</span>
         </footer>
       </div>
       <ArticlePager v-if="feed" :page="feed.page" :pages="pages" :select="selectPage" :busy="loading" />
@@ -435,15 +433,8 @@ async function apply(item: Item, action: keyof typeof labels) {
   display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: 'crumb lookup' 'heading heading' 'drafts drafts' 'tabs switches' 'filters filters';
 }
-.crumb, .lookup, .heading-row, .tabs button, .switches, .tool, .criteria, .filters, .chip, .retention, .batch, .batch label, .totals { display: flex; align-items: center; }
-.crumb { grid-area: crumb; gap: 12px; height: 64px; font-size: 13px; color: var(--muted); }
-.crumb::before { content: ''; position: absolute; inset: 63px 0 auto; border-top: 1px solid var(--line); }
-.crumb strong { color: var(--ink); font-weight: 550; }
-.lookup { grid-area: lookup; justify-self: end; width: 264px; min-width: 0; gap: 9px; color: var(--muted); padding: 0 11px; height: 36px; border: 1px solid var(--line); font-size: 13px; background: var(--paper); border-radius: 8px; }
-.lookup input { flex: 1; width: 0; padding: 0; outline: 0; border: none; background: transparent; color: var(--ink); }
-.lookup > span { display: none; }
-.lookup kbd { border: 1px solid var(--line); background: white; border-radius: 4px; font: 12px/17px var(--mono); width: 18px; text-align: center; }
-.lookup:focus-within, .criteria .selected { border-color: var(--accent); background: white; }
+.heading-row, .tabs button, .switches, .tool, .criteria, .filters, .chip, .retention, .batch, .batch label, .totals { display: flex; align-items: center; }
+.criteria .selected { border-color: var(--accent); background: white; }
 .heading-row { grid-area: heading; gap: 10px; padding: 35px 0 27px; }
 .heading-row h1 { font-size: 27px; font-weight: 650; letter-spacing: -.025em; margin-right: auto; }
 .heading-row :is(.primary, .secondary) { min-height: 38px; padding: 7px 15px; border-radius: 8px; font-size: 13px; gap: 7px; }
@@ -466,6 +457,8 @@ async function apply(item: Item, action: keyof typeof labels) {
 .criteria { gap: 8px; max-width: 100%; }
 .criteria select { width: 148px; min-width: 0; text-overflow: ellipsis; cursor: pointer; }
 .chip { gap: 7px; min-width: 0; word-break: break-word; padding: 4px 10px; background: var(--pale); border-radius: 6px; color: var(--accent); }
+.origin { display: inline-flex; gap: 5px; align-items: center; margin-left: auto; min-height: 32px; color: var(--secondary); }
+.origin:hover { color: var(--accent); }
 .reset { min-height: 32px; color: var(--accent); }
 .records { margin-top: 16px; }
 .retention { gap: 7px; color: var(--secondary); font-size: 13px; margin-bottom: 15px; }
@@ -517,11 +510,10 @@ input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(-
 .row-action.purge:hover { color: #9f271e; background: #fff1ef; }
 .totals { color: var(--muted); font-size: 12px; justify-content: space-between; gap: 10px; padding: 11px 20px; border-top: 1px solid var(--line); }
 @media (max-width: 1000px) {
-  .crumb, .lookup kbd { display: none; }
   .batch { top: 64px; }
   .heading-row { padding-top: 22px; }
   .article-head { grid-template-areas: 'heading heading' 'drafts drafts' 'tabs tabs' 'lookup switches' 'filters filters'; }
-  .lookup { width: 100%; margin-top: 14px; }
+  .article-head :deep(.lookup) { margin-top: 14px; }
   .switches { margin: 14px 0 0 10px; }
 }
 @container articles (max-width: 1100px) {
@@ -547,9 +539,6 @@ input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(-
   .tabs { gap: 6px; justify-content: space-between; flex-wrap: nowrap; }
   .tabs button { font-size: 13px; padding: 10px 0; }
   .tabs span { font-size: 11px; }
-  .lookup { height: 38px; padding: 0 10px; gap: 6px; }
-  .lookup input { font-size: 16px; }
-  .lookup input::placeholder { font-size: 13px; }
   .switches { gap: 1px; margin-right: -6px; margin-left: 5px; }
   .menu .mobile-view { display: flex; }
   .tool { display: flex; width: 36px; height: 38px; padding: 0; border: none; }
@@ -600,11 +589,6 @@ input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(-
 }
 @container articles (max-width: 550px) {
   .tabs svg, .tabs button:nth-child(n+5) span { display: none; }
-}
-@container articles (max-width: 420px) {
-  .lookup { position: relative; }
-  .lookup input::placeholder { color: transparent; }
-  .lookup.blank:not(:focus-within) > span { display: inline; position: absolute; left: 34px; pointer-events: none; }
 }
 @container articles (max-width: 389px) {
   .tabs button:nth-child(n+3) span { display: none; }

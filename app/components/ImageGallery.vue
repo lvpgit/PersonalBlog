@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { Check, CircleDashed, Globe, Images, LockKeyhole, RefreshCw, Search, Upload } from '@lucide/vue'
-import { imageMatches, imageName, imageSize, imageStatus, usageCount, type LibraryImage } from '~/utils/imageLibrary'
+import { Check, ArrowDownWideNarrow, ChevronDown, CircleDashed, Globe, ListFilter, LockKeyhole, RefreshCw, Upload } from '@lucide/vue'
+import {
+  imageMatches, imageName, imageScopeMatches, imageScopes, imageSize, imageStatus, usageCount,
+  type GallerySelection, type ImageScope, type LibraryImage,
+} from '~/utils/imageLibrary'
 
 defineProps<{ picking?: boolean, current?: string }>()
-const emit = defineEmits<{ select: [image: LibraryImage] }>()
+const emit = defineEmits<{ select: [selection: GallerySelection] }>()
 const { uploadFile } = useStudio()
 const files = shallowRef<LibraryImage[]>([])
 const input = ref<HTMLInputElement>()
@@ -12,22 +15,27 @@ const sending = ref(false)
 const error = ref('')
 const message = ref('')
 const icons = { 公开引用: Globe, 仅私有引用: LockKeyhole, 未引用: CircleDashed }
-const filter = ref<keyof typeof icons | '全部'>('全部')
-const search = ref('')
+const scope = ref<ImageScope>('全部用途')
+const order = ref('最近上传')
 const limit = ref(16)
-const tabs = computed(() => {
-  const groups = { 全部: files.value.length, 公开引用: 0, 仅私有引用: 0, 未引用: 0 }
-  for (const image of files.value) groups[imageStatus(image)]++
-  return groups
+const candidates = computed(() => files.value.filter(image => imageScopeMatches(image, scope.value)))
+const { search, filter, tabs, filtered } = useDeskFilter(candidates, Object.keys(icons), imageStatus, imageMatches)
+const sorted = computed(() => {
+  switch (order.value) {
+    case '最早上传': return filtered.value.toReversed()
+    case '文件最大': return filtered.value.toSorted((a, b) => b.bytes - a.bytes)
+    case '引用最多': return filtered.value.toSorted((a, b) => b.usages.length - a.usages.length)
+    default: return filtered.value
+  }
 })
-const filtered = computed(() => files.value.filter(image =>
-  (filter.value === '全部' || imageStatus(image) === filter.value) && imageMatches(image, search.value)))
 const total = computed(() => imageSize(files.value.reduce((sum, item) => sum + item.bytes, 0)))
-watch([filter, search], () => { limit.value = 16 })
+watch([filter, search, scope, order], () => { limit.value = 16 })
 
 function reset() {
   search.value = ''
   filter.value = '全部'
+  scope.value = '全部用途'
+  order.value = '最近上传'
   limit.value = 16
 }
 
@@ -65,48 +73,49 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="gallery" :class="{ picking }">
-    <DeskHeading v-if="!picking" title="图片库">
-      <template #caption>共 {{ files.length }} 张 · {{ total }} · 按上传时间排列</template>
+  <DeskCollection v-model="search" v-model:filter="filter" class="gallery" title="图片库" kind="图片"
+    placeholder="搜索文件名、文章或项目" :counts="tabs" :picking="picking" :refined="scope !== '全部用途'"
+    @reset="scope = '全部用途'">
+    <template #actions>
       <button type="button" class="primary" :disabled="sending || loading" @click="input?.click()">
         <Upload :size="17" />{{ sending ? '上传中…' : '上传图片' }}
       </button>
-    </DeskHeading>
-    <input ref="input" hidden type="file" aria-label="上传到图片库" accept="image/jpeg,image/png,image/gif" @change="upload">
-    <div class="tools">
-      <div class="tabs" role="group" aria-label="按图片引用筛选">
-        <button v-for="(count, name) in tabs" :key="name" type="button" :aria-pressed="filter === name" @click="filter = name">
-          {{ name }}<span>{{ count }}</span>
-        </button>
-      </div>
-      <div class="actions">
-        <label class="search"><Search :size="16" />
-          <input v-model="search" type="search" placeholder="文件名、文章或项目" aria-label="搜索图片">
+    </template>
+    <template #tools>
+      <span v-if="!picking && files.length" class="storage">共 {{ files.length }} 张 · {{ total }}</span>
+      <div class="controls">
+        <label :class="{ active: scope !== '全部用途' }">
+          <ListFilter :size="16" />{{ scope }}<ChevronDown :size="14" />
+          <select v-model="scope" aria-label="按图片用途筛选"><option v-for="name in imageScopes" :key="name">{{ name }}</option></select>
+        </label>
+        <label :class="{ active: order !== '最近上传' }">
+          <ArrowDownWideNarrow :size="16" />{{ order }}<ChevronDown :size="14" />
+          <select v-model="order" aria-label="图片排序">
+            <option>最近上传</option><option>最早上传</option><option>文件最大</option><option>引用最多</option>
+          </select>
         </label>
         <button class="icon-button" type="button" title="刷新图片库" aria-label="刷新图片库" :disabled="loading || sending" @click="load">
           <RefreshCw :size="16" />
         </button>
       </div>
-    </div>
-    <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-    <p v-else-if="message" class="success" role="status"><Check :size="16" />{{ message }}</p>
+    </template>
+    <template #notice>
+      <input ref="input" hidden type="file" aria-label="上传到图片库" accept="image/jpeg,image/png,image/gif" @change="upload">
+      <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+      <p v-else-if="message" class="success" role="status"><Check :size="16" />{{ message }}</p>
+    </template>
     <p v-if="loading && !files.length" class="empty" role="status">正在读取图片…</p>
-    <div v-else-if="!filtered.length" class="empty">
-      <Images :size="38" :stroke-width="1.3" />
-      <template v-if="error && !files.length"><button class="secondary" type="button" @click="load">重新加载</button></template>
-      <template v-else-if="!files.length">
+    <div v-else-if="!files.length" class="empty">
+      <button v-if="error" class="secondary" type="button" @click="load">重新加载</button>
+      <template v-else>
         <h2>还没有图片</h2>
         <p>上传 JPG、PNG 或 GIF，单张不超过 5 MB。未引用的图片仅自己可见。</p>
         <button v-if="picking" type="button" class="secondary" :disabled="sending" @click="input?.click()">上传图片</button>
       </template>
-      <template v-else>
-        <h2>没有匹配的图片</h2>
-        <button type="button" class="secondary" @click="reset">清除筛选</button>
-      </template>
     </div>
     <div v-else class="grid">
-      <button v-for="image in filtered.slice(0, limit)" :key="image.url" class="tile" type="button"
-        :title="imageName(image)" @click="emit('select', image)">
+      <button v-for="(image, index) in sorted.slice(0, limit)" :key="image.url" class="tile" type="button"
+        :title="imageName(image)" @click="emit('select', { items: sorted, index })">
         <span class="preview">
           <img :src="image.url.replace('/api/media/', '/api/admin/images/') + '/thumbnail'" loading="lazy" alt="">
           <span v-if="current === image.url" class="current"><Check :size="14" />正在使用</span>
@@ -122,62 +131,49 @@ onMounted(load)
     <button v-if="filtered.length > limit" type="button" class="more secondary" @click="limit += 16">
       加载更多 · 还有 {{ filtered.length - limit }} 张
     </button>
-  </div>
+  </DeskCollection>
 </template>
 
 <style scoped>
-.gallery { container-type: inline-size; }
-.tools, .tabs button, .actions, .search, .meta, .current, .success { display: flex; align-items: center; }
-.tools { gap: 10px 20px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 22px; }
-.tabs { gap: 25px; }
-.tabs button { gap: 6px; padding: 9px 0; }
-.tabs span { font: 13px var(--mono); opacity: .85; }
-.tabs [aria-pressed=true] { font-weight: 600; }
-.actions { gap: 6px; }
-.search { flex: 1; gap: 8px; background: #ffffffbf; height: 39px; border-radius: 9px; border: 1px solid var(--line); padding: 0 12px; color: var(--muted); }
-.search:focus-within { border-color: var(--accent); color: var(--accent); }
-.search input { padding: 0; font-size: 14px; color: var(--ink); border: none; background: transparent; outline: 0; width: 178px; min-width: 0; }
-.icon-button { width: 38px; height: 38px; color: var(--secondary); }
-.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 27px 21px; }
+.controls, .controls label, .meta, .current, .success { display: flex; align-items: center; }
+.controls { gap: 6px; color: var(--secondary); }
+.controls label { position: relative; gap: 6px; min-height: 36px; border-radius: 7px; padding: 0 8px; white-space: nowrap; }
+.controls label:hover, .controls .active { background: var(--paper); color: var(--accent); }
+.controls label:focus-within { outline: 2px solid var(--accent); }
+.controls select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.icon-button { width: 36px; height: 36px; }
+.storage { font-size: 12px; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 18px; }
 .picking .grid { gap: 21px 16px; }
 .tile { min-width: 0; border-radius: 9px; text-align: left; }
-.preview { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.58; overflow: hidden; background: #eaf0f9; border-radius: 11px; }
-.preview::after { position: absolute; content: ''; inset: 0; border: 1px solid #24477b18; border-radius: inherit; }
+.preview { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.58; overflow: hidden; background: var(--paper); border-radius: 9px; }
+.preview::after { position: absolute; content: ''; inset: 0; border: 1px solid #14374a18; border-radius: inherit; }
 .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tile:hover .preview::after, .tile:focus-visible .preview::after { border-color: var(--accent); }
 .current { position: absolute; top: 9px; right: 9px; background: white; color: var(--accent); border-radius: 6px; padding: 3px 8px; gap: 4px; font-size: 12px; }
-strong { font-weight: 550; font-size: 15px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 10px 2px 3px; }
-.meta { flex-wrap: wrap; gap: 5px; font-size: 13px; color: var(--muted); margin: 0 2px; }
+strong { font-weight: 550; font-size: 14px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 10px 2px 3px; }
+.meta { flex-wrap: wrap; gap: 5px; font-size: 12px; color: var(--muted); margin: 0 2px; }
 .size { margin-left: auto; font-variant-numeric: tabular-nums; }
 .public { color: #237268; }
 .more { margin: 30px auto 0; display: flex; }
-.empty { display: grid; justify-items: center; }
-.empty svg { color: #7290bc; margin-bottom: 16px; }
-.empty h2 { font-family: var(--serif); }
-.empty p, .success, .error-text { font-size: 14px; }
-.success, .error-text { margin: 0 0 20px; gap: 6px; }
+.success, .error-text { margin: 0 0 20px; gap: 6px; font-size: 14px; }
 .success { color: #166754; }
-@container (max-width: 880px) {
+@container collection (max-width: 1010px) {
+  .storage { display: none; }
+}
+@container collection (max-width: 930px) {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container (max-width: 734px) {
-  .tools { margin-bottom: 16px; }
-  .tabs { justify-content: space-between; gap: 8px; width: 100%; }
-  .tabs button { font-size: 14px; gap: 4px; }
-  .actions { width: 100%; }
-  .search input { flex: 1; width: 0; }
-}
-@container (max-width: 650px) {
+@container collection (max-width: 650px) {
+  .controls { flex: 1; }
+  .controls label:first-child { margin-left: -6px; }
+  .controls label { padding: 0 5px; min-height: 38px; gap: 4px; }
+  .icon-button { margin-left: auto; }
   .grid, .picking .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 13px; }
-  strong { font-size: 14px; margin-top: 7px; }
-  .meta { font-size: 12px; gap: 4px; }
+  strong { margin-top: 7px; }
+  .meta { gap: 4px; }
 }
-@container (max-width: 447px) {
+@container collection (max-width: 447px) {
   .size { display: none; }
-  .tabs button { font-size: 13px; }
-  .tabs span { font-size: 12px; }
-}
-@container (max-width: 340px) {
-  .tabs span { display: none; }
 }
 </style>

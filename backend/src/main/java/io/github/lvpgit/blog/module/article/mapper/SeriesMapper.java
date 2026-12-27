@@ -42,7 +42,7 @@ public interface SeriesMapper {
     List<SeriesDetail.Chapter> chapters(String id);
 
     @Select("""
-            SELECT a.series_id AS id,
+            SELECT a.series_id AS id, COUNT(DISTINCT a.id) AS total,
                 COUNT(CASE WHEN NOT a.draft AND NOT a.withdrawn AND NOT COALESCE(p.hidden, FALSE) THEN 1 END) AS visible,
                 COUNT(CASE WHEN NOT a.draft AND (a.withdrawn OR p.hidden) THEN 1 END) AS private_count,
                 COUNT(CASE WHEN a.draft THEN 1 END) AS drafts

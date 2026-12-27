@@ -16,6 +16,26 @@ export interface LibraryImage {
   usages: ImageUsage[]
 }
 
+export interface GallerySelection {
+  items: LibraryImage[]
+  index: number
+}
+
+export const imageScopes = ['全部用途', '文章配图', '项目图片', '头像与标志', '历史版本'] as const
+export type ImageScope = typeof imageScopes[number]
+
+export function imageScopeMatches(image: LibraryImage, scope: ImageScope) {
+  if (scope === '全部用途') return true
+  return image.usages.some(({ kind }) => {
+    switch (scope) {
+      case '文章配图': return kind === 'article' || kind === 'draft' || kind === 'withdrawn'
+      case '项目图片': return kind === 'cover' || kind === 'diagram'
+      case '头像与标志': return kind === 'avatar' || kind === 'logo'
+      case '历史版本': return kind === 'history' || kind === 'draftHistory'
+    }
+  })
+}
+
 export function imageStatus(image: LibraryImage) {
   if (!image.usages.length) return '未引用'
   return image.usages.some(use => use.visible) ? '公开引用' : '仅私有引用'

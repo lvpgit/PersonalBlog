@@ -31,7 +31,7 @@ async function save() {
 </script>
 
 <template>
-  <ShowcaseDialog v-if="!locked" :title="item ? '编辑专栏' : '新建专栏'" :busy="busy" @close="emit('close')">
+  <ShowcaseDialog v-if="!locked" class="desk-dialog" :title="item ? '编辑专栏' : '新建专栏'" :busy="busy" @close="emit('close')">
     <form @submit.prevent="save">
       <label class="field">专栏名称
         <input v-model="name" required maxlength="64" autofocus placeholder="例如，Spring Boot 实战" :disabled="busy">

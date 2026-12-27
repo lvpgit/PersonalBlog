@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { imageMatches, imageName, imageSize, imageStatus, usageCount, usageLabel, usagePath } from '../app/utils/imageLibrary.ts'
+import { imageScopeMatches, imageMatches, imageName, imageSize, imageStatus, usageCount, usageLabel, usagePath } from '../app/utils/imageLibrary.ts'
 
 test('a currently public reference takes precedence over draft and history uses', () => {
   const usages = []
@@ -39,4 +39,16 @@ test('image usages return to the correct editor or exact publication', () => {
   assert.equal(usagePath({ kind: 'draft', target: 'b' }), '/admin/write/b')
   assert.equal(usagePath({ kind: 'logo' }), '/admin/settings')
   assert.equal(usagePath({ kind: 'avatar' }), '/admin/profile')
+})
+
+test('filtering by use preserves mixed references without counting a previous draft as a current article', () => {
+  const image = { usages: [{ kind: 'draftHistory' }, { kind: 'cover' }, { kind: 'avatar' }] }
+  assert.ok(imageScopeMatches(image, '项目图片'))
+  assert.ok(imageScopeMatches(image, '头像与标志'))
+  assert.ok(imageScopeMatches(image, '历史版本'))
+  assert.ok(!imageScopeMatches(image, '文章配图'))
+  image.usages.push({ kind: 'draft' })
+  assert.ok(imageScopeMatches(image, '文章配图'))
+  assert.ok(imageScopeMatches({ usages: [] }, '全部用途'))
+  assert.ok(!imageScopeMatches({ usages: [] }, '历史版本'))
 })

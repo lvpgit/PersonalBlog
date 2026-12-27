@@ -27,6 +27,25 @@ export function useStudioKeyword(input: Ref<string>) {
   return keyword
 }
 
+// 集合页已经拿到了轻量列表，搜索先限定范围，再按当前结果计算各标签数量。
+export function useDeskFilter<T>(items: Ref<T[]>, states: string[], state: (item: T) => string,
+  matches: (item: T, keyword: string) => boolean) {
+  const search = ref('')
+  const filter = ref('全部')
+  const matching = computed(() => {
+    const term = search.value.trim().toLowerCase()
+    return term ? items.value.filter(item => matches(item, term)) : items.value
+  })
+  const tabs = computed(() => {
+    const counts: Record<string, number> = { 全部: matching.value.length }
+    for (const label of states) counts[label] = 0
+    for (const item of matching.value) counts[state(item)]!++
+    return counts
+  })
+  const filtered = computed(() => filter.value === '全部' ? matching.value : matching.value.filter(item => state(item) === filter.value))
+  return { search, filter, tabs, filtered }
+}
+
 export function useFeedPosition() {
   return useState('feed-position', () => ({ path: '', top: 0, expanded: false }))
 }

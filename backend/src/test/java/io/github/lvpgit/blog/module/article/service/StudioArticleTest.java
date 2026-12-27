@@ -151,7 +151,7 @@ class StudioArticleTest {
         draft.project = "needle";
         draft.seriesId = column.id();
         mapper.insert(draft);
-        assertThat(series.counts()).contains(new SeriesDetail.Counts(column.id(), 1, 0, 2));
+        assertThat(series.counts()).contains(new SeriesDetail.Counts(column.id(), 2, 1, 0, 2));
         assertThat(series.candidates("CANDIDATE-", 1).items()).hasSize(20);
         assertThat(series.candidates("candidate-", 1).more()).isTrue();
         var last = series.candidates("candidate-", 2);
@@ -159,6 +159,44 @@ class StudioArticleTest {
         assertThat(last.items()).extracting(SeriesDetail.ManagedChapter::id).containsExactly("candidate-10");
         assertThat(series.candidates("candidate-3", 1).items()).extracting(SeriesDetail.ManagedChapter::id)
                 .containsExactly("candidate-30");
+    }
+
+    @Test
+    void matchesTheSameVersionAcrossCollectionsAndCountsEachArticleOnce() {
+        var left = series.save(null, "原目录", "", 0).id();
+        var right = series.save(null, "新目录", "", 0).id();
+        var original = post("cross-list", false, "原标签");
+        original.project = "needle";
+        original.seriesId = left;
+        mapper.insert(original);
+        var draft = post(original.id, true, "新标签");
+        draft.project = "rill";
+        draft.seriesId = right;
+        mapper.insert(draft);
+
+        var matches = articles.list(1, new Filter("all", "needle", left, "", ""));
+        assertThat(matches.total()).isOne();
+        assertThat(matches.items()).singleElement().satisfies(item -> {
+            assertThat(item.published().project).isEqualTo("needle");
+            assertThat(item.draft().project).isEqualTo("rill");
+        });
+        assertThat(articles.list(1, new Filter("all", "rill", right, "", "")).total()).isOne();
+        assertThat(articles.list(1, new Filter("all", "needle", right, "", "")).total()).isZero();
+        assertThat(articles.list(1, new Filter("all", "", left, "新标签", "")).total()).isZero();
+        assertThat(articles.list(1, new Filter("draft", "needle", left, "", "")).total()).isZero();
+        assertThat(articles.list(1, new Filter("published", "rill", right, "", "")).total()).isZero();
+
+        var both = post("same-list", false, "同专栏");
+        both.seriesId = left;
+        mapper.insert(both);
+        var edit = post(both.id, true, "同专栏");
+        edit.seriesId = left;
+        mapper.insert(edit);
+        assertThat(series.counts()).contains(new SeriesDetail.Counts(left, 2, 2, 0, 1),
+                                            new SeriesDetail.Counts(right, 1, 0, 0, 1));
+        var all = articles.list(1, new Filter("all", "", left, "", ""));
+        assertThat(all.total()).isEqualTo(2);
+        assertThat(all.items()).hasSize(2);
     }
 
     @Test
@@ -191,7 +229,7 @@ class StudioArticleTest {
         mapper.insert(post("draft-only", true, "仅草稿标签"));
 
         assertThat(projectService.recordCounts()).contains(new ProjectDetail.Counts(project.id, 1, 1));
-        assertThat(series.counts()).contains(new SeriesDetail.Counts(column.id(), 0, 2, 0));
+        assertThat(series.counts()).contains(new SeriesDetail.Counts(column.id(), 2, 0, 2, 0));
         assertThat(series.managedChapters(column.id())).extracting(SeriesDetail.ManagedChapter::id)
                 .containsExactly("pair", "removed");
 

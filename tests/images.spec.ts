@@ -164,3 +164,63 @@ test('phone picker reuses the same file in profile, site and project without sav
   const images = await (await page.request.get('/api/admin/images')).json()
   expect(images.filter((file: { url: string }) => file.url === url)).toEqual([expect.objectContaining({ name, usages: [] })])
 })
+
+test('gallery paging follows the current scope and order, including when choosing a file for the editor', async ({ page }) => {
+  const auth = await headers(page)
+  const prefix = '图库筛选-' + randomUUID().slice(0, 8)
+  const names = ['首图', '插图', '备用'].map(label => prefix + '-' + label + '.gif')
+  const urls: string[] = []
+  for (const name of names) {
+    const file = { name, mimeType: 'image/gif', buffer: gif }
+    const result = await page.request.post('/api/admin/images', { headers: auth, multipart: { file } })
+    await expect(result).toBeOK()
+    urls.push((await result.json()).url)
+  }
+  const article = { id: 'media-scope', title: '引用两张配图', body: '![首图](' + urls[0] + ')\n![插图](' + urls[1] + ')' }
+  const post = await page.request.put('/api/admin/articles', { headers: auth, data: { article, publish: true } })
+  await expect(post).toBeOK()
+  const { changedAt } = await post.json()
+  try {
+    await page.goto('/admin/images')
+    await page.getByLabel('搜索图片').fill(prefix)
+    const tiles = page.locator('.tile')
+    await expect(tiles).toHaveCount(3)
+    await page.getByLabel('图片排序').selectOption('引用最多')
+    await expect(tiles.last()).toContainText(names[2]!)
+    const scope = page.getByLabel('按图片用途筛选')
+    await scope.selectOption('项目图片')
+    await expect(page.getByText('没有匹配的图片')).toBeVisible()
+    await scope.selectOption('文章配图')
+    await page.getByLabel('图片排序').selectOption('最早上传')
+    await expect(tiles).toHaveCount(2)
+    const order = await tiles.locator('strong').allTextContents()
+    await tiles.first().click()
+    const box = details(page)
+    await expect(box.getByRole('button', { name: '上一张图片' })).toBeDisabled()
+    await expect(box.getByRole('link', { name: /引用两张配图/ })).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await expect(box.locator('h3')).toHaveText(order[1]!)
+    await expect(box.getByRole('button', { name: '下一张图片' })).toBeDisabled()
+    await box.getByRole('button', { name: '上一张图片' }).click()
+    await expect(box.locator('h3')).toHaveText(order[0]!)
+    await page.keyboard.press('Escape')
+    await expect(tiles.first()).toBeFocused()
+    await expect(scope).toHaveValue('文章配图')
+
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto('/admin/write/new')
+    await page.getByRole('button', { name: '更多格式' }).click()
+    await page.getByRole('button', { name: '打开图片库' }).click()
+    await page.getByLabel('搜索图片').fill(prefix)
+    await scope.selectOption('文章配图')
+    await expect(tiles).toHaveCount(2)
+    await tiles.first().click()
+    await box.getByRole('button', { name: '下一张图片' }).click()
+    await checkWidth(page)
+    const selected = await box.getByRole('img', { name: new RegExp(prefix) }).getAttribute('src')
+    await box.getByRole('button', { name: '使用此图' }).click()
+    await expect(page.getByLabel('正文', { exact: true })).toHaveValue(new RegExp(selected!))
+  } finally {
+    await removeTestArticle(page, article.id, auth, changedAt)
+  }
+})

@@ -195,22 +195,22 @@ async function submit() {
 </template>
 
 <style scoped>
-dialog { width: min(calc(100% - 26px), 544px); max-width: none; border: 0; border-radius: 18px; padding: 0; color: var(--ink); box-shadow: 0 30px 120px #163b751f; }
+dialog { width: min(calc(100% - 26px), 600px); max-width: none; border: 0; border-radius: 14px; padding: 0; color: var(--ink); box-shadow: 0 24px 90px #19366730; }
 dialog::backdrop { background: rgb(22 44 83 / 28%); backdrop-filter: blur(5px); }
 form { display: flex; flex-direction: column; max-height: min(90dvh, 870px); }
 header, .buttons, summary, .check { display: flex; align-items: center; }
 header, summary { justify-content: space-between; }
-header { padding: 16px 18px 4px 28px; }
-h2 { font: 650 25px/1.35 var(--serif); }
+header { padding: 12px 18px 10px 28px; border-bottom: 1px solid var(--line); }
+h2 { font-size: 18px; font-weight: 600; }
 .fields, .details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; }
-.fields { overflow-y: auto; padding: 0 28px 12px; overscroll-behavior: contain; }
+.fields { overflow-y: auto; padding: 18px 28px 12px; overscroll-behavior: contain; }
 .fields p { font-size: 14px; color: var(--muted); }
 .field small { color: var(--muted); font-size: 13px; }
 .pair { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 122px; }
 .check { gap: 9px; font-size: 14px; cursor: pointer; }
 .visibility { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 18px; }
 .visibility p { grid-column: 1 / -1; font-size: 13px; }
-.options { display: flex; background: #eef3fb; padding: 3px; border-radius: 10px; }
+.options { display: flex; background: var(--paper); padding: 3px; border-radius: 10px; }
 .options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .options label { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; flex: auto; padding: 7px 12px; border-radius: 7px; color: var(--secondary); font-size: 14px; cursor: pointer; }
 .options label:has(:checked) { background: white; color: var(--accent); font-weight: 550; box-shadow: 0 1px 4px #14306420; }
@@ -225,7 +225,8 @@ footer { border-top: 1px solid var(--hairline); padding: 16px 28px 20px; }
 .preview { display: flex; align-items: center; gap: 7px; color: var(--accent); font-size: 14px; margin-right: auto; min-height: 42px; }
 @media (max-width: 520px) {
   header { padding: 10px 10px 6px 18px; }
-  .fields { padding-inline: 18px; gap: 13px; }
+  h2 { font-size: 17px; }
+  .fields { padding: 14px 18px 10px; gap: 13px; }
   .visibility { grid-template-columns: minmax(0, 1fr); }
   footer { padding: 14px 18px; }
   .buttons { gap: 8px; }

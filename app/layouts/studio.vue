@@ -110,9 +110,6 @@ onUnmounted(() => {
 
 <style scoped>
 .studio {
-  --ink: #182b3c; --secondary: #42596a; --muted: #607484; --accent: #10677a; --stamp: #095568;
-  --paper: #f5f8fa; --pale: #dfeff2; --line: #dce5eb; --hairline: #e6ecf0; --glass: #fff;
-  --sans: "Segoe UI", "Noto Sans SC Variable", var(--system-sans);
   --gutter: clamp(24px, 3.1vw, 58px); --rail: clamp(192px, 15.85vw, 238px);
   color: var(--ink); font-family: var(--sans); background: white; min-height: 100svh;
 }
@@ -177,6 +174,12 @@ nav small:not(:first-child) { margin-top: 28px; }
 </style>
 
 <style>
+.studio, .image-dialog {
+  --ink: #182b3c; --secondary: #42596a; --muted: #607484; --accent: #10677a; --stamp: #095568;
+  --paper: #f5f8fa; --pale: #dfeff2; --line: #dce5eb; --hairline: #e6ecf0; --glass: #fff;
+  --sans: "Segoe UI", "Noto Sans SC Variable", var(--system-sans);
+  --panel: #fff;
+}
 .studio :where(button, a) svg { stroke-width: 1.75; }
 .studio .desk { width: min(1320px, 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 70px; }
 .studio .sheets { background: #fff; border-radius: 12px; border: 1px solid var(--line); }

@@ -30,7 +30,7 @@ public interface StudioArticleMapper {
             """)
     Counts counts();
 
-    // 全部优先展示草稿，发布和撤回只按发布稿筛选。
+    // 全部列表优先展示草稿。按项目或专栏筛选时，草稿已移走的发布稿仍属于原来的集合。
     String VERSIONS = "FROM article a LEFT JOIN article b ON b.id = a.id AND b.draft != a.draft ";
     String MATCH = """
             <if test="filter.q != ''">
@@ -43,7 +43,15 @@ public interface StudioArticleMapper {
                 <when test="filter.status == 'scheduled'">a.draft AND a.scheduled_at IS NOT NULL</when>
                 <when test="filter.status == 'published'">NOT a.draft AND NOT a.withdrawn</when>
                 <when test="filter.status == 'withdrawn'">NOT a.draft AND a.withdrawn</when>
-                <otherwise>(a.draft OR b.id IS NULL)</otherwise>
+                <otherwise>
+                    (a.draft OR b.id IS NULL
+                    <if test="filter.status == 'all' and filter.project != ''">
+                        OR COALESCE(a.project, '') != COALESCE(b.project, '')
+                    </if>
+                    <if test="filter.status == 'all' and filter.series != ''">
+                        OR COALESCE(a.series_id, '') != COALESCE(b.series_id, '')
+                    </if>)
+                </otherwise>
             </choose>
             <choose>
                 <when test="filter.project == '_none'">AND a.project IS NULL</when>
