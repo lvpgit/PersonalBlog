@@ -47,6 +47,7 @@ test.afterEach(async ({ page, context }) => {
 test('untitled work survives a closed tab and syncing it removes only its own local copy', async ({ page, context }) => {
   const temporary = await context.newPage()
   await temporary.goto('/admin/write/new')
+  await temporary.getByRole('button', { name: '文章设置', exact: true }).click()
   await temporary.getByLabel('所属项目').selectOption('needle')
   await temporary.getByLabel('标签').fill('Java，索引')
   await temporary.getByLabel('摘要').fill('还没有标题')
@@ -293,7 +294,9 @@ test('without browser storage the online save and export remain available', asyn
   await page.goto('/admin/write/new')
   await body(page).fill('尚未同步')
   await expect(page.getByText(/本机暂存不可用/)).toBeVisible()
+  await page.getByRole('button', { name: '更多操作 · 写作' }).click()
   await expect(action(page, '导出 Markdown')).toBeEnabled()
+  await page.keyboard.press('Escape')
   await page.getByLabel('文章标题').fill('禁用浏览器存储')
   await action(page, '保存草稿').click()
   await expect(page.getByText('草稿已保存')).toBeVisible()

@@ -136,6 +136,7 @@ test('reusing an image keeps the editor selection, public access follows the cur
 
 test('phone picker reuses the same file in profile, site and project without saving the parent forms', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 720 })
+  await page.getByRole('button', { name: '打开写作台导航' }).click()
   const { name, url } = await upload(page)
   await checkWidth(page)
   await page.goto('/admin/profile')

@@ -12,6 +12,7 @@ import io.github.lvpgit.blog.module.project.dto.ProjectDetail;
 import io.github.lvpgit.blog.module.project.entity.Project;
 import io.github.lvpgit.blog.module.project.mapper.ProjectMapper;
 import io.github.lvpgit.blog.module.project.service.ProjectService;
+import io.github.lvpgit.blog.module.statistics.mapper.StatsMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,6 +30,7 @@ class StudioArticleTest {
     @Autowired SeriesService series;
     @Autowired ProjectMapper projects;
     @Autowired ProjectService projectService;
+    @Autowired StatsMapper stats;
 
     private Article post(String id, boolean draft, String tag) {
         var article = new Article();
@@ -40,6 +42,35 @@ class StudioArticleTest {
         article.draft = draft;
         article.changedAt = 100;
         return article;
+    }
+
+    @Test
+    void sortsBeforePagingAndUsesPublishedMetricsForEditedArticles() {
+        for (int i = 1; i <= 21; i++) {
+            var entry = post("sort-" + i, false, "管理排序");
+            entry.changedAt = i;
+            entry.date = LocalDate.of(2030, 1, i);
+            mapper.insert(entry);
+        }
+        var draft = post("sort-2", true, "管理排序");
+        draft.date = LocalDate.of(2031, 1, 1);
+        mapper.insert(draft);
+        mapper.insert(post("sort-draft", true, "管理排序"));
+        stats.increment(draft.date, "/articles/sort-2");
+        stats.increment(draft.date.minusDays(1), "/articles/sort-2");
+        stats.increment(draft.date, "/articles/sort-1");
+
+        var oldest = articles.list(1, new Filter("all", "", "", "管理排序", "", "old"));
+        assertThat(oldest.items().getFirst().published().id).isEqualTo("sort-1");
+        assertThat(oldest.items().getLast().published().id).isEqualTo("sort-21");
+        var dates = articles.list(1, new Filter("all", "", "", "管理排序", "", "published"));
+        assertThat(dates.items().getFirst().published().id).isEqualTo("sort-21");
+        var popular = new Filter("all", "", "", "管理排序", "", "views");
+        var page = articles.list(1, popular);
+        assertThat(page.items().getFirst().draft().id).isEqualTo("sort-2");
+        assertThat(page.items().getFirst().published().views).isEqualTo(2L);
+        assertThat(page.items().get(1).published().id).isEqualTo("sort-1");
+        assertThat(articles.list(2, popular).items().getLast().draft().id).isEqualTo("sort-draft");
     }
 
     @Test

@@ -79,8 +79,9 @@ public class ArticleController {
                     @RequestParam(defaultValue = "") @Size(max = 64) String project,
                     @RequestParam(defaultValue = "") @Size(max = 64) String series,
                     @RequestParam(defaultValue = "") @Size(max = 64) String tag,
-                    @RequestParam(defaultValue = "") @Size(max = 120) String q) {
-        return articles.list(page, new StudioPage.Filter(status, project, series, tag, q.strip()));
+                    @RequestParam(defaultValue = "") @Size(max = 120) String q,
+                    @RequestParam(defaultValue = "changed") @Pattern(regexp = "changed|old|published|views") String sort) {
+        return articles.list(page, new StudioPage.Filter(status, project, series, tag, q.strip(), sort));
     }
 
     @GetMapping("/api/admin/articles/{id}")

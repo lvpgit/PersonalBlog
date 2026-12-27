@@ -81,6 +81,7 @@ test('actual download imports as a separate private draft and never reuses artic
   await expect(page.getByLabel('摘要')).toHaveValue('简单介绍')
   expect((await request.get('/api/articles/' + id)).status()).toBe(404)
   expect((await request.get('/api/admin/articles/' + id)).status()).toBe(401)
+  await page.getByRole('button', { name: '更多操作 · 写作' }).click()
   const file = await download(page, page.getByRole('button', { name: '导出 Markdown' }))
   expect(file.name).toBe('测试- 队列.md')
   expect(file.text).toContain('title: "测试: 队列"')
@@ -98,6 +99,7 @@ test('actual download imports as a separate private draft and never reuses artic
 
 test('a blank project editor keeps its selection and retries a failed import without duplicate drafts', async ({ page }) => {
   await page.goto('/admin/write/new?project=needle')
+  await page.getByRole('button', { name: '更多操作 · 写作' }).click()
   await page.getByRole('button', { name: '导入 Markdown' }).click()
   await choose(page, '# 初稿\n\n项目记录')
   const box = dialog(page)
@@ -130,6 +132,7 @@ test('editor exports current input while the management menu keeps published tex
   const id = page.url().split('/').pop()
   await page.goto('/admin/write/' + id)
   await body.fill('正在修改的内容')
+  await page.getByRole('button', { name: '更多操作 · 写作' }).click()
   const current = await download(page, page.getByRole('button', { name: '导出 Markdown' }))
   expect(current.text).toContain('正在修改的内容')
   await page.getByRole('button', { name: '保存草稿' }).click()

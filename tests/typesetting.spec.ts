@@ -28,6 +28,7 @@ test('the new tools format a selection, undo and render every diagram template i
   const proof = page.locator('.proof .prose')
   await field.fill('E=mc^2')
   await field.selectText()
+  await click(page, '更多格式')
   await page.getByLabel('插入公式').selectOption('inline')
   await expect(field).toHaveValue('$E=mc^2$')
   await field.press('Control+z')

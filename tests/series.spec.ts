@@ -36,6 +36,7 @@ test.afterEach(async ({ page }) => {
 test('writer creates an independent series, previews a draft and publishes a project article', async ({ page, request }) => {
   await page.getByRole('link', { name: '写文章' }).click()
   const name = '测试专栏 · 搜索引擎'
+  await page.getByRole('button', { name: '文章设置', exact: true }).click()
   const id = await create(page, name)
   const path = '/series/' + id
   await expect(page.getByLabel('所属专栏')).toHaveValue(id)
@@ -75,6 +76,7 @@ test('writer creates an independent series, previews a draft and publishes a pro
   await expect(page.getByRole('link', { name: '返回专栏' })).toHaveAttribute('href', path)
   await expect(page.getByRole('link', { name: /Needle · 全部开发记录/ })).toBeVisible()
   await page.goto('/admin')
+  await page.getByRole('button', { name: '筛选文章' }).click()
   await page.getByLabel('按专栏筛选').selectOption(id)
   await expect(page.locator('.managed-post')).toHaveCount(1)
   await expect(page.locator('.managed-post')).toContainText(name)
@@ -183,6 +185,7 @@ test('Markdown import and revision comparisons keep draft changes out of the liv
   const name = '测试专栏 · 导入'
   const id = await create(page, name)
   await page.getByRole('link', { name: '写文章' }).click()
+  await page.getByRole('button', { name: '更多操作 · 写作' }).click()
   await button(page, '导入 Markdown').click()
   const upload = page.getByRole('dialog', { name: '导入 Markdown' })
   await upload.locator('input[type=file]').setInputFiles({
@@ -196,6 +199,7 @@ test('Markdown import and revision comparisons keep draft changes out of the liv
   await button(page, '发布文章').click()
   await expect(page.locator('.series-link')).toContainText(name)
   await page.goto(draftUrl)
+  await page.getByRole('button', { name: '文章设置', exact: true }).click()
   await page.getByLabel('所属专栏').selectOption('')
   await button(page, '保存草稿').click()
   await expect(page.getByText('草稿已保存')).toBeVisible()

@@ -105,6 +105,7 @@ test('a stale autosave keeps the local text without overwriting a newer draft', 
 test('project and tag filters combine, pin and feature have distinct public effects', async ({ page }) => {
   const title = '用一组测试，理清中文分词的边界'
   const row = page.locator('.managed-post').filter({ hasText: title })
+  await page.getByRole('button', { name: '筛选文章' }).click()
   await page.getByLabel('按项目筛选').selectOption('needle')
   await page.getByLabel('按标签筛选').selectOption('测试')
   await page.getByLabel('搜索文章').fill('分词')
@@ -139,6 +140,7 @@ test('a project started in the writer stays private through drafts, split view a
   await expect(publish).toHaveAccessibleDescription(/所有访客可见/)
   await page.getByLabel('文章标题').fill(title)
   await page.getByLabel('正文').fill('开发进度')
+  await page.getByRole('button', { name: '文章设置', exact: true }).click()
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByLabel('项目名称').fill(name)
   await expect(page.getByRole('radio', { name: '仅自己可见' })).toBeChecked()

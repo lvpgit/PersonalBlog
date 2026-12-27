@@ -52,7 +52,17 @@ export function useStudio() {
     await clearLocalDrafts().catch(() => {})
   }
 
-  return { session, checkSession, refreshSession, send, finishSession, managed, uploadFile }
+  async function signOut() {
+    try {
+      await send('logout', undefined, 'POST')
+      await finishSession()
+      return ''
+    } catch {
+      return '退出未成功，请刷新后重试。'
+    }
+  }
+
+  return { session, checkSession, refreshSession, send, finishSession, signOut, managed, uploadFile }
 }
 
 export function saveMessage(error: unknown) {

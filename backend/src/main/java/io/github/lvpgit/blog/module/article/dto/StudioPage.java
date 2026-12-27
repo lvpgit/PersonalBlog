@@ -18,7 +18,11 @@ public record StudioPage(List<ArticleEntry> items, long total, int page, int pag
         }
     }
 
-    public record Filter(String status, String project, String series, String tag, String q) {
+    public record Filter(String status, String project, String series, String tag, String q, String sort) {
+        public Filter(String status, String project, String series, String tag, String q) {
+            this(status, project, series, tag, q, "changed");
+        }
+
         public boolean filtered() {
             return !project.isEmpty() || !series.isEmpty() || !tag.isEmpty() || !q.isEmpty();
         }

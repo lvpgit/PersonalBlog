@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { strFromU8, unzipSync } from 'fflate'
 import { expect, test, type Page } from '@playwright/test'
 import type { StudioPage } from '../app/utils/notebook'
 import { checkWidth, removeTestArticle, signIn } from './studio'
@@ -35,6 +37,7 @@ test('editing keeps the selected page and filters, deleting the last item return
     expect(result.tags).toEqual(expect.arrayContaining(['StudioPage', 'studiopage']))
     await page.reload()
     await page.getByRole('button', { name: /^已发布/ }).click()
+    await page.getByRole('button', { name: '筛选文章' }).click()
     await page.getByLabel('按项目筛选').selectOption('needle')
     await page.getByLabel('按专栏筛选').selectOption(column.id)
     await page.getByLabel('按标签筛选').selectOption('StudioPage')
@@ -83,7 +86,7 @@ test('management queries require a session and project and series screens only f
     expect((await request.get(path)).status()).toBe(401)
   }
   await signIn(page)
-  for (const query of ['page=0', 'status=invalid']) {
+  for (const query of ['page=0', 'status=invalid', 'sort=invalid']) {
     expect((await page.request.get(list + '?' + query)).status()).toBe(400)
   }
   const paths: string[] = []
@@ -101,4 +104,94 @@ test('management queries require a session and project and series screens only f
   expect(paths).toContain('/api/admin/series/counts')
   expect(paths).not.toContain('/api/admin/series/candidates')
   expect(paths).not.toContain(list)
+})
+
+test('studio navigation collapses on desktop, the phone drawer closes and Escape returns focus', async ({ page }) => {
+  await signIn(page)
+  const nav = page.getByRole('navigation', { name: '写作台导航' })
+  const before = (await nav.boundingBox())!.width
+  await button(page, '收起导航').click()
+  expect((await nav.boundingBox())!.width).toBeLessThan(before)
+  await nav.getByRole('link', { name: '项目管理' }).click()
+  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
+  await page.keyboard.press('Control+Backslash')
+  await expect(button(page, '收起导航')).toBeVisible()
+  await page.setViewportSize({ width: 360, height: 720 })
+  const opener = button(page, '打开写作台导航')
+  await opener.click()
+  await expect(nav).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(opener).toBeFocused()
+  await opener.click()
+  await nav.getByRole('link', { name: '文章管理' }).click()
+  await expect(nav).toBeHidden()
+  await expect(page.getByRole('heading', { name: '文章管理' })).toBeVisible()
+  await checkWidth(page)
+})
+
+test('batch downloads use the displayed revision, preserve duplicate names and restore privately', async ({ page, request }) => {
+  await signIn(page)
+  const headers = { 'X-CSRF-TOKEN': (await (await page.request.get('/api/session')).json()).csrfToken }
+  const title = '同名打包测试'
+  const entries = ['batch-a', 'batch-b'].map(id => ({ id, title, body: '发布内容 ' + id }))
+  const rows = page.locator('.managed-post')
+  const download = async () => {
+    await page.getByLabel('全选本页文章').check()
+    const file = page.waitForEvent('download')
+    await button(page, '批量导出').click()
+    const archive = unzipSync(await readFile(await (await file).path()))
+    expect(Object.keys(archive)).toHaveLength(2)
+    return Object.values(archive).map(data => strFromU8(data).split('\n').at(-1)).sort()
+  }
+  try {
+    for (const article of entries) {
+      const result = await page.request.put(list, { headers, data: { article, publish: true } })
+      await expect(result).toBeOK()
+      await expect(await page.request.put(list, { headers, data: {
+        article: { ...article, body: '草稿内容 ' + article.id }, version: (await result.json()).changedAt, publish: false,
+      } })).toBeOK()
+    }
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('搜索文章')).toBeFocused()
+    await page.getByLabel('搜索文章').fill(title)
+    await expect(rows).toHaveCount(2)
+    expect(await download()).toEqual(['草稿内容 batch-a', '草稿内容 batch-b'])
+    await page.getByRole('button', { name: /^已发布/ }).click()
+    await expect(rows).toHaveCount(2)
+    expect(await download()).toEqual(['发布内容 batch-a', '发布内容 batch-b'])
+    await page.getByLabel('全选本页文章').check()
+    await page.getByLabel('文章排序').selectOption('old')
+    await expect(page.locator('.batch')).toHaveCount(0)
+    await expect(rows.first().locator('h2 a')).toHaveAttribute('href', '/admin/write/batch-a')
+    await page.setViewportSize({ width: 820, height: 900 })
+    await page.getByLabel('文章排序').selectOption('published')
+    await expect(page.locator('.time-label')).toContainText('发布日期')
+    await expect(rows.first().locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}$/)
+    await page.getByLabel('文章排序').selectOption('views')
+    await expect(rows.first().locator('.views')).toBeVisible()
+    await checkWidth(page)
+    for (const { id } of entries) {
+      const path = list + '/' + id
+      const version = (await (await page.request.get(path)).json()).changedAt
+      await expect(await page.request.post(path + '/actions', { headers, data: { action: 'DELETE', version } })).toBeOK()
+    }
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.getByRole('button', { name: /^回收站/ }).click()
+    await page.getByLabel('搜索文章').fill(title)
+    await expect(rows).toHaveCount(2)
+    await button(page, '批量选择').click()
+    await page.getByLabel('本页全选').check()
+    await checkWidth(page)
+    await button(page, '批量恢复').click()
+    const box = page.getByRole('dialog')
+    await expect(box).toContainText('仅自己可见')
+    await box.getByRole('button', { name: '批量恢复' }).click()
+    await expect(rows).toHaveCount(0)
+    for (const { id } of entries) expect((await request.get('/api/articles/' + id)).status()).toBe(404)
+  } finally {
+    for (const { id } of entries) {
+      const result = await page.request.get(list + '/' + id)
+      await removeTestArticle(page, id, headers, result.ok() ? (await result.json()).changedAt : undefined)
+    }
+  }
 })

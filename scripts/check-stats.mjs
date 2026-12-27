@@ -50,7 +50,16 @@ await withBackends(async ({ start, login, evalRedis }) => {
     assert.equal(after.articles[0].views, 43)
     const page = await writer.read('admin/articles?q=build-a-search-engine')
     assert.equal(page.items[0].published.views, 43)
-    console.log('多访客并发及后端重启后，PV、UV、排行和文章列表累计数均正确')
+    const sorted = async sort => (await writer.read('admin/articles?sort=' + sort)).items
+    const popular = await sorted('views')
+    assert.equal(popular[0].published.id, page.items[0].published.id)
+    assert.equal(popular[0].published.views, 43)
+    assert.equal(popular[1].published.views, 0)
+    const datesByPost = (await sorted('published')).map(item => item.published.date)
+    assert.deepEqual(datesByPost, [...datesByPost].sort().reverse())
+    const changes = (await sorted('old')).map(item => item.changedAt)
+    assert.deepEqual(changes, [...changes].sort((a, b) => a - b))
+    console.log('多访客并发及后端重启后，PV、UV、排行、文章累计数和管理列表排序均正确')
   } finally {
     await writer.close()
   }

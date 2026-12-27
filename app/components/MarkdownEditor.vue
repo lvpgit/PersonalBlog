@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {
-  Bold, CheckCheck, ChevronDown, Code, CodeXml, Heading, ImagePlus, Images, IndentDecrease, IndentIncrease,
+  Bold, CheckCheck, ChevronDown, ChevronUp, Code, CodeXml, Ellipsis, FileText, Heading, ImagePlus, Images, IndentDecrease, IndentIncrease,
   Italic, Lightbulb, Link, List, ListOrdered, ListTodo, Quote, SeparatorHorizontal, Sigma, Strikethrough, Table2, Workflow,
 } from '@lucide/vue'
 import { alertTitles, codeLanguages, nextListItem, type SourcePosition } from '~/utils/markdown'
 import { formatMarkdown, type Format } from '~/utils/formatMarkdown'
 
+defineProps<{ mode: 'write' | 'split' | 'preview' }>()
+const expanded = ref(false)
 const body = defineModel<string>({ required: true })
 const uploading = defineModel<boolean>('uploading', { required: true })
 const emit = defineEmits<{ error: [message: string], scroll: [fraction: number] }>()
@@ -158,49 +160,68 @@ defineExpose({ sync, focus })
 </script>
 
 <template>
-  <section class="sheet" aria-label="Markdown 编辑器" :class="{ dropping }">
-    <slot />
-    <div class="toolbar" role="group" aria-label="Markdown 格式">
-      <label class="picker" title="标题级别">
-        <Heading :size="18" /><span>标题</span><ChevronDown :size="14" />
-        <select aria-label="标题级别" @change="selectFormat($event, 'heading')">
-          <option value="" selected disabled>标题级别</option>
-          <option value="paragraph">普通段落</option>
-          <option v-for="(level, i) in ['二', '三', '四', '五', '六']" :key="level" :value="'h' + (i + 2)">
-            H{{ i + 2 }} · {{ level }}级标题
-          </option>
-        </select>
-      </label>
-      <button v-for="[action, icon, label, key] in tools" :key="action" type="button" :aria-label="label"
-        :title="key ? label + ' (Ctrl / ⌘ + ' + key + ')' : label" @mousedown.prevent @click="format(action)">
-        <component :is="icon" :size="18" />
-      </button>
-      <button type="button" aria-label="插入表格" title="插入表格或粘贴表格数据"
-        @mousedown.prevent @click="openDialog('table')"><Table2 :size="18" /><span>表格</span></button>
-      <button type="button" aria-label="插入图片" title="插入图片，也可以直接粘贴或拖入" :disabled="uploading" @click="picker?.click()">
-        <ImagePlus :size="18" /><span>图片</span>
-      </button>
-      <button type="button" aria-label="打开图片库" title="从图片库插入" :disabled="uploading"
-        @mousedown.prevent @click="openDialog('image')"><Images :size="18" /><span>图片库</span></button>
-      <input ref="picker" type="file" accept="image/png,image/jpeg,image/gif" hidden @change="upload(picker?.files?.[0])">
-      <label v-for="{ kind, icon, label, name, options } in inserts" :key="kind" class="picker insert" :title="name">
-        <component :is="icon" :size="17" /><span>{{ label }}</span><ChevronDown :size="13" />
-        <select :aria-label="name" @change="selectFormat($event, kind)">
-          <option value="" selected disabled>{{ name }}</option>
-          <option v-for="[key, text] in options" :key="key" :value="key">{{ text }}</option>
-        </select>
-      </label>
+  <section class="sheet" aria-label="Markdown 编辑器" :class="{ dropping, split: mode === 'split', previewing: mode === 'preview' }">
+    <div class="tool-strip">
+      <div class="tool-line">
+        <div v-show="mode !== 'preview'" class="toolbar" :class="{ expanded }" role="group" aria-label="Markdown 格式">
+          <label class="picker heading-picker" title="标题级别">
+            <Heading :size="17" /><span>正文</span><ChevronDown :size="13" />
+            <select aria-label="标题级别" @change="selectFormat($event, 'heading')">
+              <option value="" selected disabled>标题级别</option>
+              <option value="paragraph">普通段落</option>
+              <option v-for="(level, i) in ['二', '三', '四', '五', '六']" :key="level" :value="'h' + (i + 2)">
+                H{{ i + 2 }} · {{ level }}级标题
+              </option>
+            </select>
+          </label>
+          <button v-for="[action, icon, label, key] in tools" :key="action" type="button" :aria-label="label" :class="action"
+            :title="key ? label + ' (Ctrl / ⌘ + ' + key + ')' : label" @mousedown.prevent @click="format(action)">
+            <component :is="icon" :size="17" />
+          </button>
+          <button type="button" class="table" aria-label="插入表格" title="插入表格或粘贴表格数据"
+            @mousedown.prevent @click="openDialog('table')"><Table2 :size="17" /></button>
+          <button type="button" class="image" aria-label="插入图片" title="插入图片，也可以直接粘贴或拖入" :disabled="uploading" @click="picker?.click()">
+            <ImagePlus :size="17" />
+          </button>
+          <button type="button" class="gallery" aria-label="打开图片库" title="从图片库插入" :disabled="uploading"
+            @mousedown.prevent @click="openDialog('image')"><Images :size="17" /></button>
+          <input ref="picker" type="file" accept="image/png,image/jpeg,image/gif" hidden @change="upload(picker?.files?.[0])">
+          <label v-for="{ kind, icon, label, name, options } in inserts" :key="kind" class="picker" :class="kind" :title="name">
+            <component :is="icon" :size="17" /><span v-if="kind !== 'fence'">{{ label }}</span><ChevronDown :size="12" />
+            <select :aria-label="name" @change="selectFormat($event, kind)">
+              <option value="" selected disabled>{{ name }}</option>
+              <option v-for="[key, text] in options" :key="key" :value="key">{{ text }}</option>
+            </select>
+          </label>
+          <button class="more-format" type="button" :aria-label="expanded ? '收起格式工具' : '更多格式'"
+            :title="expanded ? '收起格式工具' : '更多格式 · 图表、公式、提示块和缩进'" :aria-expanded="expanded"
+            @mousedown.prevent @click="expanded = !expanded">
+            <ChevronUp v-if="expanded" :size="17" /><Ellipsis v-else :size="17" />
+          </button>
+        </div>
+        <slot name="modes" />
+      </div>
     </div>
-    <textarea ref="input" v-model="body" aria-label="正文" aria-describedby="body-keys" spellcheck="false" placeholder="从这里开始写，支持 Markdown…"
-      @keydown="shortcut" @blur="leaveOnTab = false" @paste="receive" @dragover.prevent="dropping = true" @dragleave="dropping = false" @drop="receive" @scroll="sync" />
+    <div class="panes">
+      <div v-show="mode !== 'preview'" class="source">
+        <div v-if="mode === 'split'" class="source-head"><CodeXml :size="16" />Markdown</div>
+        <div class="manuscript">
+          <slot />
+          <textarea ref="input" v-model="body" aria-label="正文" aria-describedby="body-keys" spellcheck="false"
+            placeholder="从这里开始写，支持 Markdown…"
+            @keydown="shortcut" @blur="leaveOnTab = false" @paste="receive" @dragover.prevent="dropping = true"
+            @dragleave="dropping = false" @drop="receive" @scroll="sync" />
+        </div>
+      </div>
+      <slot name="proof" />
+    </div>
     <div class="metrics">
-      <span>{{ characters }} 字符 · 约 {{ readMinutes(body) }} 分钟</span>
+      <span class="format-label"><FileText :size="14" />Markdown</span>
       <span v-if="uploading" role="status">正在上传图片…</span>
       <span v-else-if="dropping">松开插入图片</span>
-      <template v-else>
-        <span class="paste-hint">支持粘贴或拖入图片</span>
-        <span id="body-keys">Tab 缩进 · Shift + Tab 减少缩进 · Esc 后按 Tab 离开正文</span>
-      </template>
+      <span id="body-keys">Tab 缩进 · Shift + Tab 减少缩进 · Esc 后按 Tab 离开正文</span>
+      <span class="reading-time">{{ characters }} 字<span>符</span><template v-if="characters"> · 约 {{ readMinutes(body) }} 分钟<span>阅读</span></template></span>
+      <slot name="actions" />
     </div>
     <LazyImageDialog v-if="dialog === 'image'" @select="closeDialog" @close="closeDialog()" />
     <TableDialog v-if="dialog === 'table'" :selected="body.slice(...selection)" @insert="closeDialog" @close="closeDialog()" />
@@ -208,51 +229,85 @@ defineExpose({ sync, focus })
 </template>
 
 <style scoped>
-.sheet { container-type: inline-size; min-width: 0; display: flex; flex-direction: column; gap: 17px; padding: 26px 29px 15px; }
-.sheet:focus-within { border-color: #96afe3; }
-.sheet.dropping { outline: 2px dashed var(--accent); outline-offset: -7px; background: #edf5ff; }
-.toolbar { display: grid; grid-template-columns: 74px repeat(16, minmax(0, 1fr)) 90px 74px 74px 88px; gap: 2px; border-block: 1px solid var(--hairline); padding-block: 7px; }
-.toolbar button, .picker, .metrics { display: flex; align-items: center; }
-.toolbar button, .picker { position: relative; color: var(--secondary); border-radius: 6px; height: 36px; min-width: 0; justify-content: center; }
-.toolbar button:hover, .picker:hover { background: var(--pale); color: var(--accent); }
-.toolbar button, .picker { font-size: 13px; gap: 4px; }
-.toolbar button span { display: none; }
+.sheet {
+  display: flex; flex-direction: column; min-width: 0; flex: 1;
+  --margin: clamp(24px, 3vw, 56px); --measure: 880px;
+}
+.sheet.dropping { outline: 2px dashed var(--accent); outline-offset: -7px; background: var(--pale); }
+.tool-strip { padding-inline: var(--margin); }
+.tool-line, .toolbar, .toolbar button, .picker, .metrics, .format-label, .source-head { display: flex; align-items: center; }
+.tool-line { max-width: calc(var(--measure) + 12px); margin: auto; gap: 7px; padding-block: 7px; border-bottom: 1px solid var(--line); }
+.toolbar { flex: 1; min-width: 0; flex-wrap: wrap; gap: 2px; }
+.toolbar button, .picker { position: relative; color: var(--secondary); border-radius: 6px; height: 33px; width: 32px; justify-content: center; font-size: 13px; }
+.toolbar button:hover, .picker:hover, .more-format[aria-expanded=true] { background: var(--pale); color: var(--accent); }
+.picker { width: auto; gap: 5px; padding: 0 7px; }
 .picker select { opacity: 0; width: 100%; height: 100%; position: absolute; inset: 0; cursor: pointer; }
 .picker:focus-within { outline: 2px solid var(--accent); }
-@container (width > 1010px) {
-  .toolbar :is(:nth-child(7), :nth-child(13))::before { content: ''; position: absolute; left: -1px; height: 17px; border-left: 1px solid var(--line); }
+.heading-picker > svg:first-child { display: none; }
+.toolbar :is(.list, .quote, .more-format) { margin-left: 12px; }
+.toolbar :is(.list, .quote, .more-format)::before { position: absolute; content: ''; height: 15px; left: -7px; border-left: 1px solid var(--line); }
+.toolbar :is(.inline, .quote) { order: 2; }
+.toolbar :is(.table, .image, .gallery, .link, .fence) { order: 3; }
+.more-format { order: 4; }
+.toolbar :is(.indent, .outdent, .divider, .done, .diagram, .formula, .alert) { order: 5; }
+.toolbar:not(.expanded) :is(.indent, .outdent, .divider, .done, .diagram, .formula, .alert) { display: none; }
+.toolbar.expanded::after { content: ''; order: 4; flex-basis: 100%; }
+.panes { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+.source, .manuscript { display: flex; flex-direction: column; min-width: 0; }
+.manuscript { flex: 1; width: min(var(--measure), 100% - 2 * var(--margin)); margin: 0 auto; padding: clamp(26px, 4.8dvh, 52px) 0 14px; }
+textarea {
+  min-width: 0; width: 100%; padding: 0; border: 0; outline: none; background: transparent; resize: none;
+  flex: 1 1 0; height: 0; min-height: 250px; font: 17px/2 "Cascadia Mono", Consolas, "Liberation Mono", var(--sans); tab-size: 4; caret-color: var(--accent);
 }
-textarea { min-width: 0; width: 100%; padding: 0; border: none; outline: none; background: transparent; resize: vertical; height: clamp(370px, 48dvh, 780px); min-height: 250px; font: 16px/1.9 var(--mono); tab-size: 4; }
-.metrics { justify-content: space-between; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 13px; padding-top: 12px; }
+.metrics { gap: 16px; padding: 7px var(--margin); min-height: 50px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--hairline); }
+.format-label { gap: 8px; }
+.reading-time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #body-keys { display: none; }
-@media (any-pointer: fine) {
-  textarea:focus ~ .metrics .paste-hint { display: none; }
-  textarea:focus ~ .metrics #body-keys { display: inline; }
+@media (any-pointer: fine) and (min-width: 1150px) {
+  .sheet:has(textarea:focus) #body-keys { display: inline; }
 }
-@media (max-width: 1240px) {
-  .sheet { padding: 22px 19px 15px; }
+.split .panes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.split .tool-strip, .previewing .tool-strip { border-bottom: 1px solid var(--line); }
+.split .tool-line { max-width: none; border: 0; }
+.split .source { border-right: 1px solid var(--line); }
+.source-head { height: 44px; padding-inline: var(--margin); gap: 9px; color: var(--secondary); font-size: 13px; border-bottom: 1px solid var(--hairline); }
+.split .manuscript { padding-top: 28px; }
+.split textarea { font-size: 16px; line-height: 1.9; }
+.previewing .tool-strip { background: white; position: sticky; top: var(--head-height); z-index: 1; }
+.previewing .tool-line { justify-content: center; border: 0; }
+@container editor (max-width: 970px) {
+  .toolbar:not(.expanded) :is(.strike, .inline, .gallery, .ordered, .task) { display: none; }
+  .toolbar button { width: 30px; }
 }
-@container (max-width: 1010px) {
-  .toolbar { grid-template-columns: repeat(14, minmax(0, 1fr)); row-gap: 4px; }
-  .picker:not(.insert) { gap: 0; }
-  .picker:not(.insert) span { display: none; }
-  .toolbar button:has(span), .insert { grid-column: span 2; }
-  .toolbar button span { display: inline; }
+@container editor (max-width: 700px) {
+  .toolbar:not(.expanded) :is(.image, .link, .table) { display: none; }
+  .toolbar :is(.list, .quote, .more-format) { margin: 0; }
+  .toolbar :is(.list, .quote, .more-format)::before { content: none; }
+  .tool-strip { padding-inline: 12px; border-bottom: 1px solid var(--line); }
+  .tool-line { border: 0; align-items: start; gap: 4px; }
+  .toolbar { gap: 1px; }
+  .manuscript { --margin: clamp(16px, 5vw, 24px); }
+  .metrics { gap: 10px; min-height: 46px; }
+  .format-label { display: none; }
+  .reading-time { margin: 0 auto 0 0; }
+  textarea { font-size: 16px; line-height: 1.95; }
 }
-@container (max-width: 580px) {
-  .toolbar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .toolbar button:has(span), .insert { grid-column: auto; }
-  .toolbar button span, .insert > svg:first-child { display: none; }
-  .toolbar button, .picker { height: 39px; }
-  .picker { gap: 1px; font-size: 12px; }
+@container editor (max-width: 530px) {
+  .toolbar:not(.expanded) :is(.heading-picker, .quote) { display: none; }
+  .toolbar.expanded { width: 100%; }
+  .toolbar.expanded :is(button, .picker) { height: 36px; }
+  .tool-line:has(.expanded) { flex-wrap: wrap-reverse; }
+  .tool-line:has(.expanded) .toolbar { flex-basis: 100%; }
+  .picker { padding: 0 5px; }
+  .toolbar button { width: 32px; min-height: 36px; }
+  .toolbar.expanded::after { display: none; }
+  .tool-strip { padding-inline: 9px; }
+  .manuscript { padding-top: 22px; }
+  .metrics { padding-inline: 12px; gap: 5px; }
+  .reading-time span { display: none; }
 }
-@container (max-width: 395px) {
-  .insert > svg:last-of-type { display: none; }
-  .insert { white-space: nowrap; }
-}
-@media (max-width: 620px) {
-  .sheet { padding: 18px 14px 13px; gap: 13px; }
-  .paste-hint { display: none; }
-  textarea { height: 44dvh; }
+@container editor (max-width: 375px) {
+  .toolbar:not(.expanded) .list { display: none; }
+  .toolbar button { width: 30px; }
 }
 </style>

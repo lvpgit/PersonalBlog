@@ -13,12 +13,14 @@ defineProps<{ title: string }>()
 </template>
 
 <style scoped>
-.desk-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: clamp(32px, 3.8vw, 52px) 0 30px; }
-.heading { font-size: clamp(31px, 3.25vw, 45px); }
-p { margin-top: 9px; color: var(--muted); font-size: 14px; }
-:slotted(.primary) { white-space: nowrap; box-shadow: 0 4px 14px #194fde21; padding: 11px 20px; }
+.desk-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 35px 0 26px; }
+.heading { font: 650 27px/1.45 var(--sans); letter-spacing: -.025em; }
+p { margin-top: 6px; color: var(--muted); font-size: 13px; }
+p:empty { display: none; }
+:slotted(.primary) { white-space: nowrap; padding: 8px 16px; }
 @media (max-width: 820px) {
-  .desk-heading { padding: 30px 0 22px; }
+  .desk-heading { padding: 20px 0 18px; }
+  .heading { font-size: 23px; }
   :slotted(.primary) { padding: 9px 13px; gap: 6px; }
   p { font-size: 13px; }
 }

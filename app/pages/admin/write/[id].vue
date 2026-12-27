@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
-  ArrowLeft, ClipboardCheck, Clock3, Columns2, Eye, FileDown, FileUp, Globe, History,
-  LoaderCircle, LockKeyhole, MonitorSmartphone, PenLine, Plus, Send,
+  ArrowLeft, ClipboardCheck, Clock3, CloudCheck, CloudOff, Columns2, Eye, FileDown, FileUp, Globe, History,
+  LoaderCircle, LockKeyhole, LogOut, Maximize2, Minimize2, MonitorSmartphone, PanelRight, PenLine, Plus, Send, X,
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
 import type { LocalDraft } from '~/utils/localDrafts'
@@ -14,7 +14,7 @@ import type { Article, Entry } from '~/utils/notebook'
 definePageMeta({ layout: 'studio', middleware: 'author', key: 'writer' })
 const route = useRoute()
 const app = useNuxtApp()
-const { send } = useStudio()
+const { send, signOut } = useStudio()
 const saving = ref(false)
 const { managed: projects, managedById, refreshPortfolio } = usePortfolio()
 const creatingProject = ref(false)
@@ -71,9 +71,45 @@ const titleInput = ref<HTMLTextAreaElement>()
 const summaryInput = ref<HTMLTextAreaElement>()
 const paper = ref<HTMLElement>()
 const compact = window.matchMedia('(max-width: 1000px)')
-function singlePane() {
-  if (compact.matches && mode.value === 'split') mode.value = 'write'
+const narrow = ref(compact.matches)
+const focused = ref(false)
+const settingsOpen = ref(false)
+const settingsPanel = ref<HTMLDialogElement>()
+const settingsButton = ref<HTMLButtonElement>()
+const projectName = computed(() => managedById(form.project)?.name)
+const seriesName = computed(() => series.value.find(s => s.id === form.seriesId)?.name)
+
+function closeSettings() {
+  if (narrow.value) settingsPanel.value?.close()
+  settingsOpen.value = false
 }
+
+function openSettings() {
+  focused.value = false
+  mode.value = 'write'
+  settingsOpen.value = true
+  if (narrow.value) settingsPanel.value!.showModal()
+}
+
+function toggleFocus() {
+  closeSettings()
+  mode.value = 'write'
+  focused.value = !focused.value
+  if (focused.value) editor.value?.focus()
+}
+
+function singlePane() {
+  closeSettings()
+  narrow.value = compact.matches
+  if (narrow.value && mode.value === 'split') mode.value = 'write'
+}
+
+watch(mode, value => {
+  if (value !== 'write') {
+    closeSettings()
+    focused.value = false
+  }
+})
 function scrollPreview(fraction: number) {
   if (mode.value !== 'split' || !linked.value || !paper.value) return
   const page = paper.value
@@ -131,6 +167,7 @@ watch(form, () => {
 })
 watch(locked, value => {
   if (value) {
+    closeSettings()
     visiting.value = comparing.value = showHistory.value = cancelling.value = false
     report.value = undefined
   }
@@ -188,6 +225,8 @@ async function inspect(intent: 'check' | 'publish' | 'schedule') {
 function editIssue(field: 'title' | 'body' | 'summary', target?: SourcePosition) {
   report.value = undefined
   mode.value = 'write'
+  focused.value = false
+  if (field === 'summary') openSettings()
   // 先让全文预览恢复原来的滚动位置，再聚焦要修改的地方。
   requestAnimationFrame(() => {
     if (field === 'body') editor.value?.focus(target)
@@ -333,6 +372,13 @@ usePublicationRefresh(() => scheduledAt.value, async () => {
 })
 
 function keydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !e.isComposing && !dialogOpen.value && !document.querySelector(':popover-open, dialog[open]')) {
+    if (focused.value) toggleFocus()
+    else if (settingsOpen.value) {
+      closeSettings()
+      settingsButton.value?.focus()
+    }
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     if (!dialogOpen.value) submit()
@@ -354,20 +400,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="!locked && (isNew || original)" class="writer shell">
-    <div class="file-actions">
-      <NuxtLink class="back" to="/admin"><ArrowLeft :size="16" />返回文章管理</NuxtLink>
-      <button v-if="blank" class="back" :disabled="uploading" @click="importing = true">
-        <FileUp :size="16" />导入 Markdown
-      </button>
-      <button v-else class="back" :disabled="uploading" title="下载当前内容，包含未保存的修改" @click="downloadMarkdown(article)">
-        <FileDown :size="16" />导出 Markdown
-      </button>
-    </div>
-    <div class="top" :class="{ reviewing: mode === 'preview' }">
-      <div class="headline">
-        <h1>{{ entry ? '编辑文章' : '写文章' }}</h1>
-        <span class="save-state" role="status">
+  <div v-if="!locked && (isNew || original)" class="writer" :class="{ focused, reviewing: mode === 'preview' }">
+    <header class="writer-head">
+      <NuxtLink class="back" to="/admin" aria-label="返回文章管理" title="返回文章管理">
+        <ArrowLeft :size="18" /><span>文章管理</span>
+      </NuxtLink>
+      <h1 class="sr-only">{{ entry ? '编辑文章' : '写文章' }}</h1>
+      <div class="save-state" role="status">
+        <LoaderCircle v-if="saving" class="spin" :size="16" />
+        <CloudOff v-else-if="offline || conflict || retry" :size="16" />
+        <CloudCheck v-else-if="!dirty && entry" :size="16" class="synced" />
+        <span>
           <template v-if="saving">正在保存…</template>
           <template v-else-if="dirty && localSaved">{{ localStatus }}</template>
           <template v-else-if="dirty">有未保存修改</template>
@@ -375,76 +418,125 @@ onUnmounted(() => {
           <template v-else-if="restored">{{ restored }}</template>
           <template v-else-if="entry?.draft">{{ autoSaved ? '草稿已自动保存' : '草稿已保存' }}</template>
           <template v-else-if="entry?.published?.withdrawn">已撤回</template>
+          <template v-else>{{ entry ? '已发布' : '新文章' }}</template>
         </span>
       </div>
-      <div class="controls">
-        <div class="modes" role="group" aria-label="写作视图">
-          <button v-for="[key, label, icon] in modes" :key="key" :class="key" :aria-pressed="mode === key"
-            :title="key === 'preview' ? '快速预览正文' : undefined" :disabled="uploading" @click="mode = key"><component :is="icon" :size="16" />{{ label }}</button>
-        </div>
-        <div class="actions">
-          <button class="secondary" :disabled="busy" @click="submit()">保存草稿</button>
-          <button class="primary" :disabled="busy || offline" aria-describedby="publish-visibility" @click="inspect('publish')">
-            <Send :size="15" />{{ publishLabel }}
-          </button>
-        </div>
+      <button class="tool-icon focus-toggle" :aria-label="focused ? '退出专注写作' : '专注写作'"
+        :title="focused ? '退出专注写作 (Esc)' : '专注写作'" :aria-pressed="focused" @click="toggleFocus">
+        <Minimize2 v-if="focused" :size="17" /><Maximize2 v-else :size="17" />
+      </button>
+      <ActionMenu label="写作">
+        <button v-if="blank" :disabled="uploading" @click="importing = true">
+          <FileUp :size="16" />导入 Markdown
+        </button>
+        <button v-else :disabled="uploading" title="下载当前内容，包含未保存的修改" @click="downloadMarkdown(article)">
+          <FileDown :size="16" />导出 Markdown
+        </button>
+        <button @click="navigateTo('/')"><Globe :size="16" />查看博客</button>
+        <hr>
+        <button :disabled="busy" @click="async () => { error = await signOut() }"><LogOut :size="16" />退出登录</button>
+      </ActionMenu>
+      <div class="actions">
+        <button class="secondary" :disabled="busy" aria-label="保存草稿" title="保存草稿 (Ctrl / ⌘ + S)" @click="submit()">保存<span>草稿</span></button>
+        <button class="primary" :disabled="busy || offline" aria-describedby="publish-visibility" @click="inspect('publish')">
+          <Send :size="15" />{{ publishLabel }}
+        </button>
       </div>
-    </div>
-    <div class="publication">
-      <button class="visitor-button" title="查看电脑和手机上的文章页面" :disabled="busy" @click="visiting = true">
-        <MonitorSmartphone :size="16" />访客预览
-      </button>
-      <button :disabled="busy" @click="inspect('check')" aria-label="发布检查">
-        <LoaderCircle v-if="checking" class="spin" :size="16" /><ClipboardCheck v-else :size="16" />
-        <span role="status">{{ checking ? '正在检查…' : '发布检查' }}</span>
-        <small v-if="!checking && form.body && !article.summary">未填摘要</small>
-      </button>
-      <button v-if="!scheduledAt" :disabled="busy || offline" @click="inspect('schedule')">
-        <Clock3 :size="16" />定时发布
-      </button>
-      <button v-if="entry" class="history-button" :disabled="busy" @click="showHistory = true">
-        <History :size="16" />历史版本
-      </button>
-      <p id="publish-visibility" role="status" :class="{ private: hidden }">
+    </header>
+    <div class="notices">
+      <p id="publish-visibility" role="status" :class="hidden ? 'private' : 'sr-only'">
         <template v-if="hidden"><LockKeyhole :size="14" />发布后仅自己可见，项目公开时一并展示。</template>
-        <template v-else><Globe :size="14" />发布后所有访客可见</template>
+        <template v-else>发布后所有访客可见</template>
       </p>
+      <div v-if="scheduledAt || scheduleRemoved" class="sync-note schedule-note" role="status">
+        <template v-if="scheduledAt">
+          <span><Clock3 :size="16" />{{ scheduleLabel(scheduledAt) }} 定时发布（北京时间）</span>
+          <small>{{ dirty ? '尚未同步，原预约仍有效。保存改动会取消定时。' : '保存新的改动会取消定时。' }}</small>
+          <button :disabled="busy || offline" @click="inspect('schedule')">修改时间</button>
+          <button :disabled="busy || offline || dirty || !!conflict" @click="cancelling = true">取消定时</button>
+        </template>
+        <template v-else>
+          <span>已保存改动，定时发布已取消。</span>
+          <button :disabled="busy || offline" @click="inspect('schedule')">重新定时</button>
+          <button @click="scheduleRemoved = false">知道了</button>
+        </template>
+      </div>
+      <div v-if="conflict" class="sync-note" role="alert">
+        <span>{{ conflict.latest ? '另一页面已修改这篇文章，自动保存已暂停。' : '原文章已删除，可以将当前内容另存为新草稿，也可以去回收站查找原文。' }}</span>
+        <button :disabled="busy || offline" @click="comparing = true">{{ conflict.latest ? '对比修改' : '查看处理方式' }}</button>
+      </div>
+      <div v-else-if="dirty && (offline || retry)" class="sync-note" role="status">
+        <span>{{ offline ? '已离线，' : '暂时无法连接服务器，' }}{{ article.title ? '重连后将自动保存草稿。' : '填写标题后才能同步。' }}</span>
+        <button v-if="!offline" :disabled="busy" @click="submit()">立即重试</button>
+      </div>
+      <LocalDrafts v-if="!dirty && !busy" :key="postId" :article-id="entry ? postId : 'new'" @resume="recover" />
+      <p v-if="localError && dirty" role="status" class="error-text">本机暂存不可用，离开前请保存到服务器或导出 Markdown。</p>
+      <p v-if="error" role="alert" class="error-text">{{ error }}</p>
     </div>
-    <div v-if="scheduledAt || scheduleRemoved" class="sync-note schedule-note" role="status">
-      <template v-if="scheduledAt">
-        <span><Clock3 :size="16" />{{ scheduleLabel(scheduledAt) }} 定时发布（北京时间）</span>
-        <small>{{ dirty ? '尚未同步，原预约仍有效。保存改动会取消定时。' : '保存新的改动会取消定时。' }}</small>
-        <button :disabled="busy || offline" @click="inspect('schedule')">修改时间</button>
-        <button :disabled="busy || offline || dirty || !!conflict" @click="cancelling = true">取消定时</button>
-      </template>
-      <template v-else>
-        <span>已保存改动，定时发布已取消。</span>
-        <button :disabled="busy || offline" @click="inspect('schedule')">重新定时</button>
-        <button @click="scheduleRemoved = false">知道了</button>
-      </template>
-    </div>
-    <div v-if="conflict" class="sync-note" role="alert">
-      <span>{{ conflict.latest ? '另一页面已修改这篇文章，自动保存已暂停。' : '原文章已删除，可以将当前内容另存为新草稿，也可以去回收站查找原文。' }}</span>
-      <button :disabled="busy || offline" @click="comparing = true">{{ conflict.latest ? '对比修改' : '查看处理方式' }}</button>
-    </div>
-    <div v-else-if="dirty && (offline || retry)" class="sync-note" role="status">
-      <span>{{ offline ? '已离线，' : '暂时无法连接服务器，' }}{{ article.title ? '重连后将自动保存草稿。' : '填写标题后才能同步。' }}</span>
-      <button v-if="!offline" :disabled="busy" @click="submit()">立即重试</button>
-    </div>
-    <LocalDrafts v-if="!dirty && !busy" :key="postId" :article-id="entry ? postId : 'new'" @resume="recover" />
-    <p v-if="localError && dirty" role="status" class="error-text">本机暂存不可用，离开前请保存到服务器或导出 Markdown。</p>
-    <p v-if="error" role="alert" class="error-text">{{ error }}</p>
 
     <div class="workbench" :class="mode">
-      <MarkdownEditor v-show="mode !== 'preview'" ref="editor" v-model="form.body" v-model:uploading="uploading" v-model:dialog="editorDialog"
-        @scroll="scrollPreview" @error="error = $event">
+      <MarkdownEditor ref="editor" v-model="form.body" v-model:uploading="uploading" v-model:dialog="editorDialog"
+        :mode="mode" @scroll="scrollPreview" @error="error = $event">
+        <template #modes>
+          <div class="modes" role="group" aria-label="写作视图">
+            <button v-for="[key, label, icon] in modes" :key="key" :class="key" :aria-pressed="mode === key"
+              :title="key === 'preview' ? '快速预览正文' : undefined" :disabled="uploading" @click="mode = key">
+              <component :is="icon" :size="15" />{{ label }}
+            </button>
+          </div>
+          <button ref="settingsButton" class="tool-icon options" aria-label="文章设置" title="文章设置" :aria-expanded="settingsOpen"
+            aria-controls="article-settings" @click="settingsOpen ? closeSettings() : openSettings()">
+            <PanelRight :size="17" />
+          </button>
+        </template>
         <div class="title" :data-title="form.title">
           <textarea ref="titleInput" v-model="form.title" rows="1" maxlength="120" aria-label="文章标题" placeholder="文章标题"
             @keydown.enter="enterBody" />
         </div>
+        <button v-if="mode === 'write' && !settingsOpen && !focused" class="meta" aria-label="编辑文章信息" @click="openSettings">
+          <span v-if="projectName">{{ projectName }}</span>
+          <span v-if="seriesName">{{ seriesName }}</span>
+          <span v-if="article.tags.length">{{ article.tags.map(t => '#' + t).join('　') }}</span>
+          <span v-if="!projectName && !seriesName && !article.tags.length"><Plus :size="14" />添加项目、专栏、标签或摘要</span>
+        </button>
+        <template #proof>
+          <section v-if="previewPost" v-show="mode !== 'write'" class="proof" aria-label="文章预览">
+            <div v-if="mode === 'split'" class="preview-head">
+              <span><Eye :size="16" />实时预览</span>
+              <label><input v-model="linked" type="checkbox">同步滚动</label>
+            </div>
+            <div ref="paper" class="proof-page">
+              <ArticleBody :post="previewPost" preview />
+              <p v-if="!previewPost.body.trim()" class="empty">正文还是空的，试着写几行吧。</p>
+            </div>
+          </section>
+        </template>
+        <template #actions>
+          <div class="publication">
+            <button v-if="entry" :disabled="busy" aria-label="历史版本" title="历史版本" @click="showHistory = true">
+              <History :size="16" /><span>历史版本</span>
+            </button>
+            <button v-if="!scheduledAt" :disabled="busy || offline" aria-label="定时发布" title="定时发布" @click="inspect('schedule')">
+              <Clock3 :size="16" /><span>定时发布</span>
+            </button>
+            <button :disabled="busy" @click="inspect('check')" aria-label="发布检查" :title="form.body && !article.summary ? '发布检查 · 未填摘要' : '发布检查'">
+              <LoaderCircle v-if="checking" class="spin" :size="16" /><ClipboardCheck v-else :size="16" />
+              <span role="status">{{ checking ? '正在检查…' : '发布检查' }}</span>
+            </button>
+            <button class="visitor-button" title="查看电脑和手机上的文章页面" aria-label="访客预览" :disabled="busy" @click="visiting = true">
+              <MonitorSmartphone :size="16" /><span>访客预览</span>
+            </button>
+          </div>
+        </template>
       </MarkdownEditor>
-      <aside v-show="mode === 'write'">
-        <h2>文章设置</h2>
+      <component :is="narrow ? 'dialog' : 'aside'" v-show="narrow || settingsOpen" id="article-settings"
+        ref="settingsPanel" class="settings" aria-labelledby="settings-label" @close="settingsOpen = false">
+        <div class="settings-head">
+          <h2 id="settings-label">文章设置</h2>
+          <button class="tool-icon" aria-label="关闭文章设置" title="关闭文章设置" @click="closeSettings(); settingsButton?.focus()">
+            <X :size="17" />
+          </button>
+        </div>
         <div class="field">
           <div class="project-label">
             <label for="project">所属项目（选填）</label>
@@ -474,17 +566,8 @@ onUnmounted(() => {
           <textarea ref="summaryInput" v-model="form.summary" rows="4" maxlength="220" placeholder="用一两句话概括文章…"></textarea>
         </label>
         <p>未同步的修改在本机暂存 7 天，退出登录时清空。填写标题并停笔 3 秒后自动保存草稿，不影响已发布的内容。</p>
-      </aside>
-      <section v-if="previewPost" v-show="mode !== 'write'" class="proof" aria-label="文章预览">
-        <div v-if="mode === 'split'" class="preview-head">
-          <span><Eye :size="16" />实时预览</span>
-          <label><input v-model="linked" type="checkbox">同步滚动</label>
-        </div>
-        <div ref="paper" class="proof-page">
-          <ArticleBody :post="previewPost" preview />
-          <p v-if="!previewPost.body.trim()" class="empty">正文还是空的，试着写几行吧。</p>
-        </div>
-      </section>
+        <button v-if="narrow" class="primary" @click="closeSettings">完成</button>
+      </component>
     </div>
     <LazyVisitorPreview v-if="visiting" :draft="{ article }" @close="visiting = false" />
     <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
@@ -510,94 +593,127 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-:global(html:has(.writer .reviewing)) { scroll-padding-top: 0; }
-.writer { max-width: 1380px; padding-block: clamp(12px, 1.35vw, 22px) 60px; }
-.file-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.file-actions .back { gap: 6px; min-height: 36px; margin: 0; }
-.project-label, .project-label button, .publication, .headline, .modes, .modes button, .actions,
-.preview-head, .preview-head span, .preview-head label { display: flex; align-items: center; }
-.project-label { justify-content: space-between; gap: 4px; flex-wrap: wrap; }
-.project-label button { gap: 3px; color: var(--accent); padding-block: 5px; margin-block: -5px; }
-.field, aside { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.top { display: grid; align-items: center; grid-template-columns: 1fr auto 1fr; gap: 16px; }
-.controls { display: contents; }
-.top.reviewing, .reviewing .controls { position: sticky; top: 0; z-index: 1; padding-block: 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
-.publication { flex-wrap: wrap; gap: 4px 20px; margin: 9px 0 15px; }
-.headline { gap: 12px; flex-wrap: wrap; }
-.headline h1 { font: 650 clamp(28px, 3vw, 39px)/1.4 var(--serif); }
-.save-state { color: var(--muted); font-size: 13px; }
-.modes { padding: 4px; background: #e6eefb; border-radius: 11px; gap: 2px; }
-.modes button { min-height: 36px; gap: 6px; font-size: 14px; color: var(--secondary); padding: 5px 16px; border-radius: 8px; }
-.modes button[aria-pressed=true] { color: var(--accent); background: white; font-weight: 550; box-shadow: 0 2px 7px #14306413; }
-.actions { justify-content: flex-end; gap: 12px; }
-.error-text { margin: 0 0 18px; }
-.sync-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid #d2dff5; background: #f0f5ff; border-radius: 10px; color: var(--secondary); font-size: 14px; }
-.sync-note button { color: var(--accent); font-weight: 550; padding-block: 4px; }
-.schedule-note span { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.schedule-note svg { color: var(--accent); flex: none; }
-.schedule-note small { font-size: 13px; margin-right: auto; }
-.workbench { display: grid; grid-template-columns: minmax(0, 1fr) 294px; align-items: start; gap: clamp(18px, 2vw, 32px); }
-.workbench.split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.preview :deep(.prose :is(button, pre, a)) { scroll-margin-top: 82px; }
-.workbench.preview { display: block; width: min(100%, var(--reading-width)); margin: 40px auto; }
-.sheet, aside, .split .proof { background: #fff; border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 12px 40px #234f9806; }
-.title { display: grid; font-size: 27px; line-height: 1.5; font-weight: 600; }
-.title::after, .title textarea { grid-area: 1 / 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.title::after { content: attr(data-title) ' '; visibility: hidden; }
-.title textarea { width: 100%; padding: 0; border: 0; background: transparent; resize: none; outline: none; }
-aside { padding: 23px; display: grid; gap: 17px; }
-aside h2 { font-size: 18px; font-weight: 550; }
-aside p { color: var(--muted); font-size: 13px; line-height: 1.9; }
-.publication button { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 14px; min-height: 34px; }
-.publication button:hover, .publication .visitor-button { color: var(--accent); }
-.publication small { color: #895018; font-size: 12px; padding: 1px 7px; background: #fcf0da; border-radius: 5px; }
+:global(html:has(.writer)) { scroll-padding-top: 0; }
+.writer {
+  --ink: #1c3045; --accent: #294660; --stamp: #193751; --pale: #e7eef4; --line: #dee6ec;
+  --secondary: #42586c; --muted: #617488; --head-height: 74px;
+  min-height: 100dvh; display: flex; flex-direction: column;
+}
+.writer-head, .save-state, .tool-icon, .actions, .modes, .modes button, .meta, .meta span,
+.settings-head, .project-label, .project-label button, .publication, .publication button,
+.preview-head, .preview-head span, .preview-head label, .private { display: flex; align-items: center; }
+.writer-head { padding-inline: clamp(24px, 3vw, 56px); min-height: var(--head-height); background: white; }
+.back { margin: 0; color: var(--ink); font-weight: 550; min-height: 38px; gap: 10px; white-space: nowrap; }
+.save-state { min-width: 0; gap: 7px; color: var(--muted); line-height: 1.55; font-size: 13px; margin-right: auto; }
+.save-state::before, .actions::before { content: ''; width: 1px; height: 18px; background: var(--line); margin-inline: 16px 9px; flex-shrink: 0; }
+.synced { color: #147361; }
+.tool-icon { flex: none; justify-content: center; color: var(--secondary); width: 34px; height: 34px; border-radius: 6px; }
+.tool-icon:is(:hover, [aria-expanded=true], [aria-pressed=true]) { background: var(--pale); color: var(--accent); }
+.actions { gap: 10px; }
+.actions::before { margin-inline: 14px 7px; }
+.actions button { white-space: nowrap; padding: 7px 15px; border-radius: 7px; min-height: 36px; font-size: 13px; }
+.actions .secondary { gap: 0; }
+.notices { width: min(1050px, 100% - var(--gutter) * 2); margin: 0 auto; }
+.error-text, .private { margin: 4px 0 10px; }
+.private { gap: 6px; color: #895018; font-size: 13px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-#publish-visibility { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-#publish-visibility.private { color: #895018; }
-.split .proof { align-self: stretch; display: flex; flex-direction: column; contain: size; overflow: hidden; }
-.preview-head { justify-content: space-between; padding: 16px 23px; font-size: 14px; background: #f8fafe; border-bottom: 1px solid var(--hairline); }
+.sync-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 9px 14px; margin-bottom: 12px; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; color: var(--secondary); font-size: 14px; }
+.sync-note button { color: var(--accent); font-weight: 600; padding-block: 4px; }
+.schedule-note span { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.schedule-note small { font-size: 13px; margin-right: auto; }
+.workbench { display: flex; flex: 1; align-items: stretch; }
+.workbench :deep(.sheet) { container: editor / inline-size; }
+.modes { flex: none; gap: 2px; padding: 3px; border-radius: 7px; background: #edf2f6; }
+.modes button { min-height: 29px; gap: 5px; font-size: 12px; color: var(--secondary); padding: 4px 10px; border-radius: 5px; }
+.modes button[aria-pressed=true] { color: var(--accent); background: white; font-weight: 550; box-shadow: 0 1px 3px #12294217; }
+.title { display: grid; font: 680 clamp(30px, 2.7vw, 41px)/1.45 var(--serif); letter-spacing: -.015em; margin-bottom: 25px; }
+.title::after, .title textarea { grid-area: 1 / 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 25dvh; text-wrap: balance; }
+.title::after { content: attr(data-title) ' '; visibility: hidden; overflow: hidden; }
+.title textarea { width: 100%; padding: 0; border: 0; background: transparent; resize: none; outline: none; letter-spacing: inherit; }
+.title textarea::placeholder { color: #8293a2; }
+.meta { max-width: 100%; align-self: flex-start; margin: -10px 0 26px; min-height: 30px; text-align: left; color: var(--muted); gap: 12px; font-size: 13px; }
+.meta span { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.meta svg { display: inline; vertical-align: -2px; margin-right: 5px; }
+.meta span + span::before { content: '·'; margin-right: 12px; }
+.settings { background: #f7f9fa; color: var(--ink); padding: 19px 24px; }
+aside.settings { flex: 0 0 clamp(295px, 23vw, 364px); border-left: 1px solid var(--line); overflow-y: auto; contain: size; }
+.settings-head, .project-label { justify-content: space-between; gap: 5px; }
+.settings h2 { font-size: 16px; font-weight: 600; }
+.settings p { color: var(--muted); font-size: 13px; line-height: 1.9; margin-top: 20px; }
+.field { min-width: 0; grid-template-columns: minmax(0, 1fr); margin-top: 20px; font-size: 13px; }
+.field :is(select, input, textarea) { font-size: 14px; padding: 9px 10px; }
+.project-label { flex-wrap: wrap; }
+.project-label button { gap: 3px; color: var(--accent); padding-block: 5px; margin-block: -5px; }
+.publication { gap: 15px; padding-left: 16px; border-left: 1px solid var(--line); }
+.publication button { justify-content: center; gap: 6px; color: var(--secondary); font-size: 12px; min-height: 32px; white-space: nowrap; }
+.publication button:hover, .publication .visitor-button { color: var(--accent); }
+.reviewing .writer-head { position: sticky; top: 0; z-index: 2; }
+.preview :deep(.prose :is(button, pre, a)) { scroll-margin-top: calc(var(--head-height) + 60px); }
+.preview .proof { width: min(100% - 2 * var(--gutter), 760px); margin: 40px auto; }
+.workbench.split { border-top: 1px solid var(--line); }
+.split .title { font: 650 clamp(22px, 1.8vw, 29px)/1.55 var(--sans); }
+.split .proof { display: flex; flex-direction: column; contain: size; min-width: 0; background: #fafcfd; }
+.preview-head { justify-content: space-between; padding-inline: var(--margin); font-size: 13px; height: 44px; flex: none; color: var(--secondary); border-bottom: 1px solid var(--hairline); }
 .preview-head span, .preview-head label { gap: 7px; }
-.preview-head span { font-weight: 550; color: var(--accent); }
-.preview-head label { color: var(--secondary); cursor: pointer; font-size: 13px; }
+.preview-head label { cursor: pointer; font-size: 12px; }
 .preview-head input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
-.split .proof-page { overflow: auto; padding: 22px 26px 40px; }
-.split :deep(.article-heading h1) { font-size: 30px; }
-.split :deep(.prose) { font-size: 16px; }
+.split .proof-page { overflow: auto; padding: 28px var(--margin) 40px; }
+.split :deep(.article-heading) { border-bottom: none; margin-bottom: 25px; padding-bottom: 0; }
+.split :deep(.article-heading h1) { font-size: clamp(24px, 2vw, 32px); }
+.split :deep(.prose) { font-size: 16px; line-height: 1.9; }
 .split :deep(.folded pre > *) { max-height: none; }
 .split :deep([data-fold]) { display: none; }
+.focused :deep(.tool-strip), .focused :deep(.metrics) { display: none; }
 @media (max-width: 1000px) {
   .modes button.split { display: none; }
-  .headline { gap: 5px 12px; }
+  dialog.settings { width: min(440px, 100%); max-width: none; max-height: 92dvh; margin: auto auto 0; border: none; border-radius: 16px 16px 0 0; padding: 14px 20px max(18px, env(safe-area-inset-bottom)); }
+  dialog.settings::backdrop { background: #152f5840; }
+  .settings .primary { margin-top: 14px; width: 100%; }
+  .field { margin-top: 13px; }
+  .field :is(select, textarea, input) { font-size: 16px; }
+  .settings p { margin-top: 14px; }
 }
-@media (max-width: 840px) {
-  .workbench.write { grid-template-columns: minmax(0, 1fr); }
-  .top { display: contents; }
-  .headline { margin-bottom: 9px; }
-  .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .publication { column-gap: 16px; }
-  .publication button { font-size: 13px; min-height: 38px; }
-  #publish-visibility { width: 100%; }
-  .title { font-size: 23px; }
+@container editor (max-width: 885px) {
+  .modes button { padding-inline: 7px; }
+  .publication { gap: 7px; padding-left: 10px; }
+  .publication button { min-width: 32px; }
+  .publication button:not(.visitor-button) span { display: none; }
 }
-@media (max-width: 620px) {
-  .writer { width: calc(100% - 28px); }
-  .publication { column-gap: 12px; }
-  .publication button { gap: 4px; }
-  .publication:has(.history-button) small { display: none; }
-  .schedule-note { padding: 10px 12px; }
+@container editor (max-width: 700px) {
+  .modes { margin-left: auto; }
+  .modes button { padding-inline: 10px; min-height: 30px; }
+  .modes button svg { display: none; }
+  .options { height: 36px; width: 32px; }
+  .publication { padding-left: 0; gap: 5px; border: 0; }
+  .publication button { min-height: 36px; }
+}
+@media (max-width: 700px) {
+  .writer { --head-height: 56px; }
+  .writer-head { padding: 5px 12px; border-bottom: 1px solid var(--line); }
+  .back { justify-content: center; width: 32px; flex: none; }
+  .back span, .save-state::before, .actions::before, .actions svg, .secondary span { display: none; }
+  .save-state { font-size: 12px; margin-left: 7px; gap: 5px; }
+  .save-state span { line-height: 1.4; overflow-wrap: anywhere; }
+  .actions { margin-left: 6px; gap: 6px; }
+  .actions button { padding: 7px 10px; min-height: 35px; }
+  .actions .secondary { border: 0; padding-inline: 6px; }
+  .title { font-size: 24px; margin-bottom: 20px; }
+  .meta { font-size: 12px; margin-bottom: 17px; gap: 8px; }
+  .meta span + span::before { margin-right: 8px; }
+  .schedule-note { padding: 9px 12px; margin-top: 10px; }
   .schedule-note small { width: 100%; }
-  .modes { padding: 3px; }
-  .modes button { padding: 5px 9px; }
-  .modes svg, .actions svg { display: none; }
-  .actions { gap: 6px; }
-  .actions button { padding: 9px 10px; white-space: nowrap; }
-  aside { padding: 18px; }
+  .private { padding-top: 5px; }
+  .preview .proof { margin-top: 24px; }
 }
-@media (max-width: 365px) {
-  .publication { column-gap: 9px; }
-  .publication:has(.history-button) button svg { display: none; }
-  .schedule-note span { font-size: 13px; }
-  .modes button, .actions button { padding-inline: 7px; font-size: 13px; }
+@media (max-width: 375px) {
+  .writer-head { padding-inline: 7px; }
+  .save-state svg { display: none; }
+  .actions { gap: 1px; }
+  .actions .primary { padding-inline: 7px; }
+}
+@container editor (max-width: 350px) {
+  .publication { gap: 2px; }
+  .publication .visitor-button span { display: none; }
 }
 </style>

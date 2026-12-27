@@ -79,10 +79,24 @@ export function markdownFilename(title: string) {
   return (reserved ? '_' : '') + name + '.md'
 }
 
-export function downloadMarkdown(note: MarkdownNote) {
+function download(name: string, file: Blob) {
   const link = document.createElement('a')
-  link.download = markdownFilename(note.title)
-  link.href = URL.createObjectURL(new Blob([markdownSource(note)], { type: 'text/markdown;charset=utf-8' }))
+  link.download = name
+  link.href = URL.createObjectURL(file)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+export function downloadMarkdown(note: MarkdownNote) {
+  download(markdownFilename(note.title), new Blob([markdownSource(note)], { type: 'text/markdown;charset=utf-8' }))
+}
+
+export async function downloadArchive(notes: { note: MarkdownNote, label: string }[]) {
+  const { strToU8, zipSync } = await import('fflate')
+  const files = Object.fromEntries(notes.map(({ note, label }, index) => [
+    `${String(index + 1).padStart(2, '0')}-${label}-${markdownFilename(note.title)}`, strToU8(markdownSource(note)),
+  ]))
+  // 每页至多 20 篇，只打包，避免压缩大文章时阻塞编辑界面。
+  const archive = zipSync(files, { level: 0 })
+  download('文章导出.zip', new Blob([archive as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))
 }

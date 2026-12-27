@@ -30,8 +30,8 @@ public interface StudioArticleMapper {
     Counts counts();
 
     // 全部优先展示草稿，发布和撤回只按发布稿筛选。
+    String VERSIONS = "FROM article a LEFT JOIN article b ON b.id = a.id AND b.draft != a.draft ";
     String MATCH = """
-            FROM article a LEFT JOIN article b ON b.id = a.id AND b.draft != a.draft
             <if test="filter.q != ''">
                 LEFT JOIN project p ON p.id = a.project
                 LEFT JOIN article_series s ON s.id = a.series_id
@@ -59,34 +59,56 @@ public interface StudioArticleMapper {
             </if>
             """;
 
-    @Select("<script>SELECT COUNT(*) " + MATCH + "</script>")
+    @Select("<script>SELECT COUNT(*) " + VERSIONS + MATCH + "</script>")
     long count(@Param("filter") Filter filter);
 
-    // 先分页再取两份摘要。定时稿按发布时间升序，其他列表按两份稿件的最近修改时间降序。
+    // 按浏览量排序时一次汇总各文章的记录。其他排序只查当前页的浏览量。
     @Select("""
             <script>
+            <bind name="byViews" value="filter.sort == 'views' and filter.status != 'scheduled'"/>
             SELECT a.id, a.draft, a.title, a.post_date, a.summary, a.tags, a.project, a.series_id,
                    a.series_position, a.changed_at, a.pinned, a.featured, a.withdrawn, a.purge_at, a.scheduled_at,
-                   CASE WHEN NOT a.draft THEN (
-                       SELECT COALESCE(SUM(hits), 0) FROM daily_stats WHERE path = CONCAT('/articles/', a.id)
-                   ) END AS views
+                   CASE WHEN NOT a.draft THEN
+                   <choose>
+                       <when test="byViews">page.sort_key</when>
+                       <otherwise>
+                           (SELECT COALESCE(SUM(hits), 0) FROM daily_stats WHERE path = CONCAT('/articles/', a.id))
+                       </otherwise>
+                   </choose>
+                   END AS views
             FROM article a JOIN (
                 <choose>
-                    <when test="filter.status == 'all' and !filter.filtered()">
-                        SELECT id AS entry_id, MAX(changed_at) AS latest FROM article WHERE purge_at IS NULL GROUP BY id
+                    <when test="filter.status == 'all' and !filter.filtered() and filter.sort == 'changed'">
+                        SELECT id AS entry_id, MAX(changed_at) AS sort_key FROM article WHERE purge_at IS NULL GROUP BY id
                     </when>
                     <otherwise>
                         SELECT a.id AS entry_id,
                         <choose>
                             <when test="filter.status == 'scheduled'">-a.scheduled_at</when>
-                            <otherwise>GREATEST(a.changed_at, COALESCE(b.changed_at, a.changed_at))</otherwise>
-                        </choose> AS latest
+                            <when test="byViews">
+                                CASE WHEN NOT a.draft OR b.id IS NOT NULL THEN COALESCE(totals.views, 0) END
+                            </when>
+                            <when test="filter.sort == 'published'">
+                                CASE WHEN a.draft THEN b.post_date ELSE a.post_date END
+                            </when>
+                            <otherwise>
+                                <if test="filter.sort == 'old'">-</if>
+                                GREATEST(a.changed_at, COALESCE(b.changed_at, a.changed_at))
+                            </otherwise>
+                        </choose> AS sort_key
+            """ + VERSIONS + """
+                        <if test="byViews">
+                            LEFT JOIN (
+                                SELECT path, SUM(hits) AS views FROM daily_stats
+                                WHERE path LIKE '/articles/%' GROUP BY path
+                            ) totals ON totals.path = CONCAT('/articles/', a.id)
+                        </if>
             """ + MATCH + """
                     </otherwise>
                 </choose>
-                ORDER BY latest DESC, entry_id DESC LIMIT #{size} OFFSET #{offset}
+                ORDER BY sort_key DESC, entry_id DESC LIMIT #{size} OFFSET #{offset}
             ) page ON page.entry_id = a.id
-            ORDER BY page.latest DESC, a.id DESC
+            ORDER BY page.sort_key DESC, a.id DESC
             </script>
             """)
     @Results(id = "summary", value = {

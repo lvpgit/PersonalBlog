@@ -68,6 +68,7 @@ test('manual edits cancel the plan and publishing early requires confirmation', 
   const article = { id: 'publish-early', title: '确认提前发布', body: '手动改动测试' }
   await expect(await page.request.put(schedule, { headers, data: { article, scheduledAt: Date.now() + 3_600_000 } })).toBeOK()
   await page.goto('/admin/write/' + article.id)
+  await page.getByRole('button', { name: '文章设置', exact: true }).click()
   await page.getByLabel('摘要').fill('改过的摘要')
   await button(page, '保存草稿').click()
   await expect(page.locator('.schedule-note')).toContainText('定时发布已取消')
@@ -102,6 +103,7 @@ test('mobile scheduled list supports filtering, cancellation and stale version p
   await page.setViewportSize({ width: 320, height: 740 })
   await page.reload()
   await page.getByRole('button', { name: /^已定时/ }).click()
+  await page.getByRole('button', { name: '筛选文章' }).click()
   await page.getByLabel('按标签筛选').selectOption('预约分类')
   const row = page.locator('.managed-post').filter({ hasText: article.title })
   await expect(row.locator('.planned')).toContainText('定时发布')

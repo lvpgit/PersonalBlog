@@ -9,13 +9,13 @@ useHead(() => {
   const suffix = route.path === '/' ? `${name} · ${headline}` : name
   return {
     titleTemplate: title => title ? `${title} · ${suffix}` : suffix,
-    link: [{ rel: 'icon', href: logo || (studio.value ? '/mark.svg' : '/stamp.svg') }],
+    link: [{ rel: 'icon', href: logo || '/stamp.svg' }],
   }
 })
 </script>
 
 <template>
-  <NuxtLoadingIndicator :color="studio ? '#2057e9' : 'var(--accent)'" :height="2" />
+  <NuxtLoadingIndicator :color="studio ? '#10677a' : 'var(--accent)'" :height="2" />
   <NuxtRouteAnnouncer />
   <NuxtLayout>
     <NuxtPage />
