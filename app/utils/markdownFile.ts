@@ -91,12 +91,39 @@ export function downloadMarkdown(note: MarkdownNote) {
   download(markdownFilename(note.title), new Blob([markdownSource(note)], { type: 'text/markdown;charset=utf-8' }))
 }
 
-export async function downloadArchive(notes: { note: MarkdownNote, label: string }[]) {
-  const { strToU8, zipSync } = await import('fflate')
-  const files = Object.fromEntries(notes.map(({ note, label }, index) => [
-    `${String(index + 1).padStart(2, '0')}-${label}-${markdownFilename(note.title)}`, strToU8(markdownSource(note)),
-  ]))
-  // 每页至多 20 篇，只打包，避免压缩大文章时阻塞编辑界面。
-  const archive = zipSync(files, { level: 0 })
-  download('文章导出.zip', new Blob([archive as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))
+export interface MarkdownSelection {
+  notes: { note: MarkdownNote, label: string }[]
+  batch?: boolean
+}
+
+export async function downloadArchive(
+  { notes, batch }: MarkdownSelection, images: string[], signal: AbortSignal,
+  onImage: (name: string, done: number) => void,
+) {
+  const { strToU8, Zip, ZipPassThrough } = await import('fflate')
+  // 原图已压缩。逐张写入 ZIP，避免把所有原图和完整压缩包同时放在 JS 堆里。
+  const parts: Blob[] = []
+  const archive = new Zip((error, chunk) => {
+    if (error) throw error
+    parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]))
+  })
+  function add(name: string, bytes: Uint8Array) {
+    const file = new ZipPassThrough(name)
+    archive.add(file)
+    file.push(bytes, true)
+  }
+  notes.forEach(({ note, label }, index) => {
+    const prefix = batch ? `${String(index + 1).padStart(2, '0')}-${label}-` : ''
+    add(prefix + markdownFilename(note.title), strToU8(markdownSource(note)))
+  })
+  for (const [index, name] of images.entries()) {
+    onImage(name, index)
+    const response = await fetch('/api/media/' + name, { signal, redirect: 'error', cache: 'no-store' })
+    if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) throw new Error('image')
+    add('images/' + name, new Uint8Array(await response.arrayBuffer()))
+  }
+  signal.throwIfAborted()
+  archive.end()
+  const name = batch ? '文章导出.zip' : markdownFilename(notes[0]!.note.title).replace(/\.md$/, '.zip')
+  download(name, new Blob(parts, { type: 'application/zip' }))
 }

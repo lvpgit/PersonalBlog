@@ -123,13 +123,17 @@ export interface MarkdownLink extends SourcePosition {
   label: string
 }
 
-export function siteLinkPath(href: string, origin: string, siteOrigin: string) {
+function sitePath(href: string, origin: string, siteOrigin: string) {
   const base = origin + '/articles/'
   if (!href || /^[?#]/.test(href) || !URL.canParse(href, base)) return
   const url = new URL(href, base)
   if (url.origin !== origin && url.origin !== siteOrigin) return
-  const path = url.pathname.replace(/\/$/, '')
-  if (/^\/(articles|projects|series)\/[a-z0-9-]{1,64}$/.test(path)) return path
+  return url.pathname
+}
+
+export function siteLinkPath(href: string, origin: string, siteOrigin: string) {
+  const path = sitePath(href, origin, siteOrigin)?.replace(/\/$/, '')
+  if (path && /^\/(articles|projects|series)\/[a-z0-9-]{1,64}$/.test(path)) return path
 }
 
 export function internalLinks(links: MarkdownLink[], origin: string, siteOrigin: string) {
@@ -302,6 +306,40 @@ export function articleImages(body: string) {
   return body.includes('![') ? articleParts(body).images : []
 }
 
+const uploadPath = /^\/api\/media\/([a-f0-9-]{36}\.(?:jpg|png|gif))$/
+
+// 在解析副本中标记原文位置。只有被 Markdown 识别为图片的地址才会改写，
+// 同一地址出现在普通链接、代码示例或未使用的引用定义里时保持原样。
+export function archiveImages(
+  body: string, origin: string, siteOrigin: string, add: (name: string, line: number) => void,
+) {
+  if (!body.includes('/api/media/') || !body.includes('![')) return body
+  // 给行内地址和引用定义加上起点，避免中文域名和转义字符被解析器规范化后错位。
+  const marked = body.replace(/\][(:][ \t]*(?:\r?\n[ \t>]*)?<?/g,
+    (lead, offset) => lead + '/.archive/' + (offset + lead.length) + '/')
+  const edits = new Map<number, { end: number, name: string }>()
+  for (const { src, line } of articleImages(marked)) {
+    const marker = /^\/\.archive\/(\d+)\//.exec(src)
+    if (!marker) continue
+    const start = Number(marker[1])
+    if (edits.has(start)) continue
+    const angle = body[start - 1] === '<'
+    const target = md.helpers.parseLinkDestination(body, angle ? start - 1 : start, body.length)
+    const name = uploadPath.exec(sitePath(target.str, origin, siteOrigin) ?? '')?.[1]
+    if (!name) continue
+    add(name, line)
+    edits.set(start, { end: angle ? target.pos - 1 : target.pos, name })
+  }
+
+  let from = 0
+  let result = ''
+  for (const [start, { end, name }] of [...edits].sort(([a], [b]) => a - b)) {
+    result += body.slice(from, start) + 'images/' + name
+    from = end
+  }
+  return result + body.slice(from)
+}
+
 export function hasLocalImages(body: string) {
   return articleImages(body).some(image => image.local)
 }
@@ -356,7 +394,7 @@ export function renderMarkdown(body: string, { sectionLinks = false } = {}) {
     // 复用本次解析，忽略代码示例、外链图片及 Markdown 标记。
     if (token.type === 'inline' && token.children) {
       if (!cover) {
-        const image = token.children.find(t => t.type === 'image' && /^\/api\/media\/[a-f0-9-]{36}\.(jpg|png|gif)$/.test(t.attrGet('src') || ''))
+        const image = token.children.find(t => t.type === 'image' && uploadPath.test(t.attrGet('src') || ''))
         if (image) cover = { src: image.attrGet('src')!, alt: image.content }
       }
       if (!excerpt && tokens[index - 1]?.type === 'paragraph_open') {

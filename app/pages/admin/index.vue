@@ -4,7 +4,7 @@ import {
   Eye, FileDown, FilePenLine, FileUp, History, Link2, ListChecks, LockKeyhole, PenLine, Pin, PinOff, Plus, RotateCcw,
   SlidersHorizontal, Star, StarOff, Trash2, Undo2, X,
 } from '@lucide/vue'
-import { downloadArchive, downloadMarkdown } from '~/utils/markdownFile'
+import type { MarkdownSelection } from '~/utils/markdownFile'
 import type { Entry, StudioPage, StudioStatus } from '~/utils/notebook'
 
 definePageMeta({ layout: 'studio', middleware: 'author' })
@@ -31,6 +31,7 @@ const byPublication = computed(() => sort.value === 'published' && tab.value !==
 const keyword = useStudioKeyword(search)
 const filtered = computed(() => !!(search.value.trim() || tag.value || project.value || seriesId.value))
 const importing = ref(false)
+const exporting = shallowRef<MarkdownSelection>()
 const tools = ref<HTMLElement>()
 const [{ data: feed, refresh, status }, { data: series, error: seriesError }] = await Promise.all([
   useAsyncData('studio-articles', async (_, { signal }) => {
@@ -171,11 +172,7 @@ async function exportSaved(items: Item[], version?: 'draft' | 'published') {
       if (!note || latest.changedAt !== item.changedAt) throw new Error('stale')
       return { note, label: key === 'draft' ? '草稿' : note.withdrawn ? '已撤回' : '发布稿' }
     }))
-    if (version) downloadMarkdown(notes[0]!.note)
-    else {
-      await downloadArchive(notes)
-      clearSelection()
-    }
+    exporting.value = { notes, batch: !version }
   } catch (e) {
     failed.value = true
     message.value = e instanceof Error && e.message === 'stale' ? '文章已更新，请核对后重新导出。' : '导出未完成，请刷新页面后再试。'
@@ -419,6 +416,7 @@ async function apply(item: Item, action: keyof typeof labels) {
       @cancel="restoring = false" @confirm="restoreSelected">
       恢复后仅自己可见，原发布稿需要重新发布。
     </ConfirmAction>
+    <LazyMarkdownExport v-if="exporting" v-bind="exporting" @downloaded="exporting.batch && clearSelection()" @close="exporting = undefined" />
     <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
     <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
       :impact="pending.item.live && !pending.item.hidden

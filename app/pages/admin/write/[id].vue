@@ -6,7 +6,7 @@ import {
 import type { FetchError } from 'ofetch'
 import type { LocalDraft } from '~/utils/localDrafts'
 import { locateReference, type SourcePosition } from '~/utils/markdown'
-import { downloadMarkdown, noteTags } from '~/utils/markdownFile'
+import { noteTags } from '~/utils/markdownFile'
 import { checkPublication, type PublicationReport } from '~/utils/publication'
 import type { Article, Entry } from '~/utils/notebook'
 
@@ -51,6 +51,7 @@ function fields(post?: Article) {
 }
 const form = reactive(fields(original))
 const importing = ref(false)
+const exporting = ref(false)
 const blank = computed(() => !entry.value && !form.title && !form.body && !form.summary && !form.tags)
 const showHistory = ref(!!entry.value && route.query.history === '1')
 const restored = ref('')
@@ -151,7 +152,7 @@ const scheduleRemoved = ref(false)
 const cancelling = ref(false)
 const report = shallowRef<PublicationReport>()
 const busy = computed(() => saving.value || uploading.value || checking.value)
-const dialogOpen = computed(() => importing.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || comparing.value || visiting.value || !!report.value || cancelling.value)
+const dialogOpen = computed(() => importing.value || exporting.value || creatingProject.value || creatingSeries.value || !!editorDialog.value || showHistory.value || comparing.value || visiting.value || !!report.value || cancelling.value)
 const publishLabel = computed(() => scheduledAt.value ? '立即发布' : entry.value?.published?.withdrawn ? '重新发布' : entry.value?.published ? '更新发布' : '发布文章')
 const article = computed<Article>(() => ({
   id: postId.value,
@@ -175,7 +176,7 @@ watch(form, () => {
 watch(locked, value => {
   if (value) {
     closeSettings()
-    visiting.value = comparing.value = showHistory.value = cancelling.value = false
+    exporting.value = visiting.value = comparing.value = showHistory.value = cancelling.value = false
     report.value = undefined
   }
 })
@@ -443,7 +444,7 @@ onUnmounted(() => {
         <button v-if="blank" :disabled="uploading" @click="importing = true">
           <FileUp :size="16" />导入 Markdown
         </button>
-        <button v-else :disabled="uploading" title="下载当前内容，包含未保存的修改" @click="downloadMarkdown(article)">
+        <button v-else :disabled="uploading" title="下载当前内容，包含未保存的修改" @click="exporting = true">
           <FileDown :size="16" />导出 Markdown
         </button>
         <button @click="navigateTo('/')"><Globe :size="16" />查看博客</button>
@@ -594,6 +595,7 @@ onUnmounted(() => {
       @cancel="cancelling = false" @confirm="cancelSchedule">
       将保留草稿，不再按原定时间发布。
     </ConfirmAction>
+    <MarkdownExport v-if="exporting" :notes="[{ note: article, label: '当前编辑内容' }]" @close="exporting = false" />
     <LazyMarkdownImport v-if="importing" :draft-id="postId" :project="form.project" :series="series" :series-id="form.seriesId" @created="imported" @close="importing = false" />
     <LazyDraftConflict v-if="comparing && conflict" :latest="conflict.latest" :working="article" :series="series"
       @close="comparing = false" @keep="submit({ resolution: $event })" @copy="submit({ resolution: 'copy' })"
