@@ -20,6 +20,7 @@ test('a new schedule uses Beijing time, can be moved, and is cancelled on autosa
   const confirm = dialog.getByRole('button', { name: '确认定时' })
   await expect(confirm).toBeDisabled()
   await dialog.getByRole('button', { name: '填写标题' }).click()
+  await expect(page.getByLabel('文章标题')).toBeFocused()
   const title = '定时发布与写作台时间'
   await page.getByLabel('文章标题').fill(title)
   await page.getByLabel('正文').fill('公开前保留这段草稿')
