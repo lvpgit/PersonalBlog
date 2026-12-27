@@ -2,9 +2,12 @@ package io.github.lvpgit.blog.module.statistics.service;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 
 import io.github.lvpgit.blog.common.exception.ContentException;
 import io.github.lvpgit.blog.module.statistics.dto.StatsOverview;
+import io.github.lvpgit.blog.module.statistics.dto.StatsOverview.Day;
 import io.github.lvpgit.blog.module.statistics.mapper.StatsMapper;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,10 +75,15 @@ public class StatsService {
         if (days != 7 && days != 30) throw new ContentException(INVALID, "请选择近 7 天或近 30 天。");
         var today = LocalDate.now(ZONE);
         var start = today.minusDays(days - 1);
-        var daily = stats.daily(start, today);
-        var trend = start.datesUntil(today.plusDays(1))
-                .map(date -> daily.getOrDefault(date, new StatsOverview.Day(date, 0, 0, 0, null)))
+        var previous = start.minusDays(days);
+        var daily = stats.daily(previous, today);
+        return new StatsOverview(stats.totalViews(), range(daily, start, days), range(daily, previous, days),
+                stats.articles(previous, start, today), stats.projects(previous, start, today));
+    }
+
+    private List<Day> range(Map<LocalDate, Day> daily, LocalDate first, int days) {
+        return first.datesUntil(first.plusDays(days))
+                .map(date -> daily.getOrDefault(date, new Day(date, 0, 0, 0, null, 0, 0)))
                 .toList();
-        return new StatsOverview(stats.totalViews(), trend, stats.articles(start, today), stats.projects(start, today));
     }
 }

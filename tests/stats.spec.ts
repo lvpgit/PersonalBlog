@@ -106,6 +106,9 @@ test('dashboard supports login return, periods, chart keyboard, refresh and cros
   await request.post('/api/views', { data: { path: '/projects/needle', visitor: 'b'.repeat(32) } })
   await request.post('/api/views', { data: { path: '/articles/build-a-search-engine' } })
   const actual = await report(page)
+  expect(actual.previousDays).toHaveLength(7)
+  expect(actual.days.at(-1).articleViews).toBeGreaterThan(0)
+  expect(actual.days.at(-1).projectViews).toBeGreaterThan(0)
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.locator('.metrics dd').last()).toHaveText(actual.total.toLocaleString())
   const uv = actual.days.at(-1).visitors.toLocaleString()
@@ -119,7 +122,7 @@ test('dashboard supports login return, periods, chart keyboard, refresh and cros
   await expect(chart).toHaveAttribute('max', '6')
   await expect(chart).toHaveAttribute('aria-valuetext', new RegExp('访客 ' + uv + '$'))
   await chart.press('Home')
-  await expect(chart).toHaveAttribute('aria-valuetext', /访客 —$/)
+  await expect(chart).toHaveAttribute('aria-valuetext', /浏览 — · 访客 —$/)
   await expect(chart).toHaveValue('0')
   await chart.press('ArrowRight')
   await expect(chart).toHaveValue('1')
@@ -141,6 +144,58 @@ test('dashboard supports login return, periods, chart keyboard, refresh and cros
   await other.close()
 })
 
+test('the chosen detail scope compares equal periods and handles incomplete older data', async ({ page }) => {
+  await signIn(page)
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route('**/api/admin/stats?*', route => {
+    const n = Number(new URL(route.request().url()).searchParams.get('days'))
+    const series = (prior: boolean) => Array.from({ length: n }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 2, 3 - (prior ? 2 * n : n) + 1 + i)).toISOString().slice(0, 10),
+      views: prior ? 20 : 30 + i, articleViews: prior ? 20 : 10, projectViews: prior ? 0 : 3,
+      visitors: 2, about: 0, downloads: 0,
+    }))
+    const previousDays = series(true)
+    if (n === 30) Object.assign(previousDays[0]!, { visitors: null, views: 0, articleViews: 0 })
+    return route.fulfill({ json: {
+      days: series(false), previousDays, total: 2500,
+      articles: [{ id: 'build-a-search-engine', title: '搜索实践', views: 40, previousViews: 50 }],
+      projects: [{ id: 'needle', title: 'Needle', views: 21, previousViews: 0 }],
+    } })
+  })
+  await page.goto('/admin/stats')
+  const change = page.locator('.legend .change')
+  const legend = page.locator('.legend')
+  const chart = page.getByRole('slider')
+  const compare = page.getByRole('checkbox', { name: '对比上期' })
+  await expect(change).toHaveText('较上期 增长 65%')
+  await expect(page.locator('.rankings a').first()).toContainText('−10')
+  await expect(page.locator('.rankings a').last()).toContainText('+21')
+  await compare.check()
+  await chart.press('Home')
+  await expect(chart).toHaveAttribute('aria-valuetext', '02/25 · 浏览 30 · 上期 02/18 浏览 20')
+  await page.getByRole('button', { name: '文章详情', exact: true }).click()
+  await expect(legend).toContainText('浏览量 PV 70')
+  await expect(change).toContainText('下降 50%')
+  await chart.press('End')
+  await expect(chart).toHaveAttribute('aria-valuetext', '03/03 · 浏览 10 · 上期 02/24 浏览 20')
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.getByRole('button', { name: '项目详情', exact: true }).click()
+  await expect(change).toContainText('+21 次')
+  await chart.press('Home')
+  await checkWidth(page)
+  await page.getByRole('button', { name: '近 30 天' }).click()
+  await expect(chart).toHaveAttribute('max', '29')
+  await expect(legend).toContainText('浏览量 PV 90')
+  await expect(change).not.toBeVisible()
+  await expect(compare).not.toBeVisible()
+  await expect(page.getByText('记录不足', { exact: false })).toBeVisible()
+  await expect(page.locator('.rankings')).not.toContainText('较上期')
+  await expect(chart).toHaveAttribute('aria-valuetext', '03/03 · 浏览 3')
+  await checkWidth(page)
+  expect(errors).toEqual([])
+})
+
 test('article totals stay in the studio and are not copied to the public article', async ({ page, request }) => {
   const id = 'build-a-search-engine'
   await request.post('/api/views', { data: { path: '/articles/' + id } })
@@ -152,4 +207,25 @@ test('article totals stay in the studio and are not copied to the public article
   await expect(item.locator('.views')).toHaveText(views.toLocaleString() + ' 次浏览')
   expect(await (await request.get('/api/articles/' + id)).json()).not.toHaveProperty('views')
   expect((await (await request.get('/api/feed')).json()).items.every((post: object) => !('views' in post))).toBe(true)
+})
+
+test.describe('touchscreen trend', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 750 } })
+
+  test('tapping outside the plot or switching scope dismisses the selected day', async ({ page, request }) => {
+    await request.post('/api/views', { data: { path: '/projects/needle' } })
+    await signIn(page)
+    await page.goto('/admin/stats')
+    const plot = page.getByRole('slider')
+    const tip = page.locator('.plot output')
+    await plot.tap()
+    await expect(tip).toBeVisible()
+    await page.getByRole('heading', { name: '访问趋势' }).tap()
+    await expect(tip).toHaveCount(0)
+    await plot.tap()
+    await expect(plot).toHaveValue('3')
+    await page.getByRole('button', { name: '项目详情', exact: true }).tap()
+    await expect(tip).toHaveCount(0)
+    await expect(plot).toHaveValue('6')
+  })
 })

@@ -41,23 +41,31 @@ public interface StatsMapper {
                    SUM(CASE WHEN path LIKE '/%' THEN hits ELSE 0 END) AS views,
                    SUM(CASE WHEN path = '/about' THEN hits ELSE 0 END) AS about,
                    SUM(CASE WHEN path = 'resume' THEN hits ELSE 0 END) AS downloads,
-                   MAX(CASE WHEN path = 'visitors' THEN hits END) AS visitors
+                   MAX(CASE WHEN path = 'visitors' THEN hits END) AS visitors,
+                   SUM(CASE WHEN path LIKE '/articles/%' THEN hits ELSE 0 END) AS article_views,
+                   SUM(CASE WHEN path LIKE '/projects/%' THEN hits ELSE 0 END) AS project_views
             FROM daily_stats WHERE stat_date BETWEEN #{start} AND #{end} GROUP BY stat_date
             """)
     Map<LocalDate, Day> daily(LocalDate start, LocalDate end);
 
-    @Select("""
-            SELECT id, title, SUM(hits) AS views FROM daily_stats
-            JOIN article ON path = CONCAT('/articles/', id)
-            WHERE stat_date BETWEEN #{start} AND #{end} AND
-            """ + ArticleVisibility.VISIBLE + " GROUP BY id, title ORDER BY views DESC, id LIMIT 5")
-    List<Rank> articles(LocalDate start, LocalDate end);
+    // 同一次分组计算本期和上期。只有本期有访问的内容参与排名，避免上期热文挤入本期。
+    String RANK_VIEWS = """
+            SUM(CASE WHEN stat_date >= #{start} THEN hits ELSE 0 END) AS views,
+            SUM(CASE WHEN stat_date < #{start} THEN hits ELSE 0 END) AS previous_views
+            FROM daily_stats
+            """;
+    String RANK_ORDER = " HAVING MAX(stat_date) >= #{start} ORDER BY views DESC, id LIMIT 5";
 
-    @Select("""
-            SELECT id, name, SUM(hits) AS views FROM daily_stats
+    @Select("SELECT id, title, " + RANK_VIEWS + """
+            JOIN article ON path = CONCAT('/articles/', id)
+            WHERE stat_date BETWEEN #{previous} AND #{end} AND
+            """ + ArticleVisibility.VISIBLE + " GROUP BY id, title" + RANK_ORDER)
+    List<Rank> articles(LocalDate previous, LocalDate start, LocalDate end);
+
+    @Select("SELECT id, name, " + RANK_VIEWS + """
             JOIN project ON path = CONCAT('/projects/', id)
-            WHERE stat_date BETWEEN #{start} AND #{end} AND NOT hidden
-            GROUP BY id, name ORDER BY views DESC, id LIMIT 5
-            """)
-    List<Rank> projects(LocalDate start, LocalDate end);
+            WHERE stat_date BETWEEN #{previous} AND #{end} AND NOT hidden
+            GROUP BY id, name
+            """ + RANK_ORDER)
+    List<Rank> projects(LocalDate previous, LocalDate start, LocalDate end);
 }
