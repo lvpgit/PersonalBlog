@@ -166,5 +166,5 @@ test('an interrupted second batch keeps the original text and can be rechecked',
   await expect(issues.getByRole('button')).toHaveCount(101)
   expect(batches).toEqual([100, 1, 100, 1])
   await issues.getByRole('button').last().click()
-  expect(await body.evaluate(selection)).toBe('/articles/batch-link-100')
+  await expect.poll(() => body.evaluate(selection)).toBe('/articles/batch-link-100')
 })
