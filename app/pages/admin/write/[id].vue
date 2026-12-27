@@ -342,8 +342,8 @@ async function loadDraft(result: Entry, message: string) {
   restored.value = message
 }
 
-function imported(result: Entry) {
-  loadDraft(result, '已导入为新草稿')
+function imported(result: Entry, count: number) {
+  loadDraft(result, count === 1 ? '已导入为新草稿' : `已导入 ${count} 篇草稿，正在编辑第一篇`)
   importing.value = false
 }
 

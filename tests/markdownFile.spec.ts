@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { zipSync } from 'fflate'
 import { checkWidth, removeTestArticle, signIn } from './studio'
 
 const uploads = new Set<string>()
@@ -29,7 +30,7 @@ test.afterEach(async ({ page }) => {
 
 async function choose(page: Page, text: string | Buffer, name = '本机笔记.md') {
   await dialog(page).locator('input[type=file]').setInputFiles({
-    name, mimeType: 'text/markdown', buffer: typeof text === 'string' ? Buffer.from(text) : text,
+    name, mimeType: name.endsWith('.zip') ? 'application/zip' : 'text/markdown', buffer: typeof text === 'string' ? Buffer.from(text) : text,
   })
 }
 
@@ -192,4 +193,157 @@ test('dropping more than one file is rejected and a stale list cannot export the
   expect(downloads).toBe(0)
   await more.click()
   expect((await download(page, button)).text).toContain('另一台设备保存的正文')
+})
+
+const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
+const bundle = (files: Record<string, string | Buffer>) => Buffer.from(zipSync(Object.fromEntries(
+  Object.entries(files).map(([name, data]) => [name, typeof data === 'string' ? Buffer.from(data) : data]),
+)))
+
+test('reviewing a ZIP on a phone loads no outside URLs, shows missing files and writes nothing on cancel', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  const writes: string[] = []
+  page.on('request', req => {
+    if (req.method() !== 'GET' || req.url().includes('external.example')) writes.push(req.method())
+  })
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const box = dialog(page)
+  await choose(page, 'not a zip', 'error.zip')
+  await expect(box.getByRole('alert')).toContainText('ZIP')
+  await choose(page, bundle({
+    'one.md': '# 本机笔记\n\n正文\n\n![图](missing.png)\n\n![外站](https://external.example/a.jpg)',
+    'two.md': '# 配图齐全\n\n![](img.gif)', 'img.gif': gif, 'bad.md': Buffer.from([255]),
+  }), '来自本机.zip')
+  await expect(box).toContainText('已选 2 / 2 篇')
+  await expect(box).toContainText('第 3 行 · missing.png')
+  await expect(box).toContainText('已跳过 1 篇')
+  await expect(box.locator('img')).toHaveCount(0)
+  const create = box.getByRole('button', { name: /创建.*草稿/ })
+  await expect(create).toBeDisabled()
+  await box.getByLabel(/保留 1 处缺图/).check()
+  await expect(create).toBeEnabled()
+  await box.getByLabel('全选', { exact: true }).uncheck()
+  await expect(create).toBeDisabled()
+  await box.getByLabel('选择 two.md').check()
+  await box.getByRole('button', { name: /配图齐全/ }).click()
+  await expect(box.getByLabel('文章标题')).toHaveValue('配图齐全')
+  expect(await box.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  await checkWidth(page)
+  await box.getByRole('button', { name: '取消' }).click()
+  await expect(box).not.toBeVisible()
+  expect(writes).toEqual([])
+})
+
+test('an image imported into the project editor stays private and its exported ZIP creates a new draft', async ({ page, request }) => {
+  await page.goto('/admin/write/new?project=needle')
+  const more = page.getByRole('button', { name: '更多操作 · 写作' })
+  await more.click()
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const body = '![图][id]\n\n[id]: <../配图/图 一.gif> "标题"\n\n`![代码](img.gif)`'
+  await choose(page, bundle({
+    '笔记/正文.md': '---\ntitle: 图文往返\ntags: [笔记]\nid: needle\npublish: true\n---\n\n' + body,
+    '配图/图 一.gif': gif,
+  }), '项目笔记.zip')
+  const box = dialog(page)
+  await expect(box.getByLabel('所属项目')).toHaveValue('needle')
+  await box.getByRole('button', { name: '创建草稿' }).click()
+  await expect(page).toHaveURL(/\/admin\/write\/[a-f0-9-]{36}$/)
+  const original = page.url()
+  const input = page.getByLabel('正文', { exact: true })
+  const url = (await input.inputValue()).match(/\/api\/media\/[a-f0-9-]{36}\.gif/)![0]
+  await expect(input).toHaveValue(body.replace('../配图/图 一.gif', url))
+  expect(await (await page.request.get(url)).body()).toEqual(gif)
+  expect((await request.get(url)).status()).toBe(404)
+  await more.click()
+  await page.getByRole('button', { name: '导出 Markdown' }).click()
+  const ready = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Markdown \+ 图片/ }).click()
+  const file = await ready
+  const exported = await readFile(await file.path())
+  await page.goto('/admin')
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  await choose(page, exported, file.suggestedFilename())
+  await expect(box.getByLabel('文章标题')).toHaveValue('图文往返')
+  await expect(box.getByLabel('所属项目')).toHaveValue('')
+  await box.getByRole('button', { name: '创建草稿' }).click()
+  await expect(page).toHaveURL(/\/admin\/write\/[a-f0-9-]{36}$/)
+  expect(page.url()).not.toBe(original)
+  await expect(input).toHaveValue(/<\/api\/media\/[a-f0-9-]{36}\.gif> "标题"/)
+  expect(uploads.size).toBe(2)
+  for (const id of uploads) expect((await request.get('/api/articles/' + id)).status()).toBe(404)
+})
+
+test('only selected ZIP articles and unique photos are sent and retry skips completed drafts', async ({ page }) => {
+  const box = dialog(page)
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  await choose(page, bundle({
+    '未选用的名字.gif': gif,
+    'a.md': '# 图文批量导入\n\n![a](1.gif)', '1.gif': gif,
+    'b.md': '# 图文批量导入\n\n![b](2.gif)', '2.gif': gif,
+    'c.md': '# 不应导入\n\n![](3.gif) ![](未选用的名字.gif)', '3.gif': Buffer.from('unused'),
+  }), '三篇.zip')
+  const close = await box.getByRole('button', { name: '关闭', exact: true }).boundingBox()
+  const file = await box.getByRole('button', { name: '换个文件' }).boundingBox()
+  expect(close!.y).toBeLessThan(file!.y)
+  await box.getByLabel('选择 c.md').uncheck()
+  await expect(box).toContainText('1 张配图')
+  await box.getByRole('button', { name: /b\.md/ }).click()
+  await box.getByLabel('文章标题').fill('图文批量导入修订')
+  const drafts: { title: string, id: string, body: string }[] = []
+  let images = 0
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/api/admin/images')) images++
+  })
+  await page.route('**/api/admin/articles', route => {
+    const req = route.request()
+    if (req.method() === 'PUT') {
+      drafts.push(req.postDataJSON().article)
+      if (drafts.length === 2) return route.fulfill({ status: 503 })
+    }
+    return route.continue()
+  })
+  await box.getByRole('button', { name: '创建 2 篇草稿' }).click()
+  await expect(box.getByRole('alert')).toContainText('b.md')
+  await expect(box).toContainText('已创建 1 篇草稿')
+  await box.getByRole('button', { name: '继续导入' }).click()
+  await expect(box).not.toBeVisible()
+  await expect(page.locator('.managed-post').filter({ hasText: '图文批量导入' })).toHaveCount(2)
+  expect(images).toBe(1)
+  expect(uploads.size).toBe(2)
+  expect(drafts).toHaveLength(3)
+  expect(drafts[2]).toEqual(drafts[1])
+  expect(drafts[1]!.title).toBe('图文批量导入修订')
+  expect(drafts[1]!.body).toBe(drafts[0]!.body.replace('![a]', '![b]'))
+  const library: { name: string, url: string }[] = await (await page.request.get('/api/admin/images')).json()
+  expect(library.find(image => drafts[0]!.body.includes(image.url))?.name).toMatch(/^[12]\.gif$/)
+})
+
+test('the blank editor opens the first selected ZIP draft and missing links require acknowledgement', async ({ page }) => {
+  await page.goto('/admin/write/new?project=needle')
+  await page.getByRole('button', { name: '更多操作 · 写作' }).click()
+  await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const box = dialog(page)
+  await choose(page, bundle({
+    'skip.md': '# 跳过\n\n不导入',
+    'first.md': '# 先打开这一篇\n\n![](photo.gif)\n\n![待补](missing.jpg)', 'photo.gif': gif,
+    'last.md': '# 另一篇\n\n正文',
+  }), '项目.zip')
+  await box.getByLabel('选择 skip.md').uncheck()
+  const create = box.getByRole('button', { name: '创建 2 篇草稿' })
+  await expect(create).toBeDisabled()
+  await box.getByLabel(/保留 1 处缺图/).check()
+  await page.route('**/api/admin/images', route => route.fulfill({ status: 503 }), { times: 1 })
+  await create.click()
+  await expect(box.getByRole('alert')).toContainText('photo.gif')
+  expect(uploads.size).toBe(0)
+  await create.click()
+  await expect(page).toHaveURL(/\/admin\/write\/[a-f0-9-]{36}$/)
+  await expect(page.getByLabel('文章标题')).toHaveValue('先打开这一篇')
+  await expect(page.getByLabel('正文', { exact: true })).toHaveValue(/!\[\]\(\/api\/media\/.*\.gif\)\n\n!\[待补\]\(missing\.jpg\)/)
+  expect(uploads.size).toBe(2)
+  for (const id of uploads) {
+    const entry = await (await page.request.get('/api/admin/articles/' + id)).json()
+    expect(entry.draft.project).toBe('needle')
+    expect(entry.published).toBeFalsy()
+  }
 })

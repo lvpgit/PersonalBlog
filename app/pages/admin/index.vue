@@ -161,6 +161,16 @@ async function restoreSelected() {
   message.value = failed.value ? `已恢复 ${count} 篇，另有 ${results.length - count} 篇未恢复，请核对后重试。` : `已恢复 ${count} 篇文章，仅自己可见。`
 }
 
+function imported(entry: Entry, count: number) {
+  importing.value = false
+  if (count === 1) return navigateTo('/admin/write/' + entry.draft!.id)
+  const showingDrafts = tab.value === 'draft' && !filtered.value && sort.value === 'changed'
+  Object.assign(filters, initial, { status: 'draft' })
+  if (showingDrafts) refresh()
+  failed.value = false
+  message.value = `已导入 ${count} 篇草稿。`
+}
+
 async function exportSaved(items: Item[], version?: 'draft' | 'published') {
   saving.value = true
   message.value = ''
@@ -417,7 +427,7 @@ async function apply(item: Item, action: keyof typeof labels) {
       恢复后仅自己可见，原发布稿需要重新发布。
     </ConfirmAction>
     <LazyMarkdownExport v-if="exporting" v-bind="exporting" @downloaded="exporting.batch && clearSelection()" @close="exporting = undefined" />
-    <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="navigateTo('/admin/write/' + $event.draft!.id)" />
+    <LazyMarkdownImport v-if="importing" :series="series" @close="importing = false" @created="imported" />
     <ConfirmAction v-if="pending" :name="pending.item.post.title" :action="prompts[pending.action][0]"
       :impact="pending.item.live && !pending.item.hidden
         && (pending.action === 'WITHDRAW' || pending.action === 'DELETE') ? { path: '/articles/' + pending.item.post.id } : undefined"

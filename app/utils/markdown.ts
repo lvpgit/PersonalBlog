@@ -308,36 +308,56 @@ export function articleImages(body: string) {
 
 const uploadPath = /^\/api\/media\/([a-f0-9-]{36}\.(?:jpg|png|gif))$/
 
-// 在解析副本中标记原文位置。只有被 Markdown 识别为图片的地址才会改写，
-// 同一地址出现在普通链接、代码示例或未使用的引用定义里时保持原样。
-export function archiveImages(
-  body: string, origin: string, siteOrigin: string, add: (name: string, line: number) => void,
-) {
-  if (!body.includes('/api/media/') || !body.includes('![')) return body
+export interface ImageDestination {
+  raw: string
+  start: number
+  end: number
+  src: string
+  line: number
+}
+
+// 在解析副本中标记原文位置，只读取实际渲染的配图。普通链接、代码和未使用的引用定义不参与改写。
+export function imageDestinations(body: string) {
+  if (!body.includes('![')) return []
   // 给行内地址和引用定义加上起点，避免中文域名和转义字符被解析器规范化后错位。
   const marked = body.replace(/\][(:][ \t]*(?:\r?\n[ \t>]*)?<?/g,
     (lead, offset) => lead + '/.archive/' + (offset + lead.length) + '/')
-  const edits = new Map<number, { end: number, name: string }>()
+  const locations = new Map<number, ImageDestination>()
   for (const { src, line } of articleImages(marked)) {
     const marker = /^\/\.archive\/(\d+)\//.exec(src)
     if (!marker) continue
     const start = Number(marker[1])
-    if (edits.has(start)) continue
+    if (locations.has(start)) continue
     const angle = body[start - 1] === '<'
     const target = md.helpers.parseLinkDestination(body, angle ? start - 1 : start, body.length)
-    const name = uploadPath.exec(sitePath(target.str, origin, siteOrigin) ?? '')?.[1]
-    if (!name) continue
-    add(name, line)
-    edits.set(start, { end: angle ? target.pos - 1 : target.pos, name })
+    if (!target.ok) continue
+    const end = angle ? target.pos - 1 : target.pos
+    locations.set(start, { start, end, src: target.str, raw: body.slice(start, end), line })
   }
+  return [...locations.values()].sort((a, b) => a.start - b.start)
+}
 
+export function replaceImageDestinations(body: string, edits: Pick<ImageDestination, 'start' | 'end' | 'src'>[]) {
   let from = 0
   let result = ''
-  for (const [start, { end, name }] of [...edits].sort(([a], [b]) => a - b)) {
-    result += body.slice(from, start) + 'images/' + name
+  for (const { start, end, src } of edits) {
+    result += body.slice(from, start) + src
     from = end
   }
   return result + body.slice(from)
+}
+
+export function archiveImages(
+  body: string, origin: string, siteOrigin: string, add: (name: string, line: number) => void,
+) {
+  if (!body.includes('/api/media/')) return body
+  const edits = imageDestinations(body).flatMap(({ start, end, src, line }) => {
+    const name = uploadPath.exec(sitePath(src, origin, siteOrigin) ?? '')?.[1]
+    if (!name) return []
+    add(name, line)
+    return { start, end, src: 'images/' + name }
+  })
+  return replaceImageDestinations(body, edits)
 }
 
 export function hasLocalImages(body: string) {
