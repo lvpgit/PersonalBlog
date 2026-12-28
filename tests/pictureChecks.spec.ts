@@ -138,13 +138,16 @@ test('手机可翻页筛选，检查中断可重试，旧结果不会选中更�
     const lines = Array.from({ length: 22 }, (_, i) => '![配图 ' + i + '](figures/流程-' + i + '.png)')
     await save(lines.join('\n'))
     await page.setViewportSize({ width: 320, height: 690 })
-    await page.route('**' + api, route => route.fulfill({ status: 503 }), { times: 1 })
+    // 保留拦截器，只让首次请求失败，避免撤销拦截时卡住并行加载的字体。
+    let attempts = 0
+    await page.route('**' + api, route => ++attempts === 1 ? route.fulfill({ status: 503 }) : route.continue())
     await page.goto(url)
     await expect(page.getByRole('alert')).toContainText('配图检查未完成')
     await expect(row(page, title)).toHaveCount(0)
     await button(page, '重新检查').click()
     await page.getByLabel('搜索配图').fill(title)
     await expect(row(page, title)).toHaveCount(20)
+    expect(attempts).toBe(2)
     await checkWidth(page)
     const filter = page.getByRole('button', { name: /^需修复/ })
     await filter.click()
