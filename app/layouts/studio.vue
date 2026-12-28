@@ -5,7 +5,7 @@ import {
 } from '@lucide/vue'
 
 const route = useRoute()
-const { session, signOut } = useStudio()
+const { session, signOut, imageNotice } = useStudio()
 const { profile, identity } = usePortfolio()
 const sections = [
   { path: '/admin', label: '文章管理', icon: BookOpenText, group: '内容管理' },
@@ -105,6 +105,7 @@ onUnmounted(() => {
         <a class="primary" href="/admin/login" target="_blank" rel="noopener">在新标签页登录 <ArrowUpRight :size="16" /></a>
       </section>
       <div v-show="!locked"><slot /></div>
+      <DeskNotice v-model="imageNotice" />
     </main>
   </div>
 </template>

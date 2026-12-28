@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ImageLibraryTest {
     @TempDir static Path folder;
     @Autowired MediaService media;
+    @Autowired ImageCatalog catalog;
     @Autowired ArticleService articles;
     @Autowired PortfolioService portfolio;
 
@@ -56,11 +57,19 @@ class ImageLibraryTest {
 
     private String image() throws Exception {
         byte[] bytes = Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
-        return media.upload(bytes, "C:\\fakepath\\结构图.gif");
+        // 调色板不同，确保同一用例里的两次上传确实是不同的图片。
+        var unique = UUID.randomUUID().getLeastSignificantBits();
+        for (int i = 0; i < 6; i++) bytes[13 + i] = (byte) (unique >> (i * 8));
+        return catalog.upload(bytes, "C:\\fakepath\\结构图.gif").url();
     }
 
     private LibraryImage item(String url) throws Exception {
-        return media.library().stream().filter(i -> i.url().equals(url)).findFirst().orElseThrow();
+        return catalog.list(false).stream().filter(i -> i.url().equals(url)).findFirst().orElseThrow();
+    }
+
+    private void inUse(String url) {
+        assertThatThrownBy(() -> catalog.manage(url.substring(ImageLinks.PREFIX.length()), ImageCatalog.Action.TRASH, 0))
+                .isInstanceOf(ContentException.class).hasMessageContaining("引用");
     }
 
     private void accessible(String url, boolean visible) throws Exception {
@@ -75,6 +84,7 @@ class ImageLibraryTest {
         String old = UUID.randomUUID() + ".png";
         Files.write(folder.resolve(old), new byte[] { 1, 2, 3 });
         Files.writeString(folder.resolve("note.png"), "other");
+        catalog.run(null);
         var output = new ByteArrayOutputStream();
         try (var document = new PDDocument()) {
             document.addPage(new PDPage());
@@ -88,7 +98,7 @@ class ImageLibraryTest {
         assertThat(item(ImageLinks.PREFIX + old).name()).isEqualTo(old);
         assertThat(item(ImageLinks.PREFIX + old).bytes()).isEqualTo(3);
         assertThat(media.imageSizes("![旧图](" + ImageLinks.PREFIX + old + ")")).isEmpty();
-        assertThat(media.library()).extracting(LibraryImage::url).doesNotContain(pdf, ImageLinks.PREFIX + "note.png");
+        assertThat(catalog.list(false)).extracting(LibraryImage::url).doesNotContain(pdf, ImageLinks.PREFIX + "note.png");
         accessible(url, false);
     }
 
@@ -112,11 +122,11 @@ class ImageLibraryTest {
                 .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
         var output = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(1200, 640, BufferedImage.TYPE_INT_RGB), "jpg", output);
-        String url = media.upload(output.toByteArray(), "image.jpg");
+        String url = catalog.upload(output.toByteArray(), "image.jpg").url();
         String variant = url + "?w=800";
         String name = url.substring(ImageLinks.PREFIX.length());
         var cached = media.read(name, true, 800);
-        assertThat(cached).isNotEqualTo(media.read(name, true));
+        assertThat(ImageIO.read(cached.getInputStream()).getWidth()).isEqualTo(800);
         mvc.perform(get(variant)).andExpect(status().isNotFound());
 
         var post = new Article();
@@ -144,24 +154,24 @@ class ImageLibraryTest {
         var picture = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
         var output = new ByteArrayOutputStream();
         ImageIO.write(picture, "jpg", output);
-        assertThat(media.upload(output.toByteArray(), "camera.png")).endsWith(".jpg");
+        assertThat(catalog.upload(output.toByteArray(), "camera.png").url()).endsWith(".jpg");
         output.reset();
         ImageIO.write(picture, "bmp", output);
-        assertThatThrownBy(() -> media.upload(output.toByteArray(), "photo.png"))
+        assertThatThrownBy(() -> catalog.upload(output.toByteArray(), "photo.png"))
                 .isInstanceOf(ContentException.class).hasMessageContaining("JPG");
     }
 
     @Test
     void unreadableOrOversizedFilesNeverReachStorage() throws Exception {
         String[] existing = folder.toFile().list();
-        assertThatThrownBy(() -> media.upload("GIF89a".getBytes(), "broken.gif"))
+        assertThatThrownBy(() -> catalog.upload("GIF89a".getBytes(), "broken.gif"))
                 .isInstanceOf(ContentException.class).hasMessageContaining("GIF");
         assertThatThrownBy(() -> media.uploadResume("%PDF-1.7".getBytes()))
                 .isInstanceOf(ContentException.class).hasMessageContaining("PDF");
         var wide = new BufferedImage(32769, 1, BufferedImage.TYPE_BYTE_GRAY);
         var bytes = new ByteArrayOutputStream();
         ImageIO.write(wide, "png", bytes);
-        assertThatThrownBy(() -> media.upload(bytes.toByteArray(), "wide.png"))
+        assertThatThrownBy(() -> catalog.upload(bytes.toByteArray(), "wide.png"))
                 .isInstanceOf(ContentException.class).hasMessageContaining("像素");
         assertThat(folder.toFile().list()).containsExactlyInAnyOrder(existing);
     }
@@ -171,9 +181,9 @@ class ImageLibraryTest {
         var original = new BufferedImage(1920, 1080, BufferedImage.TYPE_INT_ARGB);
         var output = new ByteArrayOutputStream();
         ImageIO.write(original, "png", output);
-        String url = media.upload(output.toByteArray(), "wide.png");
+        String url = catalog.upload(output.toByteArray(), "wide.png").url();
         String name = url.substring(ImageLinks.PREFIX.length());
-        var preview = ImageIO.read(media.thumbnail(name).toFile());
+        var preview = ImageIO.read(media.thumbnail(name).getInputStream());
         assertThat(preview.getWidth()).isEqualTo(480);
         assertThat(preview.getHeight()).isEqualTo(270);
         assertThat(Files.readAllBytes(media.read(name, true))).isEqualTo(output.toByteArray());
@@ -189,6 +199,7 @@ class ImageLibraryTest {
         post.title = "引用测试";
         post.body = "![一](" + url + ")\n![二](" + url + ")";
         var draft = articles.save(post, false, null, null);
+        inUse(url);
         assertThat(item(url).usages()).extracting(LibraryImage.Usage::kind).containsExactly("draft");
         accessible(url, false);
 
@@ -210,6 +221,7 @@ class ImageLibraryTest {
         articles.manage(post.id, WITHDRAW, articles.edit(post.id).changedAt());
         accessible(nextUrl, false);
         articles.manage(post.id, DELETE, articles.edit(post.id).changedAt());
+        inUse(url);
         assertThat(item(url).usages()).singleElement().matches(LibraryImage.Usage::trashed);
         assertThat(item(nextUrl).usages()).hasSize(2).allMatch(LibraryImage.Usage::trashed);
         accessible(nextUrl, false);
@@ -230,6 +242,7 @@ class ImageLibraryTest {
         article.body = "已替换";
         entry = articles.save(article, false, entry.changedAt(), null);
         var usage = item(url).usages().getFirst();
+        inUse(url);
         assertThat(usage.kind()).isEqualTo("draftHistory");
         assertThat(usage.revisionId()).isEqualTo(articles.history(article.id, true).getFirst().id());
         accessible(url, false);
@@ -249,6 +262,7 @@ class ImageLibraryTest {
         project.cover = project.diagram = url;
         project.hidden = true;
         var hidden = portfolio.saveProject(project, false, before.revision(), null);
+        inUse(url);
         accessible(url, false);
         var profile = new Profile();
         profile.name = "测试作者";

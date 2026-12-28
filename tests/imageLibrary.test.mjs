@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { imageScopeMatches, imageMatches, imageName, imageSize, imageStatus, usageCount, usageLabel, usagePath } from '../app/utils/imageLibrary.ts'
+import { imageScopeMatches, imageMatches, imageName, imageSize, imageStatus, usageCount, usageLabel, usagePath, storageSummary, reuseMessage } from '../app/utils/imageLibrary.ts'
 
 test('a currently public reference takes precedence over draft and history uses', () => {
   const usages = []
@@ -51,4 +51,27 @@ test('filtering by use preserves mixed references without counting a previous dr
   assert.ok(imageScopeMatches(image, '文章配图'))
   assert.ok(imageScopeMatches({ usages: [] }, '全部用途'))
   assert.ok(!imageScopeMatches({ usages: [] }, '历史版本'))
+})
+
+test('storage includes trash once and counts private history as referenced', () => {
+  const history = { kind: 'history', visible: false }
+  const images = [
+    { bytes: 23, usages: [history, history] },
+    { bytes: 11, usages: [] },
+    { bytes: 17, usages: [], trashedAt: 123456789 },
+  ]
+  assert.deepEqual(storageSummary(images), {
+    referenced: { count: 1, bytes: 23 }, unused: { count: 1, bytes: 11 }, trash: { count: 1, bytes: 17 }, originals: 51,
+  })
+  assert.equal(storageSummary([]).originals, 0)
+  assert.equal(imageSize(1024 ** 3), '1.0 GB')
+})
+
+test('reuse notices reflect the existing visibility and distinguish mixed ZIP imports', () => {
+  const visible = { reused: true, visible: true }
+  const privateImage = { reused: true, visible: false }
+  assert.equal(reuseMessage({ reused: false }), '')
+  assert.match(reuseMessage(visible), /当前公开/)
+  assert.match(reuseMessage(privateImage), /仅自己可见/)
+  assert.match(reuseMessage(visible, privateImage, { reused: false }), /2 张图片，其中 1 张当前公开/)
 })

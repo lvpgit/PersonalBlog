@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, signIn, testGif } from './studio'
 
 test('an empty blog serves site details without a sample identity or author links', async ({ page, request }) => {
   const data = await (await request.get('/api/portfolio')).json()
@@ -96,7 +96,7 @@ test('only public sections appear as the first project, article and profile are 
   const guest = await browser.newPage({ baseURL })
   const upload = await page.request.post('/api/admin/images', {
     headers: { 'X-CSRF-TOKEN': csrfToken },
-    multipart: { file: { name: 'cover.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64') } },
+    multipart: { file: { name: 'cover.gif', mimeType: 'image/gif', buffer: testGif() } },
   })
   const { url: cover } = await upload.json()
   const project = { id: 'notebook', name: '纸上笔记', stack: ['Go', 'SQLite'], hidden: false, cover }

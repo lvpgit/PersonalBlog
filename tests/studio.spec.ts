@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, signIn, testGif } from './studio'
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', e => { throw e })
@@ -246,7 +246,7 @@ test('project visibility covers search, deep links and images, even after deleti
   await expect(page.getByRole('button', { name: '发布文章' })).toHaveAccessibleDescription(/仅自己可见/)
   await page.getByLabel('文章标题').fill(title)
   await page.locator('input[type=file]').setInputFiles({
-    name: 'tiny.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+    name: 'tiny.gif', mimeType: 'image/gif', buffer: testGif(),
   })
   await expect(page.getByLabel('正文')).toHaveValue(/\/api\/media\//)
   const image = (await page.getByLabel('正文').inputValue()).split('(')[1]!.slice(0, -1)

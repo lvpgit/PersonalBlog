@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, signIn, testGif } from './studio'
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', error => { throw error })
@@ -25,7 +25,7 @@ test('site metadata, logo and featured project follow a save, including across b
   await page.getByLabel('网站简介').fill('独立的技术博客与项目记录')
   await page.getByLabel('首页代表项目').selectOption(project.id)
   await page.locator('input[type=file]').setInputFiles({
-    name: 'mark.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+    name: 'mark.gif', mimeType: 'image/gif', buffer: testGif(),
   })
   const logo = page.getByRole('img', { name: '当前站点标志' })
   await expect(logo).toHaveAttribute('src', /^\/api\/media\//)

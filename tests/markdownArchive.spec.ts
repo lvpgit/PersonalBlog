@@ -1,20 +1,20 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { checkWidth, removeTestArticle, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn, testGif } from './studio'
 
-const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
 const dialog = (page: Page) => page.getByRole('dialog', { name: '导出文章' })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const picture = 'Markdown + 图片'
 
 async function upload(page: Page) {
+  const gif = testGif()
   const headers = { 'X-CSRF-TOKEN': (await (await page.request.get('/api/session')).json()).csrfToken }
   const response = await page.request.post('/api/admin/images', {
     headers, multipart: { file: { name: '项目示意图.gif', mimeType: 'image/gif', buffer: gif } }, failOnStatusCode: true,
   })
   const { url }: { url: string } = await response.json()
-  return { headers, url, local: url.replace('/api/media/', 'images/') }
+  return { headers, gif, url, local: url.replace('/api/media/', 'images/') }
 }
 
 async function exportInput(page: Page) {
@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('the mobile editor offers the original Markdown or an offline ZIP without saving or changing the input', async ({ page, request }) => {
-  const { url, local } = await upload(page)
+  const { gif, url, local } = await upload(page)
   expect((await request.get(url)).status()).toBe(404)
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/admin/write/new')
@@ -131,6 +131,7 @@ test('a batch exports the selected versions, shares original files and keeps sel
 test('missing media never produces a partial archive and can be retried', async ({ page }) => {
   const first = await upload(page)
   const last = await upload(page)
+  expect(first.url).not.toBe(last.url)
   await page.goto('/admin/write/new')
   await page.getByLabel('正文', { exact: true }).fill('![](' + first.url + ')\n![](' + last.url + ')')
   await page.route('**' + last.url, route => route.fulfill({ status: 404 }), { times: 1 })

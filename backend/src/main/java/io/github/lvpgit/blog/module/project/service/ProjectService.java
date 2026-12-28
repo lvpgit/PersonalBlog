@@ -70,7 +70,6 @@ public class ProjectService {
     }
 
     public void save(Project project, long position, Integer publishedCount) {
-        media.checkFiles(project.cover, project.diagram);
         project.name = project.name.strip();
         if (projects.nameTaken(project)) {
             throw new ContentException(CONFLICT, "已有同名项目，请换个名称或选择已有项目。");
@@ -91,6 +90,8 @@ public class ProjectService {
                 }
             }
         }
+        // 先锁项目、再锁配图，与文章保存的顺序一致。
+        media.checkFiles(project.cover, project.diagram);
         if (project.leadArticleId != null && !project.leadArticleId.isEmpty()
                 && !projects.hasRecord(project.id, project.leadArticleId)) {
             throw new ContentException(INVALID, "代表文章须为本项目已发布且未撤回的文章，请重新选择。");

@@ -7,12 +7,13 @@ const uploading = defineModel<boolean>('uploading', { required: true })
 const { uploadFile } = useStudio()
 const input = ref<HTMLInputElement>()
 const error = ref('')
+const notice = ref('')
 const busy = ref(false)
 const choosing = ref(false)
 
 function choose(image: string) {
   url.value = image
-  error.value = ''
+  error.value = notice.value = ''
   choosing.value = false
 }
 
@@ -20,10 +21,12 @@ async function upload() {
   const file = input.value?.files?.[0]
   if (!file) return
   input.value!.value = ''
-  error.value = ''
+  error.value = notice.value = ''
   uploading.value = busy.value = true
   try {
-    url.value = await uploadFile(file, props.pdf ? 'resumes' : 'images')
+    const result = await uploadFile(file, props.pdf ? 'resumes' : 'images')
+    url.value = result.url
+    notice.value = reuseMessage(result)
   } catch (e) {
     error.value = saveMessage(e)
   } finally {
@@ -46,12 +49,13 @@ async function upload() {
           <Images :size="15" />从图库选择
         </button>
         <a v-if="pdf && url" class="text-link" :href="url" download>下载简历</a>
-        <button v-if="url" class="text-link" type="button" :disabled="disabled || uploading" @click="url = ''; error = ''">
+        <button v-if="url" class="text-link" type="button" :disabled="disabled || uploading" @click="url = ''; error = ''; notice = ''">
           {{ fallback ? '恢复默认' : '移除' + label }}
         </button>
       </div>
       <small>{{ pdf ? 'PDF' : 'JPG、PNG 或 GIF' }}，不超过 5 MB。</small>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+      <small v-else-if="notice" role="status">{{ notice }}</small>
     </div>
     <LazyImageDialog v-if="choosing" :current="url" @select="choose" @close="choosing = false" />
   </div>

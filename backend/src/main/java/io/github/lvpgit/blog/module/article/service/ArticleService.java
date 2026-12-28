@@ -27,6 +27,7 @@ import io.github.lvpgit.blog.module.article.entity.Article;
 import io.github.lvpgit.blog.module.article.mapper.ArticleMapper;
 import io.github.lvpgit.blog.module.article.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.module.article.mapper.StudioArticleMapper;
+import io.github.lvpgit.blog.module.media.ImageLinks;
 import io.github.lvpgit.blog.module.media.service.MediaService;
 import io.github.lvpgit.blog.module.project.service.ProjectService;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -285,6 +286,8 @@ public class ArticleService {
             }
             if (!automatic || keepPrevious(draft, post)) revisions.archiveDraft(draft.rowId);
         }
+        var links = ImageLinks.in(post.body);
+        media.checkImages(links);
         post.draft = !publish;
         post.withdrawn = false;
         post.pinned = publish && published != null && published.pinned;
@@ -298,7 +301,7 @@ public class ArticleService {
         post.rowId = previous == null ? null : previous.rowId;
         if (post.rowId == null) articles.insert(post);
         else articles.updateById(post);
-        revisions.record(post);
+        revisions.record(post, links);
         if (publish && draft != null) articles.deleteById(draft.rowId);
         return publish ? new ArticleEntry(post, null, post.changedAt) : new ArticleEntry(published, post, post.changedAt);
     }

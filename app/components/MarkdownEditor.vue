@@ -11,7 +11,7 @@ const expanded = ref(false)
 const body = defineModel<string>({ required: true })
 const uploading = defineModel<boolean>('uploading', { required: true })
 const emit = defineEmits<{ error: [message: string], scroll: [fraction: number] }>()
-const { uploadFile } = useStudio()
+const { uploadFile, imageNotice } = useStudio()
 const dialog = defineModel<'image' | 'table' | 'link' | null>('dialog', { required: true })
 const input = ref<HTMLTextAreaElement>()
 const picker = ref<HTMLInputElement>()
@@ -128,7 +128,9 @@ async function upload(file?: File) {
   emit('error', '')
   uploading.value = true
   try {
-    format('image', await uploadFile(file))
+    const result = await uploadFile(file)
+    format('image', result.url)
+    imageNotice.value = reuseMessage(result)
   } catch (e) {
     emit('error', saveMessage(e))
   } finally {

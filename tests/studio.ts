@@ -1,5 +1,12 @@
+import { randomFillSync } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
 import type { StudioPage } from '../app/utils/notebook'
+
+// 修改 1×1 GIF 的调色板，让不同测试图片的文件内容独立，文件名不参与去重。
+export function testGif() {
+  const bytes = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
+  return randomFillSync(bytes, 13, 6)
+}
 
 export async function checkWidth(page: Page) {
   await page.evaluate(async () => { await document.fonts.ready })

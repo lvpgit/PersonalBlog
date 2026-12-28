@@ -1,4 +1,5 @@
 import type { FetchError } from 'ofetch'
+import type { ImageUpload } from '~/utils/imageLibrary'
 import { clearLocalDrafts } from '~/utils/localDrafts'
 
 interface Session {
@@ -8,6 +9,7 @@ interface Session {
 
 export function useStudio() {
   const app = useNuxtApp()
+  const imageNotice = useState('image-notice', () => '')
   const managed = useState<Project[]>('author-projects', () => [])
   const session = useState<Session | null>('author-session')
 
@@ -41,8 +43,7 @@ export function useStudio() {
     if (file.size > 5 * 1024 * 1024) throw createError({ statusCode: 413 })
     const data = new FormData()
     data.append('file', file)
-    const { url } = await send<{ url: string }>('admin/' + category, data, 'POST')
-    return url
+    return send<ImageUpload>('admin/' + category, data, 'POST')
   }
 
   async function finishSession(passwordChanged = false) {
@@ -62,7 +63,7 @@ export function useStudio() {
     }
   }
 
-  return { session, checkSession, refreshSession, send, finishSession, signOut, managed, uploadFile }
+  return { session, checkSession, refreshSession, send, finishSession, signOut, managed, uploadFile, imageNotice }
 }
 
 export function saveMessage(error: unknown) {

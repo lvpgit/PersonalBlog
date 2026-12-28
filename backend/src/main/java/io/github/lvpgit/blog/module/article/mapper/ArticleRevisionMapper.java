@@ -5,15 +5,13 @@ import java.util.List;
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import io.github.lvpgit.blog.module.article.dto.RevisionSummary;
 import io.github.lvpgit.blog.module.article.entity.Article;
-import io.github.lvpgit.blog.module.media.ImageLinks;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ArticleRevisionMapper {
-    default void record(Article post) {
+    default void record(Article post, List<String> links) {
         if (!post.draft) capture(post.rowId);
         clearCurrentImages(post.rowId);
-        var links = ImageLinks.in(post.body);
         if (!links.isEmpty()) {
             addImages(post.rowId, 0, links);
             if (!post.draft) addImages(post.rowId, latestId(post.rowId), links);

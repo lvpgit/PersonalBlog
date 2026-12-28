@@ -10,7 +10,7 @@ import type { Entry, StudioPage, StudioStatus } from '~/utils/notebook'
 definePageMeta({ layout: 'studio', middleware: 'author' })
 useHead({ title: '文章管理' })
 const { managed: projects, managedById, statsEnabled } = usePortfolio()
-const { send } = useStudio()
+const { send, imageNotice } = useStudio()
 const { $notify } = useNuxtApp()
 const tabs = { all: '全部', draft: '草稿', scheduled: '已定时', published: '已发布', withdrawn: '已撤回', trash: '回收站' }
 const sortOptions = { changed: '最后修改', old: '最早修改', views: '浏览量', published: '发布日期' }
@@ -168,7 +168,8 @@ function imported(entry: Entry, count: number) {
   Object.assign(filters, initial, { status: 'draft' })
   if (showingDrafts) refresh()
   failed.value = false
-  message.value = `已导入 ${count} 篇草稿。`
+  message.value = `已导入 ${count} 篇草稿。` + imageNotice.value
+  imageNotice.value = ''
 }
 
 async function exportSaved(items: Item[], version?: 'draft' | 'published') {

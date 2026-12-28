@@ -8,13 +8,50 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ImageMapper {
-    record Upload(String url, String name) {}
+    record Upload(String url, String name, String sha256, long version, Long trashedAt, boolean purging) {}
 
-    @Insert("INSERT INTO image_upload (url, original_name) VALUES (#{url}, #{name})")
-    void remember(String url, String name);
+    String COLUMNS = "url, original_name AS name, sha256, version, trashed_at, purging";
 
-    @Select("SELECT url, original_name AS name FROM image_upload")
-    List<Upload> names();
+    @Select("SELECT id FROM image_storage_lock WHERE id = 1 FOR UPDATE")
+    int lockUpload();
+
+    @Insert("INSERT INTO image_upload (url, original_name, sha256) VALUES (#{url}, #{name}, #{sha256})")
+    void remember(String url, String name, String sha256);
+
+    @Update("UPDATE image_upload SET sha256 = #{sha256} WHERE url = #{url}")
+    void index(String url, String sha256);
+
+    @Select("SELECT " + COLUMNS + " FROM image_upload")
+    List<Upload> uploads();
+
+    @Select("SELECT " + COLUMNS + " FROM image_upload WHERE sha256 = #{sha256} AND NOT purging ORDER BY trashed_at IS NOT NULL, url FOR UPDATE")
+    List<Upload> duplicates(String sha256);
+
+    @Select("<script>SELECT " + COLUMNS + """
+             FROM image_upload WHERE url IN
+            <foreach collection="urls" item="url" open="(" separator="," close=")">#{url}</foreach>
+            ORDER BY url FOR UPDATE
+            </script>
+            """)
+    List<Upload> lock(List<String> urls);
+
+    @Update("UPDATE image_upload SET trashed_at = #{time}, version = version + 1 WHERE url = #{url}")
+    void setTrash(String url, Long time);
+
+    @Update("UPDATE image_upload SET purging = TRUE WHERE url = #{url}")
+    void markPurging(String url);
+
+    @Delete("DELETE FROM image_upload WHERE url = #{url} AND purging")
+    void forget(String url);
+
+    // 包括未发布、已撤回、历史和文章回收站中的全部引用。
+    @Select("""
+            SELECT EXISTS (SELECT 1 FROM profile WHERE avatar = #{url})
+                OR EXISTS (SELECT 1 FROM site_setting WHERE logo = #{url})
+                OR EXISTS (SELECT 1 FROM project WHERE cover = #{url} OR diagram = #{url})
+                OR EXISTS (SELECT 1 FROM article_image WHERE url = #{url})
+            """)
+    boolean referenced(String url);
 
     // PDF 只随个人资料公开。正文图片仅检查当前发布稿，历史版本不授予访问权。
     @Select("""

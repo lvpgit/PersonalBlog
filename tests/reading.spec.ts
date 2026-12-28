@@ -184,6 +184,7 @@ test('pasted and dropped images use the existing upload and preview flow', async
   await page.goto('/admin/write/new')
   const body = page.getByLabel('正文')
   await page.getByRole('button', { name: '分屏' }).click()
+  let uploaded = ''
   for (const type of ['paste', 'drop']) {
     await body.fill('示意图')
     await body.selectText()
@@ -195,6 +196,11 @@ test('pasted and dropped images use the existing upload and preview flow', async
     }, type)
     await expect(body).toHaveValue(/^!\[示意图\]\(\/api\/media\//)
     await expect(page.getByRole('img', { name: '示意图' })).toHaveJSProperty('naturalWidth', 1)
+    if (type === 'paste') uploaded = await body.inputValue()
+    else {
+      await expect(body).toHaveValue(uploaded)
+      await expect(page.getByText('已复用图库中的图片，当前仅自己可见。')).toBeVisible()
+    }
   }
 })
 

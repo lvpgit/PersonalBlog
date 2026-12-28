@@ -3,6 +3,7 @@ import { FileArchive, FileText, FileUp } from '@lucide/vue'
 import { hasLocalImages, imageDestinations, replaceImageDestinations } from '~/utils/markdown'
 import { matchImages, readMarkdownArchive } from '~/utils/markdownArchive'
 import { readMarkdownFile, type MarkdownNote } from '~/utils/markdownFile'
+import type { ImageUpload } from '~/utils/imageLibrary'
 import type { Entry, ManagedSeries } from '~/utils/notebook'
 
 interface Item extends ReturnType<typeof matchImages> {
@@ -14,7 +15,7 @@ interface Item extends ReturnType<typeof matchImages> {
 
 const props = defineProps<{ draftId?: string, project?: string, series: ManagedSeries[], seriesId?: string }>()
 const emit = defineEmits<{ close: [], created: [entry: Entry, count: number] }>()
-const { send, uploadFile } = useStudio()
+const { send, uploadFile, imageNotice } = useStudio()
 const { $notify } = useNuxtApp()
 const { managed: projects } = usePortfolio()
 const project = ref(props.project ?? '')
@@ -30,7 +31,7 @@ const items = ref<Item[]>([])
 const current = ref(0)
 const keepMissing = ref(false)
 const completed = ref(0)
-const uploaded = new Map<string, string>()
+const uploaded = new Map<string, ImageUpload>()
 let first: Entry | undefined
 
 const archive = computed(() => /\.zip$/i.test(filename.value))
@@ -117,7 +118,7 @@ async function create() {
       target = item.path
       progress.value = `创建草稿 ${i + 1} / ${selected.value.length}`
       const body = replaceImageDestinations(item.note.body, item.images.map(({ start, end, key }) => ({
-        start, end, src: uploaded.get(key)!,
+        start, end, src: uploaded.get(key)!.url,
       })))
       const article = {
         ...item.note, body, title: item.note.title.trim(), id: i === 0 && props.draftId ? props.draftId : item.id,
@@ -127,6 +128,7 @@ async function create() {
       first ??= entry
       completed.value++
     }
+    imageNotice.value = reuseMessage(...Array.from(files.value.keys(), key => uploaded.get(key)!))
     emit('created', first!, completed.value)
   } catch (e) {
     error.value = (archive.value ? target + ' · ' : '') + saveMessage(e)

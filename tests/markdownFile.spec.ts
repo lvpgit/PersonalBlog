@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { zipSync } from 'fflate'
-import { checkWidth, removeTestArticle, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn, testGif } from './studio'
 
 const uploads = new Set<string>()
 const dialog = (page: Page) => page.getByRole('dialog', { name: '导入 Markdown' })
@@ -195,7 +195,6 @@ test('dropping more than one file is rejected and a stale list cannot export the
   expect((await download(page, button)).text).toContain('另一台设备保存的正文')
 })
 
-const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
 const bundle = (files: Record<string, string | Buffer>) => Buffer.from(zipSync(Object.fromEntries(
   Object.entries(files).map(([name, data]) => [name, typeof data === 'string' ? Buffer.from(data) : data]),
 )))
@@ -212,7 +211,7 @@ test('reviewing a ZIP on a phone loads no outside URLs, shows missing files and 
   await expect(box.getByRole('alert')).toContainText('ZIP')
   await choose(page, bundle({
     'one.md': '# 本机笔记\n\n正文\n\n![图](missing.png)\n\n![外站](https://external.example/a.jpg)',
-    'two.md': '# 配图齐全\n\n![](img.gif)', 'img.gif': gif, 'bad.md': Buffer.from([255]),
+    'two.md': '# 配图齐全\n\n![](img.gif)', 'img.gif': testGif(), 'bad.md': Buffer.from([255]),
   }), '来自本机.zip')
   await expect(box).toContainText('已选 2 / 2 篇')
   await expect(box).toContainText('第 3 行 · missing.png')
@@ -239,6 +238,7 @@ test('an image imported into the project editor stays private and its exported Z
   const more = page.getByRole('button', { name: '更多操作 · 写作' })
   await more.click()
   await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const gif = testGif()
   const body = '![图][id]\n\n[id]: <../配图/图 一.gif> "标题"\n\n`![代码](img.gif)`'
   await choose(page, bundle({
     '笔记/正文.md': '---\ntitle: 图文往返\ntags: [笔记]\nid: needle\npublish: true\n---\n\n' + body,
@@ -268,7 +268,8 @@ test('an image imported into the project editor stays private and its exported Z
   await box.getByRole('button', { name: '创建草稿' }).click()
   await expect(page).toHaveURL(/\/admin\/write\/[a-f0-9-]{36}$/)
   expect(page.url()).not.toBe(original)
-  await expect(input).toHaveValue(/<\/api\/media\/[a-f0-9-]{36}\.gif> "标题"/)
+  await expect(input).toHaveValue(body.replace('../配图/图 一.gif', url))
+  await expect(page.getByText('已复用图库中的图片，当前仅自己可见。')).toBeVisible()
   expect(uploads.size).toBe(2)
   for (const id of uploads) expect((await request.get('/api/articles/' + id)).status()).toBe(404)
 })
@@ -276,6 +277,7 @@ test('an image imported into the project editor stays private and its exported Z
 test('only selected ZIP articles and unique photos are sent and retry skips completed drafts', async ({ page }) => {
   const box = dialog(page)
   await page.getByRole('button', { name: '导入 Markdown' }).click()
+  const gif = testGif()
   await choose(page, bundle({
     '未选用的名字.gif': gif,
     'a.md': '# 图文批量导入\n\n![a](1.gif)', '1.gif': gif,
@@ -327,7 +329,7 @@ test('the blank editor opens the first selected ZIP draft and missing links requ
   const box = dialog(page)
   await choose(page, bundle({
     'skip.md': '# 跳过\n\n不导入',
-    'first.md': '# 先打开这一篇\n\n![](photo.gif)\n\n![待补](missing.jpg)', 'photo.gif': gif,
+    'first.md': '# 先打开这一篇\n\n![](photo.gif)\n\n![待补](missing.jpg)', 'photo.gif': testGif(),
     'last.md': '# 另一篇\n\n正文',
   }), '项目.zip')
   await box.getByLabel('选择 skip.md').uncheck()

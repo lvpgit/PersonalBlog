@@ -17,9 +17,12 @@ const filter = defineModel<string>('filter', { required: true })
   <div class="desk-collection" :class="{ picking }">
     <div class="collection-head">
       <DeskSearch v-model="query" :title="picking ? undefined : title" :label="'搜索' + kind" :placeholder="placeholder" />
-      <div v-if="!picking" class="heading-row">
-        <h1>{{ title }}</h1>
-        <slot name="actions" />
+      <div v-if="!picking" class="collection-heading">
+        <div class="heading-row">
+          <h1>{{ title }}</h1>
+          <slot name="actions" />
+        </div>
+        <slot name="summary" />
       </div>
       <div class="tabs" role="group" :aria-label="kind === '图片' ? '按图片引用筛选' : '按' + kind + '状态筛选'">
         <button v-for="(count, name) in counts" :key="name" type="button" :aria-pressed="filter === name"
@@ -30,8 +33,10 @@ const filter = defineModel<string>('filter', { required: true })
     <div class="collection-body">
       <slot name="notice" />
       <div v-if="!unavailable && !counts[filter] && (query.trim() || filter !== '全部' || refined)" class="empty">
-        <h2>没有匹配的{{ kind }}</h2>
-        <button type="button" class="secondary" @click="query = ''; filter = '全部'; emit('reset')">清除筛选</button>
+        <slot name="empty">
+          <h2>没有匹配的{{ kind }}</h2>
+          <button type="button" class="secondary" @click="query = ''; filter = '全部'; emit('reset')">清除筛选</button>
+        </slot>
       </div>
       <slot v-else-if="!unavailable" />
     </div>
@@ -47,7 +52,8 @@ const filter = defineModel<string>('filter', { required: true })
   grid-template-areas: 'crumb lookup' 'heading heading' 'tabs options';
 }
 .heading-row, .tabs button, .options { display: flex; align-items: center; }
-.heading-row { grid-area: heading; gap: 10px; padding: 35px 0 27px; }
+.collection-heading { grid-area: heading; }
+.heading-row { gap: 10px; padding: 35px 0 27px; }
 .heading-row h1 { font-size: 27px; font-weight: 650; letter-spacing: -.025em; margin-right: auto; }
 :slotted(.primary) { min-height: 38px; padding: 7px 15px; border-radius: 8px; font-size: 13px; gap: 7px; }
 .tabs { grid-area: tabs; gap: clamp(14px, 2cqi, 25px); }

@@ -6,6 +6,7 @@ import java.util.List;
 import io.github.lvpgit.blog.module.article.mapper.ArticleMapper;
 import io.github.lvpgit.blog.module.article.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.module.auth.service.AdminService;
+import io.github.lvpgit.blog.module.media.ImageLinks;
 import io.github.lvpgit.blog.module.project.mapper.ProjectMapper;
 import io.github.lvpgit.blog.module.system.dto.Samples;
 import io.github.lvpgit.blog.module.system.entity.SiteSetting;
@@ -64,7 +65,7 @@ class InitialContent implements ApplicationRunner {
         for (var post : samples.articles()) {
             post.changedAt = post.date.toEpochDay() * 86_400_000L;
             articles.insert(post);
-            revisions.record(post);
+            revisions.record(post, ImageLinks.in(post.body));
         }
         settings.insert(site);
     }

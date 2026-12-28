@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, removeTestArticle, signIn } from './studio'
+import { checkWidth, removeTestArticle, signIn, testGif } from './studio'
 
-const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
 const details = (page: Page) => page.getByRole('dialog', { name: '图片详情' })
 
 test.beforeEach(async ({ page }) => {
@@ -14,7 +13,7 @@ async function upload(page: Page) {
   const name = '示例图-' + randomUUID().slice(0, 8) + '.gif'
   await page.getByRole('link', { name: '图片库', exact: true }).click()
   await expect(page.getByRole('button', { name: '上传图片', exact: true })).toBeEnabled()
-  await page.getByLabel('上传到图片库').setInputFiles({ name, mimeType: 'image/gif', buffer: gif })
+  await page.getByLabel('上传到图片库').setInputFiles({ name, mimeType: 'image/gif', buffer: testGif() })
   await expect(page.getByText('图片已上传，当前仅自己可见。')).toBeVisible()
   const files = await (await page.request.get('/api/admin/images')).json()
   return files.find((file: { name: string }) => file.name === name) as { url: string, name: string }
@@ -171,7 +170,7 @@ test('gallery paging follows the current scope and order, including when choosin
   const names = ['首图', '插图', '备用'].map(label => prefix + '-' + label + '.gif')
   const urls: string[] = []
   for (const name of names) {
-    const file = { name, mimeType: 'image/gif', buffer: gif }
+    const file = { name, mimeType: 'image/gif', buffer: testGif() }
     const result = await page.request.post('/api/admin/images', { headers: auth, multipart: { file } })
     await expect(result).toBeOK()
     urls.push((await result.json()).url)
@@ -233,15 +232,15 @@ test('阅读时按屏宽取图，滚动后加载下一张，放大仍能查看�
   try {
     await guest.goto('/articles')
     await expect(guest.locator('.search-button')).toBeEnabled()
-    const buffer = await guest.screenshot({ type: 'jpeg', quality: 94 })
-    async function uploadScreenshot(name: string): Promise<string> {
+    async function uploadScreenshot(name: string, quality: number): Promise<string> {
+      const buffer = await guest.screenshot({ type: 'jpeg', quality })
       const file = { name, mimeType: 'image/jpeg', buffer }
       const result = await page.request.post('/api/admin/images', { headers: auth, multipart: { file } })
       await expect(result).toBeOK()
       return (await result.json()).url
     }
-    const start = await uploadScreenshot('开篇.jpg')
-    const end = await uploadScreenshot('文末.jpg')
+    const start = await uploadScreenshot('开篇.jpg', 94)
+    const end = await uploadScreenshot('文末.jpg', 82)
     const gap = '分段阅读。\n\n'.repeat(88)
     const body = '![开篇](' + start + ')\n\n' + gap + '## 章节定位\n\n' + gap + '![文末](' + end + ')\n\n' + gap
     const article = { id, title: '按需加载配图', body }

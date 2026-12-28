@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, signIn } from './studio'
+import { checkWidth, signIn, testGif } from './studio'
 
 async function uploadImage(page: Page, label: string) {
   await page.getByLabel(label, { exact: true }).setInputFiles({
-    name: 'tiny.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+    name: 'tiny.gif', mimeType: 'image/gif', buffer: testGif(),
   })
   const image = page.getByRole('img', { name: '当前' + label })
   await expect(image).toHaveAttribute('src', /^\/api\/media\//)

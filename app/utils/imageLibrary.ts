@@ -13,7 +13,40 @@ export interface LibraryImage {
   name: string
   bytes: number
   uploadedAt: number
+  version: number
+  trashedAt: number | null
   usages: ImageUsage[]
+}
+
+export interface ImageUpload {
+  url: string
+  reused?: boolean
+  visible?: boolean
+}
+
+export interface ImageCache {
+  files: number
+  bytes: number
+}
+
+export function reuseMessage(...results: ImageUpload[]) {
+  const reused = results.filter(image => image.reused)
+  if (!reused.length) return ''
+  const visible = reused.filter(image => image.visible).length
+  if (reused.length === 1) return visible ? '已复用图库中的图片，原地址当前公开。' : '已复用图库中的图片，当前仅自己可见。'
+  return `已复用 ${reused.length} 张图片，` + (visible ? `其中 ${visible} 张当前公开。` : '当前均仅自己可见。')
+}
+
+export function storageSummary(images: LibraryImage[]) {
+  const referenced = { count: 0, bytes: 0 }
+  const unused = { count: 0, bytes: 0 }
+  const trash = { count: 0, bytes: 0 }
+  for (const image of images) {
+    const group = image.trashedAt ? trash : image.usages.length ? referenced : unused
+    group.count++
+    group.bytes += image.bytes
+  }
+  return { referenced, unused, trash, originals: referenced.bytes + unused.bytes + trash.bytes }
 }
 
 export interface GallerySelection {
@@ -63,7 +96,8 @@ export function imageMatches(image: LibraryImage, query: string) {
 export function imageSize(bytes: number) {
   if (bytes < 1024) return bytes + ' B'
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  return (bytes / 1024 / 1024).toFixed(1) + ' MB'
+  if (bytes < 1024 ** 3) return (bytes / 1024 ** 2).toFixed(1) + ' MB'
+  return (bytes / 1024 ** 3).toFixed(1) + ' GB'
 }
 
 export function usageLabel(use: ImageUsage) {
