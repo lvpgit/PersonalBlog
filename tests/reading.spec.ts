@@ -331,10 +331,13 @@ test('a visitor can inspect a tall image and return to the same reading position
 
 test('Tab edits the body, Escape releases focus, and returning protects unsaved changes', async ({ page }) => {
   await signIn(page)
+  await page.clock.install()
   await page.goto('/admin/write/new')
   const body = page.getByLabel('正文', { exact: true })
   const back = page.getByRole('link', { name: '返回文章管理' })
   await expect(back).toHaveAttribute('href', '/admin')
+  // 暂停 250 毫秒的本机暂存。暂存成功后允许直接离开，无法覆盖未保存确认。
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
   await body.fill('左右')
   await body.press('ArrowLeft')
   await body.press('Tab')
@@ -356,11 +359,14 @@ test('Tab edits the body, Escape releases focus, and returning protects unsaved 
   await body.press('Escape')
   await page.keyboard.press('Tab')
   await expect(body).not.toBeFocused()
-  page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('未保存')
-    await dialog.dismiss()
-  })
-  await back.click()
+  await Promise.all([
+    page.waitForEvent('dialog').then(async dialog => {
+      expect(dialog.message()).toContain('未保存')
+      await dialog.dismiss()
+    }),
+    back.click(),
+  ])
+  await page.clock.resume()
   await expect(body).toHaveValue('甲\n乙')
   await page.getByLabel('文章标题').fill('测试缩进')
   await body.selectText()

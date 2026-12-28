@@ -1,7 +1,6 @@
 package io.github.lvpgit.blog.module.media.service;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,6 +87,7 @@ class ImageLibraryTest {
         assertThat(item(url).name()).isEqualTo("结构图.gif");
         assertThat(item(ImageLinks.PREFIX + old).name()).isEqualTo(old);
         assertThat(item(ImageLinks.PREFIX + old).bytes()).isEqualTo(3);
+        assertThat(media.imageSizes("![旧图](" + ImageLinks.PREFIX + old + ")")).isEmpty();
         assertThat(media.library()).extracting(LibraryImage::url).doesNotContain(pdf, ImageLinks.PREFIX + "note.png");
         accessible(url, false);
     }
@@ -104,6 +104,39 @@ class ImageLibraryTest {
         mvc.perform(get("/api/session").session(session)).andExpect(jsonPath("$.authenticated").value(false));
         mvc.perform(get("/api/admin/images").session(session)).andExpect(status().isForbidden());
         mvc.perform(get(image()).session(session)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cachedImagesStillRequireAPublicReference(@Autowired WebApplicationContext app) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(app)
+                .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1200, 640, BufferedImage.TYPE_INT_RGB), "jpg", output);
+        String url = media.upload(output.toByteArray(), "image.jpg");
+        String variant = url + "?w=800";
+        String name = url.substring(ImageLinks.PREFIX.length());
+        var cached = media.read(name, true, 800);
+        assertThat(cached).isNotEqualTo(media.read(name, true));
+        mvc.perform(get(variant)).andExpect(status().isNotFound());
+
+        var post = new Article();
+        post.id = "image-visibility";
+        post.title = "配图权限";
+        post.body = "![图片](" + url + ")";
+        var published = articles.save(post, true, null, null);
+        var sizes = articles.detail(post.id).imageSizes();
+        assertThat(sizes.get(url).width()).isEqualTo(1200);
+        assertThat(sizes.get(url).height()).isEqualTo(640);
+        var response = mvc.perform(get(variant)).andExpect(status().isOk())
+                .andExpect(content().contentType("image/jpeg")).andReturn().getResponse();
+        assertThat(response.getHeader("Cache-Control")).contains("private", "no-cache");
+        String tag = response.getHeader("ETag");
+        mvc.perform(get(variant).header("If-None-Match", tag)).andExpect(status().isNotModified());
+        mvc.perform(get(url + "?w=801")).andExpect(status().isBadRequest());
+        articles.manage(post.id, WITHDRAW, published.changedAt());
+        mvc.perform(get(variant).header("If-None-Match", tag)).andExpect(status().isNotFound());
+        Files.delete(media.read(name, true));
+        assertThatThrownBy(() -> media.read(name, true, 800)).isInstanceOf(ContentException.class);
     }
 
     @Test
@@ -140,7 +173,7 @@ class ImageLibraryTest {
         ImageIO.write(original, "png", output);
         String url = media.upload(output.toByteArray(), "wide.png");
         String name = url.substring(ImageLinks.PREFIX.length());
-        var preview = ImageIO.read(new ByteArrayInputStream(media.thumbnail(name)));
+        var preview = ImageIO.read(media.thumbnail(name).toFile());
         assertThat(preview.getWidth()).isEqualTo(480);
         assertThat(preview.getHeight()).isEqualTo(270);
         assertThat(Files.readAllBytes(media.read(name, true))).isEqualTo(output.toByteArray());

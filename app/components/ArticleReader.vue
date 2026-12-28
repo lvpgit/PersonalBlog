@@ -11,7 +11,9 @@ const { projectById, managedById } = usePortfolio()
 const focused = ref(false)
 const size = ref(0)
 const share = useTemplateRef('share')
-const content = computed(() => renderMarkdown(post.value?.body ?? '', { sectionLinks: !props.preview }))
+const content = computed(() => renderMarkdown(post.value?.body ?? '', {
+  sectionLinks: !props.preview, imageSizes: post.value?.imageSizes,
+}))
 const project = computed(() => (props.preview ? managedById : projectById)(post.value?.project))
 const lead = computed(() => {
   const current = post.value

@@ -90,7 +90,7 @@ onUnmounted(() => {
           <Globe :size="17" /><span>查看博客</span><ArrowUpRight :size="15" />
         </NuxtLink>
         <div class="account">
-          <img v-if="profile?.avatar" :src="profile.avatar" alt="" width="34" height="34">
+          <img v-if="profile?.avatar" :src="thumbnailUrl(profile.avatar)" alt="" width="34" height="34">
           <b v-else aria-hidden="true">{{ Array.from(identity.name)[0] }}</b>
           <div><strong>{{ identity.name }}</strong><small>站点作者</small></div>
           <button class="icon" aria-label="退出登录" title="退出登录" @click="async () => { error = await signOut() }"><LogOut :size="17" /></button>

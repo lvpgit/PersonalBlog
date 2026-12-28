@@ -20,7 +20,8 @@ defineProps<{ portrait?: boolean, title: string, subtitle: string, image: string
           <div v-if="$slots.links" class="links"><slot name="links" /></div>
         </div>
       </div>
-      <img v-if="image" :src="image" :alt="title + (portrait ? '的头像' : '项目封面')" class="provided">
+      <img v-if="image" v-bind="responsiveImage(image, portrait ? '(max-width: 760px) 76px, 172px' : '(max-width: 760px) 91vw, min(45vw, 680px)')"
+        :alt="title + (portrait ? '的头像' : '项目封面')" class="provided">
       <slot v-else name="diagram" />
     </header>
     <slot />

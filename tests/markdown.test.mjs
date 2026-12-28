@@ -48,6 +48,37 @@ test('image zoom preserves escaped descriptions and leaves linked images clickab
   assert.match(html, /<a href="https:\/\/example.com"><img src="repo.png" alt="仓库"><\/a>/)
 })
 
+test('正文只为站内静态图片提供不同宽度，分享和链接保留原始地址', () => {
+  const photo = '/api/media/75c0cba1-6dbb-4d3f-ac78-f85e9663ca2f.jpg'
+  const diagram = photo.replace('.jpg', '.png')
+  const gif = photo.replace('.jpg', '.gif')
+  const { html, cover } = renderMarkdown([
+    '![开篇](' + photo + ')', '[![架构图][id]](/projects)', '[id]: ' + diagram,
+    '![动图](' + gif + ')', '![外链](https://example.org' + diagram + ')', '![自定义](' + diagram + '?v=2)',
+  ].join('\n\n'))
+  const pictures = html.match(/<img [^>]+>/g)
+  assert.deepEqual(cover, { src: photo, alt: '开篇' })
+  assert.ok(pictures[0].includes('src="' + photo + '"'))
+  for (const width of [320, 800, 1280, 1920]) {
+    assert.ok(pictures[0].includes(photo + '?w=' + width + ' ' + width + 'w'))
+  }
+  assert.doesNotMatch(pictures[0], /loading="lazy"/)
+  assert.match(pictures[1], /loading="lazy".*\.png\?w=320 320w/)
+  assert.match(pictures[2], /loading="lazy"/)
+  for (const img of pictures.slice(2)) assert.doesNotMatch(img, /srcset|sizes=/)
+  const late = renderMarkdown('段落\n\n'.repeat(20) + '![最后的配图](' + diagram + ')')
+  assert.match(late.html, /loading="lazy"/)
+})
+
+test('提前预留站内图片高度，不把小图标成更大尺寸', () => {
+  const src = '/api/media/75c0cba1-6dbb-4d3f-ac78-f85e9663ca2f.png'
+  const render = width => renderMarkdown('![示意图](' + src + ')', { imageSizes: { [src]: { width, height: 90 } } }).html
+  assert.match(render(160), /width="160" height="90"/)
+  assert.doesNotMatch(render(160), /srcset=/)
+  const html = render(640)
+  assert.ok(html.includes('srcset="' + src + '?w=320 320w, ' + src + ' 640w"'))
+})
+
 test('sharing uses readable prose and the first uploaded image, ignoring fenced examples and external images', () => {
   const path = '/api/media/75c0cba1-6dbb-4d3f-ac78-f85e9663ca2f.png'
   const { cover, excerpt } = renderMarkdown([

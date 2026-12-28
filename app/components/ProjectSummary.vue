@@ -7,7 +7,7 @@ defineProps<{ project: Project, compact?: boolean }>()
 
 <template>
   <NuxtLink class="project-row" :class="{ compact }" :to="'/projects/' + project.id">
-    <img v-if="project.cover" class="thumb" :src="project.cover" loading="lazy" alt="">
+    <img v-if="project.cover" class="thumb" :src="thumbnailUrl(project.cover)" loading="lazy" alt="">
     <h3>{{ project.name }}<small v-if="project.title">{{ project.title }}</small></h3>
     <ArrowUpRight :size="16" />
     <template v-if="!compact">

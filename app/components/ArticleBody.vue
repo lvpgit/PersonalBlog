@@ -186,6 +186,7 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose .diagram:has([data-source][aria-pressed=true]) [data-zoom],
 .prose .diagram.ready:has([data-source][aria-pressed=false]) pre { display: none; }
 .prose img { border-radius: 8px; margin: auto; }
+.prose img[width][height] { height: auto; }
 .prose hr { height: 1px; background: var(--line); border: 0; }
 .prose .table-scroll { overflow-x: auto; }
 .prose table { width: 100%; overflow-wrap: normal; border-collapse: collapse; font-size: .94em; text-align: left; }

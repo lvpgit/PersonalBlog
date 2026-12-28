@@ -14,7 +14,7 @@ const { projects, featured } = usePortfolio()
   <div class="inner">
     <PageHeading title="项目" :description="projects.length ? description : ''" />
     <NuxtLink v-for="p in projects" :key="p.id" class="work" :to="'/projects/' + p.id">
-      <img v-if="p.cover" :src="p.cover" loading="lazy" alt="">
+      <img v-if="p.cover" v-bind="responsiveImage(p.cover, '(max-width: 700px) 122px, min(17vw, 245px)')" loading="lazy" alt="">
       <div>
         <div class="meta">
           <strong v-if="p.id === featured?.id">代表项目</strong>{{ p.status }}

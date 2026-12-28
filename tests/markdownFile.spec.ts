@@ -282,6 +282,8 @@ test('only selected ZIP articles and unique photos are sent and retry skips comp
     'b.md': '# 图文批量导入\n\n![b](2.gif)', '2.gif': gif,
     'c.md': '# 不应导入\n\n![](3.gif) ![](未选用的名字.gif)', '3.gif': Buffer.from('unused'),
   }), '三篇.zip')
+  // 等 ZIP 解析完成，再比较同一个弹窗布局中的两个按钮。
+  await expect(box.getByLabel('选择 c.md')).toBeVisible()
   const close = await box.getByRole('button', { name: '关闭', exact: true }).boundingBox()
   const file = await box.getByRole('button', { name: '换个文件' }).boundingBox()
   expect(close!.y).toBeLessThan(file!.y)

@@ -224,3 +224,62 @@ test('gallery paging follows the current scope and order, including when choosin
     await removeTestArticle(page, article.id, auth, changedAt)
   }
 })
+
+test('阅读时按屏宽取图，滚动后加载下一张，放大仍能查看原图', async ({ page, browser, baseURL }) => {
+  const auth = await headers(page)
+  const guest = await browser.newPage({ baseURL, viewport: { width: 1600, height: 900 } })
+  const id = 'lazy-images'
+  let version: number | undefined
+  try {
+    await guest.goto('/articles')
+    await expect(guest.locator('.search-button')).toBeEnabled()
+    const buffer = await guest.screenshot({ type: 'jpeg', quality: 94 })
+    async function uploadScreenshot(name: string): Promise<string> {
+      const file = { name, mimeType: 'image/jpeg', buffer }
+      const result = await page.request.post('/api/admin/images', { headers: auth, multipart: { file } })
+      await expect(result).toBeOK()
+      return (await result.json()).url
+    }
+    const start = await uploadScreenshot('开篇.jpg')
+    const end = await uploadScreenshot('文末.jpg')
+    const gap = '分段阅读。\n\n'.repeat(88)
+    const body = '![开篇](' + start + ')\n\n' + gap + '## 章节定位\n\n' + gap + '![文末](' + end + ')\n\n' + gap
+    const article = { id, title: '按需加载配图', body }
+    const post = await page.request.put('/api/admin/articles', { headers: auth, data: { article, publish: true } })
+    await expect(post).toBeOK()
+    version = (await post.json()).changedAt
+
+    const requests: string[] = []
+    guest.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === start || url.pathname === end) requests.push(url.pathname + url.search)
+    })
+    await guest.setViewportSize({ width: 390, height: 844 })
+    await guest.goto('/articles/' + id)
+    await expect(guest.locator('.search-button')).toBeEnabled()
+    const pictures = guest.locator('.prose img')
+    await expect(pictures.last()).toHaveAttribute('width', '1600')
+    await expect(pictures.last()).toHaveAttribute('height', '900')
+    const loaded = (image: HTMLImageElement) => image.decode().then(() => image.currentSrc)
+    expect(await pictures.first().evaluate(loaded)).toContain(start + '?w=800')
+    expect(requests).toEqual([start + '?w=800'])
+    await checkWidth(guest)
+    await pictures.first().click()
+    const viewer = guest.getByRole('dialog', { name: '查看大图' }).locator('img')
+    expect(await viewer.evaluate(loaded)).toBe(new URL(start, baseURL).href)
+    expect(await viewer.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1600)
+    await guest.keyboard.press('Escape')
+    await guest.evaluate(() => { location.hash = 'section-1' })
+    await expect(guest.locator('#section-1')).toBeInViewport()
+    await expect.poll(() => guest.locator('article').evaluate(node => node.style.overflowAnchor)).toBe('')
+    expect(requests.some(path => path.startsWith(end))).toBe(false)
+    await pictures.last().scrollIntoViewIfNeeded()
+    expect(await pictures.last().evaluate(loaded)).toContain(end + '?w=800')
+    await guest.setViewportSize({ width: 1440, height: 900 })
+    await expect.poll(() => pictures.last().evaluate(loaded)).toContain(end + '?w=1280')
+    await checkWidth(guest)
+  } finally {
+    await guest.close()
+    if (version !== undefined) await removeTestArticle(page, id, auth, version)
+  }
+})

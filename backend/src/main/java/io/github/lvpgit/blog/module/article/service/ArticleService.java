@@ -27,6 +27,7 @@ import io.github.lvpgit.blog.module.article.entity.Article;
 import io.github.lvpgit.blog.module.article.mapper.ArticleMapper;
 import io.github.lvpgit.blog.module.article.mapper.ArticleRevisionMapper;
 import io.github.lvpgit.blog.module.article.mapper.StudioArticleMapper;
+import io.github.lvpgit.blog.module.media.service.MediaService;
 import io.github.lvpgit.blog.module.project.service.ProjectService;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -49,9 +50,11 @@ public class ArticleService {
     private final StudioArticleMapper studio;
     private final ProjectService projects;
     private final SeriesService series;
+    private final MediaService media;
 
     public ArticleService(ArticleMapper articles, ArticleRevisionMapper revisions, ProjectService projects,
-                          SeriesService series, StudioArticleMapper studio) {
+                          SeriesService series, StudioArticleMapper studio, MediaService media) {
+        this.media = media;
         this.studio = studio;
         this.articles = articles;
         this.revisions = revisions;
@@ -119,12 +122,13 @@ public class ArticleService {
     public ArticleDetail detail(String id) {
         var article = articles.published(id);
         if (article == null) throw new ContentException(NOT_FOUND, "文章未发布或不存在。");
+        var sizes = media.imageSizes(article.body);
         var lead = article.project == null ? null : articles.projectLead(article.project);
         if (article.seriesId != null) {
             var nav = series.navigation(article.seriesId, id);
-            return new ArticleDetail(article, nav.previous(), nav.next(), lead, nav.series());
+            return new ArticleDetail(article, nav.previous(), nav.next(), lead, nav.series(), sizes);
         }
-        return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead, null);
+        return new ArticleDetail(article, articles.neighbor(article, false), articles.neighbor(article, true), lead, null, sizes);
     }
 
     public List<LinkSource> linkSources(List<String> ids) {

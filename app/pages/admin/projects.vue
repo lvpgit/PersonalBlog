@@ -115,7 +115,7 @@ function move(from: number | undefined, to: number) {
           <button :disabled="saving || index === filtered.length - 1" :aria-label="'下移 ' + project.name" title="下移" @click="move(index, index + 1)"><ChevronDown :size="17" /></button>
         </div>
         <div class="identity">
-          <img v-if="project.cover" :src="project.cover" loading="lazy" alt="">
+          <img v-if="project.cover" :src="thumbnailUrl(project.cover)" loading="lazy" alt="">
           <div>
             <h2 :id="'project-' + project.id">
               <template v-if="project.hidden">{{ project.name }}</template>

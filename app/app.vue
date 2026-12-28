@@ -9,7 +9,7 @@ useHead(() => {
   const suffix = route.path === '/' ? `${name} · ${headline}` : name
   return {
     titleTemplate: title => title ? `${title} · ${suffix}` : suffix,
-    link: [{ rel: 'icon', href: logo || '/stamp.svg' }],
+    link: [{ rel: 'icon', href: thumbnailUrl(logo) || '/stamp.svg' }],
   }
 })
 </script>

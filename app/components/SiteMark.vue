@@ -5,7 +5,7 @@ const { site } = usePortfolio()
 
 <template>
   <NuxtLink class="site-mark" to="/" :aria-label="site.name + '首页'">
-    <img :src="site.logo || (stamp ? '/stamp.svg' : '/mark.svg')" :class="{ custom: site.logo }" alt="" width="38" height="38">
+    <img :src="thumbnailUrl(site.logo) || (stamp ? '/stamp.svg' : '/mark.svg')" :class="{ custom: site.logo }" alt="" width="38" height="38">
     <span>{{ site.name }}</span>
   </NuxtLink>
 </template>

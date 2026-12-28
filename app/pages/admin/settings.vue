@@ -12,7 +12,7 @@ const lastLogin = new Date(account.lastLoginAt).toLocaleString('zh-CN', { hour12
 const changing = ref(false)
 const showingDevices = ref(false)
 const uploading = ref(false)
-const mark = computed(() => form.logo || '/stamp.svg')
+const mark = computed(() => thumbnailUrl(form.logo) || '/stamp.svg')
 
 function submit() {
   const { featuredId, ...info } = form

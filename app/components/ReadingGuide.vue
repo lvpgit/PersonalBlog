@@ -121,7 +121,8 @@ async function locate(jump: () => void) {
   jump()
 
   // 先定位，等配图和字体撑开正文后再校准。读者已经滚动时保留新位置。
-  const pending = [...article.querySelectorAll('img')].filter(img => !img.complete)
+  // 懒加载图片已预留宽高，等待视口外的图解码会让滚动锚定一直处于关闭状态。
+  const pending = [...article.querySelectorAll('img')].filter(img => !img.complete && img.loading !== 'lazy')
   const ready = typesetting?.()
   if (!ready && !pending.length && document.fonts.status === 'loaded') return
   const top = scrollY

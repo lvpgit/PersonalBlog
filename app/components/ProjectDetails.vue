@@ -109,7 +109,7 @@ watch(chapters, markChapter, { flush: 'post' })
             <p v-if="project.architecture">{{ project.architecture }}</p>
             <p v-else-if="project.searchDemo">保存笔记时，记录每个词出现在哪些文章里。搜索时，把各个词对应的编号列表取交集，再读正文。两条路径共用一套分词规则。</p>
             <button v-if="project.diagram" type="button" data-zoom aria-haspopup="dialog" @click="showDiagram = true">
-              <img :src="project.diagram" :alt="project.name + ' 系统架构图'" loading="lazy">
+              <img v-bind="responsiveImage(project.diagram)" :alt="project.name + ' 系统架构图'" loading="lazy">
               <span>放大查看</span>
             </button>
             <div v-else-if="project.searchDemo" class="diagram">

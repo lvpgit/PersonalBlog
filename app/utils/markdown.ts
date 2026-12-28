@@ -13,6 +13,8 @@ import json from 'highlight.js/lib/languages/json'
 import python from 'highlight.js/lib/languages/python'
 import css from 'highlight.js/lib/languages/css'
 import xml from 'highlight.js/lib/languages/xml'
+import type { ArticleDetail } from './notebook'
+import { responsiveImage, uploadPath } from './responsiveImage.js'
 
 const languages = { java, typescript, javascript, python, go, sql, bash, json, yaml, css, xml }
 for (const [name, language] of Object.entries(languages)) hljs.registerLanguage(name, language)
@@ -306,8 +308,6 @@ export function articleImages(body: string) {
   return body.includes('![') ? articleParts(body).images : []
 }
 
-const uploadPath = /^\/api\/media\/([a-f0-9-]{36}\.(?:jpg|png|gif))$/
-
 export interface ImageDestination {
   raw: string
   start: number
@@ -401,7 +401,10 @@ md.renderer.rules.heading_close = (tokens, index, options, _, renderer) => {
   return `<button type="button" class="section-copy" id="${anchor}" title="复制小节链接" aria-label="复制小节链接"></button>` + end
 }
 
-export function renderMarkdown(body: string, { sectionLinks = false } = {}) {
+export function renderMarkdown(body: string, { sectionLinks = false, imageSizes }: {
+  sectionLinks?: boolean
+  imageSizes?: ArticleDetail['imageSizes']
+} = {}) {
   const env = {}
   const tokens = md.parse(body, env)
   const headings: Chapter[] = []
@@ -413,9 +416,24 @@ export function renderMarkdown(body: string, { sectionLinks = false } = {}) {
   tokens.forEach((token, index) => {
     // 复用本次解析，忽略代码示例、外链图片及 Markdown 标记。
     if (token.type === 'inline' && token.children) {
-      if (!cover) {
-        const image = token.children.find(t => t.type === 'image' && uploadPath.test(t.attrGet('src') || ''))
-        if (image) cover = { src: image.attrGet('src')!, alt: image.content }
+      for (const image of token.children) {
+        if (image.type !== 'image') continue
+        const src = image.attrGet('src') || ''
+        if (!uploadPath.test(src)) continue
+        // 开篇配图优先显示，后面的图片交给浏览器在接近视口时加载。
+        if (cover || index > 7) image.attrSet('loading', 'lazy')
+        image.attrSet('decoding', 'async')
+        const size = imageSizes?.[src]
+        if (size) {
+          image.attrSet('width', String(size.width))
+          image.attrSet('height', String(size.height))
+        }
+        const { srcset, sizes } = responsiveImage(src, undefined, size?.width)
+        if (srcset && sizes) {
+          image.attrSet('sizes', sizes)
+          image.attrSet('srcset', srcset)
+        }
+        cover ??= { src, alt: image.content }
       }
       if (!excerpt && tokens[index - 1]?.type === 'paragraph_open') {
         const text = token.children.map(t => t.type === 'image' ? '' : t.type.endsWith('break') ? ' ' : t.content).join('')

@@ -44,6 +44,7 @@ export interface ArticleNavigation {
 
 export interface ArticleDetail extends Article, ArticleNavigation {
   projectLead: ArticleLink | null
+  imageSizes?: Record<string, { width: number, height: number }>
 }
 
 export interface ArticlePage {

@@ -1,8 +1,5 @@
 package io.github.lvpgit.blog.module.media.service;
 
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -11,23 +8,22 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-import javax.imageio.ImageIO;
-import javax.imageio.stream.FileImageInputStream;
-import javax.imageio.stream.ImageInputStream;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-
 import io.github.lvpgit.blog.common.exception.ContentException;
 import io.github.lvpgit.blog.module.media.ImageLinks;
+import io.github.lvpgit.blog.module.media.dto.ImageSize;
 import io.github.lvpgit.blog.module.media.dto.LibraryImage;
 import io.github.lvpgit.blog.module.media.mapper.ImageMapper;
 import org.apache.pdfbox.Loader;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ConcurrentLruCache;
 
 import static io.github.lvpgit.blog.module.media.ImageLinks.PREFIX;
 import static io.github.lvpgit.blog.common.exception.ContentException.Reason.INVALID;
@@ -39,6 +35,7 @@ public class MediaService {
     private static final Pattern IMAGE = Pattern.compile(ImageLinks.FILE);
     private final ImageMapper images;
     private final Path uploads;
+    private final ConcurrentLruCache<Path, Optional<ImageSize>> sizes = new ConcurrentLruCache<>(1024, ImageVariants::size);
 
     public MediaService(@Value("${blog.uploads}") Path uploads, ImageMapper images) {
         this.uploads = uploads;
@@ -46,8 +43,7 @@ public class MediaService {
     }
 
     public String upload(byte[] bytes, String originalName) throws IOException {
-        var image = preview(new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes)));
-        String url = store(bytes, image.extension());
+        String url = store(bytes, ImageVariants.extension(bytes));
         if (originalName != null && !originalName.isBlank()) {
             String name = originalName.replace('\\', '/');
             name = name.substring(name.lastIndexOf('/') + 1);
@@ -77,55 +73,27 @@ public class MediaService {
         return result;
     }
 
-    // 上传校验与图库共用一次首帧采样逻辑，原图保留动画和分辨率。
-    private record Preview(String extension, BufferedImage frame) {}
-
-    private Preview preview(ImageInputStream input) {
-        try (input) {
-            var readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) throw invalidImage();
-            var reader = readers.next();
-            try {
-                String extension = switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
-                    case "jpeg" -> ".jpg";
-                    case "png" -> ".png";
-                    case "gif" -> ".gif";
-                    default -> throw invalidImage();
-                };
-                reader.setInput(input, true, true);
-                int width = reader.getWidth(0);
-                int height = reader.getHeight(0);
-                int side = Math.max(width, height);
-                if (side > 32_768 || (long) width * height > 50_000_000) {
-                    throw new ContentException(INVALID, "图片最长边不能超过 32768 像素，总像素不能超过 5000 万。");
-                }
-                int step = Math.ceilDiv(side, 480);
-                var params = reader.getDefaultReadParam();
-                params.setSourceSubsampling(step, step, 0, 0);
-                return new Preview(extension, reader.read(0, params));
-            } finally {
-                reader.dispose();
+    // 已公开文章的排版只需要宽高。复用不可变原图的尺寸，访问权限仍由 read 逐次核对。
+    public Map<String, ImageSize> imageSizes(String body) {
+        if (!body.contains(PREFIX)) return Map.of();
+        var result = new HashMap<String, ImageSize>();
+        for (String url : ImageLinks.in(body)) {
+            String name = url.substring(PREFIX.length());
+            if (IMAGE.matcher(name).matches()) {
+                sizes.get(uploads.resolve(name)).ifPresent(size -> result.put(url, size));
             }
-        } catch (IOException | IllegalArgumentException error) {
-            throw invalidImage();
         }
+        return result;
     }
 
-    private ContentException invalidImage() {
-        return new ContentException(INVALID, "请选择可正常打开的 JPG、PNG 或 GIF 图片。");
+    public Path thumbnail(String name) throws IOException {
+        return ImageVariants.thumbnail(read(name, true));
     }
 
-    public byte[] thumbnail(String name) throws IOException {
-        var file = read(name, true);
-        Preview image;
-        try {
-            image = preview(new FileImageInputStream(file.toFile()));
-        } catch (ContentException error) {
-            throw new ContentException(NOT_FOUND, "图片不可用。");
-        }
-        var output = new ByteArrayOutputStream();
-        ImageIO.write(image.frame(), "png", output);
-        return output.toByteArray();
+    public Path read(String name, boolean author, Integer width) throws IOException {
+        Path original = read(name, author);
+        if (width == null || name.endsWith(".pdf")) return original;
+        return ImageVariants.resize(original, width);
     }
 
     public String uploadResume(byte[] bytes) throws IOException {

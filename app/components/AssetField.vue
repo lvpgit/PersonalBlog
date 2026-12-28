@@ -34,7 +34,7 @@ async function upload() {
 
 <template>
   <div class="asset">
-    <img v-if="!pdf && (url || fallback)" :src="url || fallback" width="68" height="68" :alt="fallback ? '当前站点标志' : '当前' + label">
+    <img v-if="!pdf && (url || fallback)" v-bind="responsiveImage(url || fallback, '68px')" width="68" height="68" :alt="fallback ? '当前站点标志' : '当前' + label">
     <div>
       <div class="buttons">
         <button type="button" class="secondary" :disabled="disabled || uploading" @click="input?.click()">

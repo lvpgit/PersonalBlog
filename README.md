@@ -127,6 +127,10 @@ ZIP 文件和解压后的图文总量各不超过 200 MB，最多 2,000 个图�
 - 点项目或专栏的文章数，直接查看关联文章。同一篇的草稿和发布稿在同一分组内只计一次。若只把草稿移到了另一组，原分组仍能查到发布稿。
 - [图片库](http://127.0.0.1:3000/admin/images)支持按用途和引用状态筛选，按上传时间、文件大小或引用数排序。打开图片后，用左右方向键按筛选顺序翻看，点引用位置可跳到相应内容。
 
+文章配图、头像和项目封面会按显示大小选图。正文里的后续配图在接近屏幕时加载，点「放大查看」可读原图。GIF 保留动画，导出的 Markdown 和图文包仍使用原图。
+
+缩放图和图库缩略图首次请求时生成，保存在上传目录的 `.variants-v1/` 中。这个子目录可以重新生成，备份时可跳过。原图和 PDF 需要保留。请让后端负责文件访问，以便隐藏项目或撤回文章后及时收回访问权限。
+
 ### 保存与恢复草稿
 
 填写标题并停笔 3 秒后，编辑器会自动保存草稿。未同步的修改暂存在当前浏览器，可从「文章管理 → 本机暂存」找回。同步成功后移除对应副本，退出登录时清空，超过 7 天的副本会在下次读取时清除。
@@ -198,7 +202,7 @@ compose.yaml       本机 MySQL 和 Redis 服务
 | [auth](backend/src/main/java/io/github/lvpgit/blog/module/auth) | 作者账号、登录设备、近期活动、会话、访问权限和登录限流 |
 | [article](backend/src/main/java/io/github/lvpgit/blog/module/article) | 文章、草稿、历史版本、搜索和专栏 |
 | [project](backend/src/main/java/io/github/lvpgit/blog/module/project) | 项目展示、排序、可见性和代表文章 |
-| [media](backend/src/main/java/io/github/lvpgit/blog/module/media) | 图片、PDF 简历、缩略图和文件访问权限 |
+| [media](backend/src/main/java/io/github/lvpgit/blog/module/media) | 图片、PDF 简历、按需缩放、缩略图和文件访问权限 |
 | [statistics](backend/src/main/java/io/github/lvpgit/blog/module/statistics) | 浏览量、下载量和访问趋势 |
 | [system](backend/src/main/java/io/github/lvpgit/blog/module/system) | 站点设置、个人资料、首页数据和 RSS 数据 |
 
