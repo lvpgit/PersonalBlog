@@ -171,7 +171,7 @@ function focus(target?: SourcePosition) {
   before.remove()
   field.scrollIntoView({ block: 'center' })
 }
-defineExpose({ sync, focus })
+defineExpose({ sync, focus, applyEdit })
 </script>
 
 <template>

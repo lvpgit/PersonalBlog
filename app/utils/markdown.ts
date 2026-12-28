@@ -108,11 +108,11 @@ md.renderer.rules.list_item_open = (tokens, index, options, env, renderer) => {
 md.renderer.rules.table_open = () => '<div class="table-scroll"><table>'
 md.renderer.rules.table_close = () => '</table></div>'
 
-export interface ArticleImage {
+export interface ArticleImage extends SourcePosition {
   src: string
   alt: string
-  line: number
   local: boolean
+  target?: ImageTarget
 }
 
 export interface SourcePosition {
@@ -125,7 +125,7 @@ export interface MarkdownLink extends SourcePosition {
   label: string
 }
 
-function sitePath(href: string, origin: string, siteOrigin: string) {
+export function sitePath(href: string, origin: string, siteOrigin: string) {
   const base = origin + '/articles/'
   if (!href || /^[?#]/.test(href) || !URL.canParse(href, base)) return
   const url = new URL(href, base)
@@ -179,6 +179,18 @@ function inlineStart(row: string, marker: string, from: number) {
   return -1
 }
 
+// 只在检查副本中补上本机路径缺少的尖括号，仍由 Markdown 解析器排除代码、转义和普通链接。
+const bareImage = /(!\[[^\]\n]*\]\([ \t]*)(?=\S)((?:[^()"<>\n]|\([^()\n]*\))+?)(?<![ \t])(?=(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\))/g
+
+function imageSource(body: string) {
+  return body.replace(bareImage, (full, lead: string, path: string) => {
+    if (!/[ \t]/.test(path)) return full
+    const local = /^(?:file:|[a-z]:[\\/]|\.{1,2}[\\/])/i.test(path)
+    if (!local && !/^(?!\/)[^:]+\.(?:jpe?g|png|gif|webp|svg|avif)(?:[?#].*)?$/i.test(path)) return full
+    return lead + '<' + path + '>'
+  }).replace(/(\]\(\s*<?|\]:\s*<?)file:(?=[\\/])/gi, '$1local-file:')
+}
+
 export function articleParts(body: string) {
   const images: ArticleImage[] = []
   const diagrams: Expression[] = []
@@ -188,8 +200,7 @@ export function articleParts(body: string) {
   if (!/\[|<https?:|\$|`{3}|~{3}/i.test(body)) return parts
 
   const rows = body.split(/\r\n?|\n/)
-  // file: 会被渲染器当作普通文本，仅在检查用的副本中标记它，保留引用式图片和代码块的解析规则。
-  const source = body.replace(/(\]\(\s*<?|\]:\s*<?)file:(?=[\\/])/gi, '$1local-file:')
+  const source = imageSource(body)
   let line = 1
   let column = 0
 
@@ -293,12 +304,6 @@ export function articleParts(body: string) {
         formulas.push(formula)
       }
       if (child.type === 'image') add(child.attrGet('src') ?? '', child.content)
-      if (child.type === 'text' && child.content.includes('![')) {
-        // 未用尖括号包裹、带空格的本机路径会被解析成普通文字。
-        for (const match of child.content.matchAll(/!\[([^\]\n]*)\]\(\s*<?((?:local-file:|[a-z]:[\\/]|\.{1,2}[\\/])[^)>\n]+)>?\s*\)/gi)) {
-          add(match[2]!, match[1]!)
-        }
-      }
     }
   }
   return parts
@@ -306,6 +311,94 @@ export function articleParts(body: string) {
 
 export function articleImages(body: string) {
   return body.includes('![') ? articleParts(body).images : []
+}
+
+export interface ImageTarget {
+  from: number
+  to: number
+  referenceTitle?: string
+}
+
+// 只在检查发现问题时定位。给解析副本中的每个图片起点编号，区分同一行的重名图片、代码和引用。
+export function locateImages(body: string, images: ArticleImage[]) {
+  const marked = body.replace(/!\[/g, (full, at) => {
+    let start = at
+    while (body[start - 1] === '\\') start--
+    return (at - start) % 2 ? full : '\uE000' + at + '\uE001!['
+  })
+  const env = {}
+  const tokens = md.parse(imageSource(marked), env)
+  const state = new md.inline.State(body, md, env, [])
+  let index = 0
+  let last = 0
+  let line = 1
+
+  function locate(at: number, src: string, title = '') {
+    const image = images[index++]
+    if (!image || !Number.isInteger(at) || image.src !== src.replace(/^local-file:/, 'file:')) return
+    line += body.slice(last, at).split(/\r\n?|\n/).length - 1
+    last = at
+    image.line = line
+    const row = body.lastIndexOf('\n', at) + 1
+    const suffix = md.helpers.parseLinkLabel(state, at + 1, false) + 1
+    if (!suffix) return
+    state.pos = at
+    md.inline.skipToken(state)
+    if (body[suffix] === '(') {
+      // 保留尖括号、空白、可选标题及外层链接。空地址在右括号前插入。
+      const space = /^[ \t]*(?:\r?\n[ \t>]*)?/.exec(body.slice(suffix + 1))![0]
+      const start = suffix + 1 + space.length
+      const from = body[start] === '<' ? start + 1 : start
+      const dest = md.helpers.parseLinkDestination(body, start, body.length)
+      if (!dest.ok && body[from] !== ')') return
+      let to = dest.ok ? dest.pos - (from - start) : from
+      // 未加尖括号的文件名可能同时包含空格和括号，例如「截图 (1).png」。
+      if (from === start && state.pos <= suffix) {
+        const raw = body.slice(at).matchAll(bareImage).next().value
+        if (raw?.index === 0) to = from + raw[2]!.length
+      }
+      image.target = { from, to }
+    } else {
+      // 引用定义还可能属于其他图片或普通链接，仅将选中这处转成行内图片。
+      if (state.pos < suffix) return
+      image.target = { from: suffix, to: state.pos, referenceTitle: title }
+    }
+    const { from, to } = image.target
+    image.range = state.pos > suffix ? [at - row, state.pos - row] : [from - row, to - row]
+  }
+
+  for (const token of tokens) {
+    const children = token.children ?? []
+    for (const [i, child] of children.entries()) {
+      if (child.type === 'image') {
+        const marker = /\uE000(\d+)\uE001$/.exec(children[i - 1]?.content ?? '')
+        locate(Number(marker?.[1]), child.attrGet('src') ?? '', child.attrGet('title') ?? '')
+      }
+    }
+  }
+  // 只更新独用的定义。不同定义可能指向同一张图，按原文位置而非图片地址区分。
+  if (!images.some(image => image.target?.referenceTitle !== undefined)) return
+  const refs = articleParts(body.replace(/\]:[ \t]*(?:\r?\n[ \t>]*)?<?/g, markDestination))
+  const single = new Map<string, ArticleImage | undefined>()
+  refs.images.forEach(({ src }, i) => single.set(src, single.has(src) ? undefined : images[i]))
+  for (const { href } of refs.links) single.delete(href)
+  for (const [src, only] of single) {
+    if (only?.target?.referenceTitle === undefined) continue
+    const location = markedDestination(body, src)
+    if (location && md.normalizeLink(location.src) === only.src) only.target = { from: location.start, to: location.end }
+  }
+}
+
+export function imagePath(src: string) {
+  return src.startsWith('data:') ? '内嵌图片' : md.normalizeLinkText(src.split(/[?#]/)[0]!)
+}
+
+export function imageEdit({ from, to, referenceTitle }: ImageTarget, url: string) {
+  const title = referenceTitle ? ' "' + referenceTitle.replace(/[\\"]/g, '\\$&').replaceAll('&', '&amp;') + '"' : ''
+  const inline = referenceTitle === undefined
+  const insert = inline ? url : '(' + url + title + ')'
+  const start = inline ? from : from + 1
+  return { from, to, insert, start, end: start + url.length }
 }
 
 export interface ImageDestination {
@@ -316,23 +409,30 @@ export interface ImageDestination {
   line: number
 }
 
+// 给地址加上原文起点，避免中文域名和转义字符被解析器规范化后错位。
+function markDestination(lead: string, offset: number) {
+  return lead + '/.archive/' + (offset + lead.length) + '/'
+}
+
+function markedDestination(body: string, src: string) {
+  const marker = /^\/\.archive\/(\d+)\//.exec(src)
+  if (!marker) return
+  const start = Number(marker[1])
+  const angle = body[start - 1] === '<'
+  const target = md.helpers.parseLinkDestination(body, angle ? start - 1 : start, body.length)
+  if (!target.ok) return
+  const end = angle ? target.pos - 1 : target.pos
+  return { start, end, src: target.str, raw: body.slice(start, end) }
+}
+
 // 在解析副本中标记原文位置，只读取实际渲染的配图。普通链接、代码和未使用的引用定义不参与改写。
 export function imageDestinations(body: string) {
   if (!body.includes('![')) return []
-  // 给行内地址和引用定义加上起点，避免中文域名和转义字符被解析器规范化后错位。
-  const marked = body.replace(/\][(:][ \t]*(?:\r?\n[ \t>]*)?<?/g,
-    (lead, offset) => lead + '/.archive/' + (offset + lead.length) + '/')
+  const marked = body.replace(/\][(:][ \t]*(?:\r?\n[ \t>]*)?<?/g, markDestination)
   const locations = new Map<number, ImageDestination>()
   for (const { src, line } of articleImages(marked)) {
-    const marker = /^\/\.archive\/(\d+)\//.exec(src)
-    if (!marker) continue
-    const start = Number(marker[1])
-    if (locations.has(start)) continue
-    const angle = body[start - 1] === '<'
-    const target = md.helpers.parseLinkDestination(body, angle ? start - 1 : start, body.length)
-    if (!target.ok) continue
-    const end = angle ? target.pos - 1 : target.pos
-    locations.set(start, { start, end, src: target.str, raw: body.slice(start, end), line })
+    const location = markedDestination(body, src)
+    if (location && !locations.has(location.start)) locations.set(location.start, { ...location, line })
   }
   return [...locations.values()].sort((a, b) => a.start - b.start)
 }

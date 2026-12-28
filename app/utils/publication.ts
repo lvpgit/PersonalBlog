@@ -1,9 +1,16 @@
-import { articleParts, katexOptions, mermaidOptions, internalLinks, type ArticleImage, type Expression, type MarkdownLink, type SourcePosition } from './markdown'
+import {
+  articleParts, imagePath, internalLinks, katexOptions, locateImages, mermaidOptions, sitePath,
+  type ArticleImage, type Expression, type ImageTarget, type MarkdownLink, type SourcePosition,
+} from './markdown'
+import { uploadPath } from './responsiveImage.js'
 import { linkIssue, linkStates, type LinkLookup } from './references'
 
 interface Problem extends SourcePosition {
   label: string
   issue: string
+  target?: ImageTarget
+  src?: string
+  path?: string
 }
 
 interface CheckGroup {
@@ -28,24 +35,36 @@ function inspectImage(src: string) {
   })
 }
 
-async function checkImages(images: ArticleImage[]): Promise<CheckGroup> {
+async function checkImages(body: string, images: ArticleImage[], site: string, lookup: LinkLookup) {
+  const uploads = new Map<string, string>()
+  for (const { src, local } of images) {
+    if (!src || local || !src.includes('/api/media/')) continue
+    const path = sitePath(src, location.origin, site)
+    if (path && uploadPath.test(path)) uploads.set(src, path)
+  }
+  const states = await linkStates([...uploads.values()].map(path => ({ path })), lookup)
   const requests = new Map<string, Promise<string>>()
-  const checks = await Promise.all(images.map(async ({ src, local }) => {
+  const checks = await Promise.all(images.map(({ src, local }) => {
     if (!src) return '缺少图片地址'
     if (local) return '本机或相对路径'
+    const path = uploads.get(src)
+    if (path && states[path] === 'trash') return '已在回收站'
+    if (path && states[path] === 'missing') return '原图不存在'
     if (!requests.has(src)) requests.set(src, inspectImage(src))
     return requests.get(src)!
   }))
+  if (checks.some(Boolean)) locateImages(body, images)
   const problems: Problem[] = []
-  images.forEach(({ line, alt, src }, i) => {
+  images.forEach(({ line, range, target, alt, src }, i) => {
     const issue = checks[i]
     if (!issue) return
-    const label = alt || (src.startsWith('data:') ? '内嵌图片' : src.split(/[?#]/)[0]) || '未命名图片'
-    problems.push({ line, label, issue })
+    const path = imagePath(src)
+    problems.push({ line, range, label: alt || path || '未命名图片', issue, target, src, path })
   })
+  const blocked = Object.values(states).some(state => state !== 'ready')
   return {
-    title: '正文图片', problems, passed: images.length ? images.length + ' 张均已加载' : '未使用图片',
-    hint: images.some(image => image.local) ? '本机图片请先上传，再替换路径。' : '请确认地址或稍后重试。',
+    title: '正文图片', problems, blocked, passed: images.length ? images.length + ' 张均已加载' : '未使用图片',
+    hint: blocked ? '站内原图缺失或已回收，请先更换图片或从图片库恢复。' : '点击问题可定位到正文。替换只修改选中的这一处。',
   }
 }
 
@@ -120,17 +139,17 @@ async function checkExpressions(
   return { title, problems, passed: items.length + ' 处语法正确' }
 }
 
-export async function checkPublication(body: string, siteOrigin: string, lookup: LinkLookup) {
+export async function checkPublication(body: string, siteOrigin: string, linksLookup: LinkLookup, imagesLookup: LinkLookup) {
   const { images, diagrams, formulas, links } = articleParts(body)
   const [pictures, references, chart, math] = await Promise.all([
-    checkImages(images),
-    checkLinks(links, siteOrigin, lookup),
+    checkImages(body, images, siteOrigin, imagesLookup),
+    checkLinks(links, siteOrigin, linksLookup),
     checkExpressions(diagrams, 'Mermaid 图表', diagramChecker),
     checkExpressions(formulas, '数学公式', formulaChecker),
   ])
   const groups = [pictures, references, chart, math].filter(group => group !== undefined)
   const syntaxIssues = !!(chart?.problems.length || math?.problems.length)
-  return { groups, syntaxIssues, hasProblems: groups.some(group => group.problems.length > 0) }
+  return { groups, pictures, syntaxIssues, hasProblems: groups.some(group => group.problems.length > 0) }
 }
 
 export type PublicationReport = Awaited<ReturnType<typeof checkPublication>>

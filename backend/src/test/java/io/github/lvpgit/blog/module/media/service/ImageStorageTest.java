@@ -153,6 +153,22 @@ class ImageStorageTest {
     }
 
     @Test
+    void publicationCheckDistinguishesTrashedAndMissingFilesWithoutChangingThem() throws Exception {
+        var url = catalog.upload(picture(5), "draft.png").url();
+        var name = url.substring(PREFIX.length());
+        var unknown = PREFIX + UUID.randomUUID() + ".png";
+        var paths = List.of(url, unknown, url);
+        assertThat(catalog.check(paths)).hasSize(2).containsEntry(url, "ready").containsEntry(unknown, "missing");
+        catalog.manage(name, TRASH, 0);
+        assertThat(media.read(name, true)).isRegularFile();
+        assertThat(catalog.check(paths)).containsEntry(url, "trash");
+        catalog.manage(name, RESTORE, 1);
+        assertThat(catalog.check(paths)).containsEntry(url, "ready");
+        Files.delete(folder.resolve(name));
+        assertThat(catalog.check(paths)).containsEntry(url, "missing");
+    }
+
+    @Test
     void rolledBackUploadLeavesNoFileOrMetadata() throws Exception {
         var bytes = picture(4);
         var url = transaction.execute(status -> {

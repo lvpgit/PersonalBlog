@@ -1,4 +1,4 @@
-import { randomFillSync } from 'node:crypto'
+import { randomFillSync, randomUUID } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
 import type { StudioPage } from '../app/utils/notebook'
 
@@ -6,6 +6,26 @@ import type { StudioPage } from '../app/utils/notebook'
 export function testGif() {
   const bytes = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
   return randomFillSync(bytes, 13, 6)
+}
+
+export async function uploadTestImage(page: Page) {
+  const images = '/api/admin/images'
+  const headers = { 'X-CSRF-TOKEN': (await (await page.request.get('/api/session')).json()).csrfToken }
+  const name = '图-' + randomUUID().slice(0, 8) + '.gif'
+  const file = { name, mimeType: 'image/gif', buffer: testGif() }
+  const response = await page.request.post(images, { headers, multipart: { file }, failOnStatusCode: true })
+  const { url, reused, visible } = await response.json()
+  expect([reused, visible]).toEqual([false, false])
+  const path = url.replace('/api/media/', images + '/')
+  return { file, headers, url, actions: path + '/actions', thumb: path + '/thumbnail' }
+}
+
+export async function pickImage(page: Page, name: string) {
+  const picker = page.getByRole('dialog', { name: '从图库选择' })
+  await picker.getByLabel('搜索图片').fill(name)
+  await picker.getByRole('button').filter({ hasText: name }).click()
+  await page.getByRole('dialog', { name: '图片详情' }).getByRole('button', { name: '使用此图' }).click()
+  await expect(page.getByRole('dialog', { name: '图片详情' })).not.toBeVisible()
 }
 
 export async function checkWidth(page: Page) {

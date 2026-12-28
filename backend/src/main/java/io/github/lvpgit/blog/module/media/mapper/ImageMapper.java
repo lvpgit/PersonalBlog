@@ -27,12 +27,15 @@ public interface ImageMapper {
     @Select("SELECT " + COLUMNS + " FROM image_upload WHERE sha256 = #{sha256} AND NOT purging ORDER BY trashed_at IS NOT NULL, url FOR UPDATE")
     List<Upload> duplicates(String sha256);
 
-    @Select("<script>SELECT " + COLUMNS + """
+    String BY_URL = "SELECT " + COLUMNS + """
              FROM image_upload WHERE url IN
             <foreach collection="urls" item="url" open="(" separator="," close=")">#{url}</foreach>
-            ORDER BY url FOR UPDATE
-            </script>
-            """)
+            """;
+
+    @Select("<script>" + BY_URL + "</script>")
+    List<Upload> find(List<String> urls);
+
+    @Select("<script>" + BY_URL + " ORDER BY url FOR UPDATE</script>")
     List<Upload> lock(List<String> urls);
 
     @Update("UPDATE image_upload SET trashed_at = #{time}, version = version + 1 WHERE url = #{url}")

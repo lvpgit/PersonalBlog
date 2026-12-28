@@ -2,6 +2,7 @@ package io.github.lvpgit.blog.module.media.controller;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import io.github.lvpgit.blog.module.media.ImageLinks;
 import io.github.lvpgit.blog.module.media.dto.ImageCache;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -37,6 +39,14 @@ public class MediaController {
 
     record Upload(String url) {}
     record Change(@NotNull ImageCatalog.Action action, @NotNull @PositiveOrZero Long version) {}
+
+    record ImageCheck(@NotNull @Size(min = 1, max = 100)
+                      List<@NotNull @Pattern(regexp = ImageLinks.PREFIX + ImageLinks.FILE) String> paths) {}
+
+    @PostMapping("/api/admin/images/check")
+    Map<String, String> check(@Valid @RequestBody ImageCheck request) {
+        return catalog.check(request.paths());
+    }
 
     @GetMapping("/api/admin/images")
     List<LibraryImage> images(@RequestParam(defaultValue = "false") boolean includeTrash) throws IOException {

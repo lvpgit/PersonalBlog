@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, removeTestArticle, signIn, testGif } from './studio'
+import { checkWidth, removeTestArticle, signIn, uploadTestImage } from './studio'
 
 const images = '/api/admin/images'
 const cache = images + '/cache'
@@ -13,17 +12,6 @@ test.beforeEach(async ({ page }) => {
   await signIn(page)
 })
 
-async function upload(page: Page) {
-  const headers = { 'X-CSRF-TOKEN': (await (await page.request.get('/api/session')).json()).csrfToken }
-  const name = '图-' + randomUUID().slice(0, 8) + '.gif'
-  const file = { name, mimeType: 'image/gif', buffer: testGif() }
-  const response = await page.request.post(images, { headers, multipart: { file }, failOnStatusCode: true })
-  const { url, reused, visible } = await response.json()
-  expect([reused, visible]).toEqual([false, false])
-  const path = url.replace('/api/media/', images + '/')
-  return { file, headers, url, actions: path + '/actions', thumb: path + '/thumbnail' }
-}
-
 async function confirm(page: Page, action: string) {
   await button(page, action).click()
   const prompt = page.getByRole('dialog', { name: action + '？' })
@@ -33,7 +21,7 @@ async function confirm(page: Page, action: string) {
 }
 
 test('重复上传沿用已有地址、原名与公开范围，写操作不能绕过权限或引用保护', async ({ page, request }) => {
-  const { file, headers, url, actions } = await upload(page)
+  const { file, headers, url, actions } = await uploadTestImage(page)
   const data = { action: 'TRASH', version: 0 }
   expect((await request.get(cache)).status()).toBe(401)
   expect((await request.get(images + '?includeTrash=true')).status()).toBe(401)
@@ -77,7 +65,7 @@ test('重复上传沿用已有地址、原名与公开范围，写操作不能�
 })
 
 test('手机端回收与恢复保留原图，选图器排除回收站，删除需要单独确认', async ({ page, request }) => {
-  const { file, url, actions, headers, thumb } = await upload(page)
+  const { file, url, actions, headers, thumb } = await uploadTestImage(page)
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/admin/images')
   const storage = page.getByRole('region', { name: '图片存储' })
@@ -133,7 +121,7 @@ test('手机端回收与恢复保留原图，选图器排除回收站，删除�
 })
 
 test('本机未同步的暂存稿也会阻止误删', async ({ page, context }) => {
-  const { file, url } = await upload(page)
+  const { file, url } = await uploadTestImage(page)
   const writer = await context.newPage()
   await writer.goto('/admin/write/new')
   await writer.getByLabel('正文', { exact: true }).fill('![](' + url + ')')
@@ -150,7 +138,7 @@ test('本机未同步的暂存稿也会阻止误删', async ({ page, context }) 
 })
 
 test('清理后能按需重建缩略图，原文件和访问权限不变', async ({ page, request }) => {
-  const { url, thumb, file } = await upload(page)
+  const { url, thumb, file } = await uploadTestImage(page)
   await page.goto('/admin/images')
   await page.getByLabel('搜索图片').fill(file.name)
   await expect(tile(page, file.name).locator('img')).toHaveJSProperty('naturalWidth', 1)

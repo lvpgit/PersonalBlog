@@ -13,8 +13,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import io.github.lvpgit.blog.common.exception.ContentException;
@@ -149,6 +151,18 @@ public class ImageCatalog implements ApplicationRunner {
         }
         result.sort(Comparator.comparingLong(LibraryImage::uploadedAt).reversed().thenComparing(LibraryImage::url));
         return result;
+    }
+
+    // 作者能预览回收站里的原图，能打开图片不代表可以把它写进文章。
+    public Map<String, String> check(List<String> paths) {
+        var states = new HashMap<String, String>();
+        paths.forEach(path -> states.put(path, "missing"));
+        for (var image : images.find(paths)) {
+            if (!image.purging() && Files.isRegularFile(original(image.url()), NOFOLLOW_LINKS)) {
+                states.put(image.url(), image.trashedAt() == null ? "ready" : "trash");
+            }
+        }
+        return states;
     }
 
     public void manage(String name, Action action, long version) throws IOException {

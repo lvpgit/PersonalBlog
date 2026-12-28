@@ -5,7 +5,7 @@ import {
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
 import type { LocalDraft } from '~/utils/localDrafts'
-import { locateReference, type SourcePosition } from '~/utils/markdown'
+import { imageEdit, locateReference, type ImageTarget, type SourcePosition } from '~/utils/markdown'
 import { noteTags } from '~/utils/markdownFile'
 import { checkPublication, type PublicationReport } from '~/utils/publication'
 import type { Article, Entry } from '~/utils/notebook'
@@ -73,7 +73,9 @@ const autoSaved = ref(false)
 const modes = [['write', '编辑', PenLine], ['split', '分屏', Columns2], ['preview', '预览', Eye]] as const
 const mode = ref<typeof modes[number][0]>('write')
 const linked = ref(true)
-const editor = ref<{ sync: () => void, focus: (target?: SourcePosition) => void }>()
+const editor = ref<{
+  sync: () => void, focus: (target?: SourcePosition) => void, applyEdit: (edit: ReturnType<typeof imageEdit>) => void
+}>()
 const titleInput = ref<HTMLTextAreaElement>()
 const summaryInput = ref<HTMLTextAreaElement>()
 const paper = ref<HTMLElement>()
@@ -177,7 +179,8 @@ watch(locked, value => {
   if (value) {
     closeSettings()
     exporting.value = visiting.value = comparing.value = showHistory.value = cancelling.value = false
-    report.value = undefined
+    report.value = originalBody.value = undefined
+    repairs.length = 0
   }
 })
 watch([form, busy, dialogOpen, locked, offline, conflict, retry], (_, __, onCleanup) => {
@@ -203,6 +206,16 @@ function recover(copy: LocalDraft) {
   mode.value = 'write'
 }
 
+function checkBody(body: string) {
+  return checkPublication(body, siteOrigin,
+    paths => send('admin/links/check', { paths }, 'POST'),
+    paths => send('admin/images/check', { paths }, 'POST'))
+}
+
+// 表单同步本机暂存。弹窗关闭前保留文本框中的原文，以便逐次写入浏览器撤销记录。
+const originalBody = ref<string>()
+const repairs: ReturnType<typeof imageEdit>[] = []
+
 async function inspect(intent: 'check' | 'publish' | 'schedule') {
   if (intent !== 'check' && conflict.value) {
     comparing.value = true
@@ -213,8 +226,7 @@ async function inspect(intent: 'check' | 'publish' | 'schedule') {
   error.value = ''
   let result: PublicationReport
   try {
-    result = await checkPublication(current.body, siteOrigin,
-      paths => send('admin/links/check', { paths }, 'POST'))
+    result = await checkBody(current.body)
   } catch {
     error.value = '发布检查未完成，请稍后重试。仍可保存草稿。'
     return
@@ -231,8 +243,45 @@ async function inspect(intent: 'check' | 'publish' | 'schedule') {
   report.value = result
 }
 
-function editIssue(field: 'title' | 'body' | 'summary', target?: SourcePosition) {
+// 用最新的检查结果继续修下一张。复查失败保留原稿与已选的发布时间。
+async function recheck(target?: ImageTarget, url?: string) {
+  const before = report.value
+  const edit = target && url ? imageEdit(target, url) : undefined
+  const body = form.body
+  const next = edit ? body.slice(0, edit.from) + edit.insert + body.slice(edit.to) : body
+  const result = await checkBody(next)
+  if (!before || report.value !== before) return
+  if (edit) {
+    const problem = result.pictures.problems.find(item => item.src === url)
+    if (problem) return '所选图片' + problem.issue + '，请换一张或稍后重试。'
+    originalBody.value ??= body
+    repairs.push(edit)
+    form.body = next
+  }
+  report.value = result
+  if (edit) {
+    await nextTick()
+    await persist()
+  }
+}
+
+async function closeReview() {
   report.value = undefined
+  if (!repairs.length) return
+  // 关闭模态框后编辑器才能获得焦点。按修改顺序写回，让每次替换都能用 Ctrl+Z 撤销。
+  mode.value = 'write'
+  await nextTick()
+  for (const edit of repairs.splice(0)) editor.value?.applyEdit(edit)
+  originalBody.value = undefined
+}
+
+async function publishChecked(time?: number) {
+  await closeReview()
+  await submit({ publish: time === undefined, scheduledAt: time })
+}
+
+async function editIssue(field: 'title' | 'body' | 'summary', target?: SourcePosition) {
+  await closeReview()
   mode.value = 'write'
   focused.value = false
   if (field === 'summary') openSettings()
@@ -493,7 +542,8 @@ onUnmounted(() => {
     </div>
 
     <div class="workbench" :class="mode">
-      <MarkdownEditor ref="editor" v-model="form.body" v-model:uploading="uploading" v-model:dialog="editorDialog"
+      <MarkdownEditor ref="editor" :model-value="originalBody ?? form.body" @update:model-value="form.body = $event"
+        v-model:uploading="uploading" v-model:dialog="editorDialog"
         :mode="mode" @scroll="scrollPreview" @error="error = $event">
         <template #modes>
           <div class="modes" role="group" aria-label="写作视图">
@@ -590,7 +640,7 @@ onUnmounted(() => {
     <LazyVisitorPreview v-if="visiting" :draft="{ article }" @close="visiting = false" />
     <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
       :scheduling="scheduling" :scheduled-at="scheduledAt" :offline="offline"
-      @close="report = undefined" @edit="editIssue" @publish="time => submit({ publish: time === undefined, scheduledAt: time })" />
+      :recheck="recheck" @close="closeReview" @edit="editIssue" @publish="publishChecked" />
     <ConfirmAction v-if="cancelling" action="取消定时" :name="form.title" :busy="saving"
       @cancel="cancelling = false" @confirm="cancelSchedule">
       将保留草稿，不再按原定时间发布。

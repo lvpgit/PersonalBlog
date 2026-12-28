@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
-import { checkWidth, removeTestArticle, signIn, testGif } from './studio'
+import { checkWidth, pickImage, removeTestArticle, signIn, testGif } from './studio'
 
 const details = (page: Page) => page.getByRole('dialog', { name: '图片详情' })
 
@@ -17,14 +17,6 @@ async function upload(page: Page) {
   await expect(page.getByText('图片已上传，当前仅自己可见。')).toBeVisible()
   const files = await (await page.request.get('/api/admin/images')).json()
   return files.find((file: { name: string }) => file.name === name) as { url: string, name: string }
-}
-
-async function pick(page: Page, name: string) {
-  const picker = page.getByRole('dialog', { name: '从图库选择' })
-  await picker.getByLabel('搜索图片').fill(name)
-  await picker.getByRole('button').filter({ hasText: name }).click()
-  await details(page).getByRole('button', { name: '使用此图' }).click()
-  await expect(details(page)).not.toBeVisible()
 }
 
 async function headers(page: Page) {
@@ -76,7 +68,7 @@ test('reusing an image keeps the editor selection, public access follows the cur
   await expect(body).toBeFocused()
   expect(await body.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([3, 7])
   await gallery.click()
-  await pick(page, name)
+  await pickImage(page, name)
   await expect(body).toHaveValue('前文\n![架构说明](' + url + ')\n后文')
   await expect(body).toBeFocused()
   await body.press('Control+z')
@@ -140,12 +132,12 @@ test('phone picker reuses the same file in profile, site and project without sav
   await checkWidth(page)
   await page.goto('/admin/profile')
   await page.getByRole('button', { name: '从图库选择头像' }).click()
-  await pick(page, name)
+  await pickImage(page, name)
   await expect(page.getByRole('img', { name: '当前头像' })).toHaveAttribute('src', url)
   await page.getByRole('button', { name: '移除头像' }).click()
   await page.goto('/admin/settings')
   await page.getByRole('button', { name: '从图库选择标志' }).click()
-  await pick(page, name)
+  await pickImage(page, name)
   await expect(page.getByRole('img', { name: '当前站点标志' })).toHaveAttribute('src', url)
   await page.getByRole('button', { name: '恢复默认' }).click()
   await page.goto('/admin/projects?edit=needle')
@@ -153,7 +145,7 @@ test('phone picker reuses the same file in profile, site and project without sav
   await project.getByText('项目详情与图片').click()
   for (const label of ['项目封面', '架构图']) {
     await project.getByRole('button', { name: '从图库选择' + label }).click()
-    await pick(page, name)
+    await pickImage(page, name)
     await expect(project.getByRole('img', { name: '当前' + label })).toHaveAttribute('src', url)
   }
   await checkWidth(page)
