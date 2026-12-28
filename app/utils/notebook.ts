@@ -88,6 +88,7 @@ export interface Entry<T = Article> {
   published?: T
   draft?: T
   seriesPosition?: number
+  publishedVersion?: number
   changedAt: number
 }
 

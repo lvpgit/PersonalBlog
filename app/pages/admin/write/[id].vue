@@ -5,7 +5,7 @@ import {
 } from '@lucide/vue'
 import type { FetchError } from 'ofetch'
 import type { LocalDraft } from '~/utils/localDrafts'
-import { imageEdit, locateReference, type ImageTarget, type SourcePosition } from '~/utils/markdown'
+import { imageEdit, locatePublishedImage, locateReference, type ImageTarget, type SourcePosition } from '~/utils/markdown'
 import { noteTags } from '~/utils/markdownFile'
 import { checkPublication, type PublicationReport } from '~/utils/publication'
 import type { Article, Entry } from '~/utils/notebook'
@@ -32,9 +32,13 @@ function readEntry(articleId: string) {
 const entry = ref(id === 'new' ? undefined : await readEntry(id))
 const linkTarget = typeof route.query.ref === 'string' && /^(articles|projects|series)\/[a-z0-9-]{1,64}$/.test(route.query.ref)
   ? route.query.ref : ''
-const returnTo = linkTarget ? '/admin/links' + (route.query.back === '1' ? '?target=' + linkTarget : '') : '/admin'
-const returnLabel = linkTarget ? '站内链接' : '文章管理'
-const linkNotice = ref('')
+const picture = Number(route.query.picture)
+const fromPictures = Number.isSafeInteger(picture) && picture > 0
+const returnTo = fromPictures ? '/admin/images?view=check'
+  : linkTarget ? '/admin/links' + (route.query.back === '1' ? '?target=' + linkTarget : '') : '/admin'
+const returnLabel = fromPictures ? '配图检查' : linkTarget ? '站内链接' : '文章管理'
+const sourceNotice = ref('')
+const pictureStart = ref<number>()
 // 本机暂存的原文可能已经删除，此时只允许恢复为新稿。
 const isNew = id === 'new' || (!entry.value && route.hash.startsWith('#local-'))
 const version = ref(entry.value?.changedAt)
@@ -171,7 +175,8 @@ const previewPost = computed<Article | undefined>(last => mode.value === 'write'
 useHead(() => ({ title: entry.value ? '编辑文章' : '写文章' }))
 
 watch(form, () => {
-  linkNotice.value = ''
+  sourceNotice.value = ''
+  pictureStart.value = undefined
   error.value = ''
   retry.value = false
 })
@@ -444,11 +449,23 @@ function keydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  if (linkTarget && entry.value) {
+  if (fromPictures && entry.value) {
+    const { published, publishedVersion } = entry.value
+    if (!published || published.withdrawn || publishedVersion !== Number(route.query.rev)) {
+      sourceNotice.value = '发布稿已变化，请返回配图检查重新核对。'
+    } else {
+      const target = locatePublishedImage(form.body, published.body, picture)
+      if (target) {
+        editIssue('body', target)
+        pictureStart.value = target.target?.from
+        sourceNotice.value = '已定位到' + (entry.value.draft ? '草稿' : '正文') + '第 ' + target.line + ' 行的配图。'
+      } else sourceNotice.value = '当前草稿中无法确认这张配图的位置，已保留草稿，请核对后再编辑。'
+    }
+  } else if (linkTarget && entry.value) {
     const published = entry.value.published
     const target = published && locateReference(form.body, published.body, '/' + linkTarget, Number(route.query.at), location.origin, siteOrigin)
     if (target) editIssue('body', target)
-    else linkNotice.value = '当前稿件中找不到这处原始链接，请核对后再编辑。'
+    else sourceNotice.value = '当前稿件中找不到这处原始链接，请核对后再编辑。'
   }
   compact.addEventListener('change', singlePane)
   window.addEventListener('keydown', keydown)
@@ -512,8 +529,11 @@ onUnmounted(() => {
         <template v-if="hidden"><LockKeyhole :size="14" />发布后仅自己可见，项目公开时一并展示。</template>
         <template v-else>发布后所有访客可见</template>
       </p>
-      <div v-if="linkNotice" class="sync-note" role="status">
-        <span>{{ linkNotice }}</span><button @click="linkNotice = ''">知道了</button>
+      <div v-if="sourceNotice" class="sync-note" :class="{ located: pictureStart !== undefined }" role="status">
+        <span>{{ sourceNotice }}</span>
+        <button v-if="pictureStart !== undefined" :disabled="busy" @click="inspect('check')">检查并替换</button>
+        <button v-if="pictureStart !== undefined" class="dismiss" aria-label="关闭定位提示" @click="sourceNotice = ''; pictureStart = undefined"><X :size="16" /></button>
+        <button v-else @click="sourceNotice = ''">知道了</button>
       </div>
       <div v-if="scheduledAt || scheduleRemoved" class="sync-note schedule-note" role="status">
         <template v-if="scheduledAt">
@@ -640,7 +660,7 @@ onUnmounted(() => {
     <LazyVisitorPreview v-if="visiting" :draft="{ article }" @close="visiting = false" />
     <LazyPublishCheck v-if="report" :article="article" :report="report" :hidden="hidden" :action="publishLabel"
       :scheduling="scheduling" :scheduled-at="scheduledAt" :offline="offline"
-      :recheck="recheck" @close="closeReview" @edit="editIssue" @publish="publishChecked" />
+      :initial-picture="pictureStart" :recheck="recheck" @close="closeReview" @edit="editIssue" @publish="publishChecked" />
     <ConfirmAction v-if="cancelling" action="取消定时" :name="form.title" :busy="saving"
       @cancel="cancelling = false" @confirm="cancelSchedule">
       将保留草稿，不再按原定时间发布。
@@ -689,6 +709,11 @@ onUnmounted(() => {
 @keyframes spin { to { transform: rotate(360deg); } }
 .sync-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 9px 14px; margin-bottom: 12px; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; color: var(--secondary); font-size: 14px; }
 .sync-note button { color: var(--accent); font-weight: 600; padding-block: 4px; }
+.located { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; padding: 5px 6px 5px 13px; }
+.located .dismiss { color: var(--muted); display: grid; place-items: center; width: 34px; height: 34px; }
+@media (max-width: 480px) {
+  .located { font-size: 13px; gap: 5px; padding-left: 10px; }
+}
 .schedule-note span { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .schedule-note small { font-size: 13px; margin-right: auto; }
 .workbench { display: flex; flex: 1; align-items: stretch; }

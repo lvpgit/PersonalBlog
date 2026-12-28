@@ -6,7 +6,7 @@ import type { PublicationReport } from '~/utils/publication'
 
 const props = defineProps<{
   article: Article, report: PublicationReport, hidden?: boolean, action: string,
-  scheduling: boolean, scheduledAt?: number, offline: boolean
+  scheduling: boolean, scheduledAt?: number, offline: boolean, initialPicture?: number
   recheck: (target?: ImageTarget, url?: string) => Promise<string | undefined>
 }>()
 const emit = defineEmits<{
@@ -15,7 +15,8 @@ const emit = defineEmits<{
   publish: [time?: number]
 }>()
 const { uploadFile } = useStudio()
-const selected = shallowRef<ImageTarget>()
+const selected = shallowRef(props.initialPicture === undefined ? undefined
+  : props.report.pictures.problems.find(item => item.target?.from === props.initialPicture)?.target)
 const picker = ref<HTMLInputElement>()
 const tools = ref<HTMLElement[]>()
 const choosing = ref(false)
@@ -24,9 +25,11 @@ const notice = ref('')
 const error = ref('')
 let changed = 0
 
-watch([selected, error], () => {
+function showTools() {
   if (selected.value) tools.value?.[0]?.scrollIntoView({ block: 'nearest' })
-}, { flush: 'post' })
+}
+onMounted(showTools)
+watch([selected, error], showTools, { flush: 'post' })
 
 function toggle(target: ImageTarget) {
   selected.value = selected.value === target ? undefined : target

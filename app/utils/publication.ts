@@ -1,8 +1,8 @@
 import {
-  articleParts, imagePath, internalLinks, katexOptions, locateImages, mermaidOptions, sitePath,
+  articleParts, internalLinks, katexOptions, locateImages, mermaidOptions, pictureReference,
   type ArticleImage, type Expression, type ImageTarget, type MarkdownLink, type SourcePosition,
 } from './markdown'
-import { uploadPath } from './responsiveImage.js'
+import { inspectImage, pictureIssue } from './pictureChecks'
 import { linkIssue, linkStates, type LinkLookup } from './references'
 
 interface Problem extends SourcePosition {
@@ -20,36 +20,14 @@ interface CheckGroup {
   problems: Problem[]
 }
 
-// 让浏览器实际解码，外站不需要支持 HEAD 或跨域读取。
-function inspectImage(src: string) {
-  return new Promise<string>(resolve => {
-    const image = new Image()
-    image.referrerPolicy = 'no-referrer'
-    const timer = window.setTimeout(() => {
-      resolve('加载超时')
-      image.removeAttribute('src')
-    }, 5000)
-    image.onload = () => { clearTimeout(timer); resolve('') }
-    image.onerror = () => { clearTimeout(timer); resolve('加载失败') }
-    image.src = src
-  })
-}
-
 async function checkImages(body: string, images: ArticleImage[], site: string, lookup: LinkLookup) {
-  const uploads = new Map<string, string>()
-  for (const { src, local } of images) {
-    if (!src || local || !src.includes('/api/media/')) continue
-    const path = sitePath(src, location.origin, site)
-    if (path && uploadPath.test(path)) uploads.set(src, path)
-  }
-  const states = await linkStates([...uploads.values()].map(path => ({ path })), lookup)
+  const refs = images.map(image => pictureReference(image, location.origin, site))
+  const states = await linkStates(refs.filter(image => image.kind === 'upload'), lookup)
   const requests = new Map<string, Promise<string>>()
-  const checks = await Promise.all(images.map(({ src, local }) => {
-    if (!src) return '缺少图片地址'
-    if (local) return '本机或相对路径'
-    const path = uploads.get(src)
-    if (path && states[path] === 'trash') return '已在回收站'
-    if (path && states[path] === 'missing') return '原图不存在'
+  const checks = await Promise.all(images.map(({ src }, i) => {
+    const ref = refs[i]!
+    const issue = pictureIssue(ref, states[ref.path])
+    if (issue) return issue
     if (!requests.has(src)) requests.set(src, inspectImage(src))
     return requests.get(src)!
   }))
@@ -58,7 +36,7 @@ async function checkImages(body: string, images: ArticleImage[], site: string, l
   images.forEach(({ line, range, target, alt, src }, i) => {
     const issue = checks[i]
     if (!issue) return
-    const path = imagePath(src)
+    const path = refs[i]!.path
     problems.push({ line, range, label: alt || path || '未命名图片', issue, target, src, path })
   })
   const blocked = Object.values(states).some(state => state !== 'ready')

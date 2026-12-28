@@ -7,6 +7,13 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.lvpgit.blog.module.article.entity.Article;
 
 public record ArticleEntry(Article published, Article draft, Long changedAt) {
+    // 已有较新的草稿时，仍能核对巡检所指的发布稿。
+    @JsonProperty
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Long publishedVersion() {
+        return published == null ? null : published.changedAt;
+    }
+
     @JsonProperty
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public Integer seriesPosition() {

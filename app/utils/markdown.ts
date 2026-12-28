@@ -14,6 +14,7 @@ import python from 'highlight.js/lib/languages/python'
 import css from 'highlight.js/lib/languages/css'
 import xml from 'highlight.js/lib/languages/xml'
 import type { ArticleDetail } from './notebook'
+import type { PictureReference } from './pictureChecks'
 import { responsiveImage, uploadPath } from './responsiveImage.js'
 
 const languages = { java, typescript, javascript, python, go, sql, bash, json, yaml, css, xml }
@@ -313,6 +314,34 @@ export function articleImages(body: string) {
   return body.includes('![') ? articleParts(body).images : []
 }
 
+// 巡检只传回显示信息。站内原图按规范路径批量核对，内嵌图片不传输数据本身。
+export function pictureReference({ line, alt, src, local }: ArticleImage, origin: string, site: string): PictureReference {
+  const info = { line, label: alt, path: imagePath(src) }
+  if (!src || local) return { ...info, kind: 'local' }
+  if (/^data:/i.test(src)) return { ...info, kind: 'embedded', path: '内嵌图片' }
+  const path = sitePath(src, origin, site)
+  if (!path) return { ...info, kind: 'external', url: src }
+  if (uploadPath.test(path)) return { ...info, path, kind: 'upload' }
+  return { ...info, kind: 'asset', url: origin + path + new URL(src, origin).search }
+}
+
+// 巡检指向发布稿中的第几张图。草稿中只有一处仍能匹配时才随它移动。
+export function locatePublishedImage(body: string, published: string, occurrence: number) {
+  const before = articleImages(published)
+  const original = before[occurrence - 1]
+  if (!original) return
+  const images = body === published ? before : articleImages(body)
+  let selected = original
+  if (images !== before) {
+    const same = (image: ArticleImage) => image.src === original.src && image.alt === original.alt
+    const matches = images.filter(same)
+    if (matches.length !== 1 || before.filter(same).length !== 1) return
+    selected = matches[0]!
+  }
+  locateImages(body, images)
+  return selected
+}
+
 export interface ImageTarget {
   from: number
   to: number
@@ -390,7 +419,9 @@ export function locateImages(body: string, images: ArticleImage[]) {
 }
 
 export function imagePath(src: string) {
-  return src.startsWith('data:') ? '内嵌图片' : md.normalizeLinkText(src.split(/[?#]/)[0]!)
+  if (/^data:/i.test(src)) return '内嵌图片'
+  const path = src.split(/[?#]/)[0]!.replace(/^((?:https?:)?\/\/)[^/]*@/i, '$1')
+  return md.normalizeLinkText(path)
 }
 
 export function imageEdit({ from, to, referenceTitle }: ImageTarget, url: string) {

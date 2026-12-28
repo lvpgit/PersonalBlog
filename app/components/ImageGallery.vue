@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ArrowDownWideNarrow, ChevronDown, CircleDashed, Globe, ListFilter, LockKeyhole, RefreshCw, Trash2, Upload } from '@lucide/vue'
+import { Check, ArrowDownWideNarrow, ChevronDown, CircleDashed, Globe, ListFilter, LockKeyhole, RefreshCw, ScanSearch, Trash2, Upload } from '@lucide/vue'
 import {
   imageMatches, imageName, imageScopeMatches, imageScopes, imageSize, imageStatus, reuseMessage, usageCount,
   type GallerySelection, type ImageScope, type LibraryImage,
@@ -97,6 +97,7 @@ onMounted(() => load())
       <p>移入的图片可以随时恢复，不会自动删除。</p>
     </template>
     <template #actions>
+      <NuxtLink class="check-pictures" to="/admin/images?view=check"><ScanSearch :size="16" />配图检查</NuxtLink>
       <button type="button" class="primary" :disabled="sending || loading" @click="input?.click()">
         <Upload :size="17" />{{ sending ? '上传中…' : '上传图片' }}
       </button>
@@ -164,6 +165,11 @@ onMounted(() => load())
 </template>
 
 <style scoped>
+.check-pictures { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; min-height: 36px; font-size: 13px; color: var(--accent); }
+.check-pictures:hover { text-decoration: underline; text-underline-offset: 4px; }
+@container collection (max-width: 430px) {
+  .check-pictures { padding: 0; }
+}
 .controls, .controls label, .meta, .current, .success { display: flex; align-items: center; }
 .controls { gap: 6px; color: var(--secondary); }
 .controls label { position: relative; gap: 6px; min-height: 36px; border-radius: 7px; padding: 0 8px; white-space: nowrap; }

@@ -67,6 +67,9 @@ class StudioArticleTest {
         var trash = post("source-trash", false, "回收站");
         trash.purgeAt = System.currentTimeMillis() + 60_000;
         mapper.insert(trash);
+        var entry = articles.edit(live.id);
+        assertThat(entry.changedAt()).isEqualTo(draft.changedAt);
+        assertThat(entry.publishedVersion()).isEqualTo(live.changedAt);
         var ids = List.of(live.id, withdrawn.id, trash.id, "absent");
         var metadata = new LinkSource(live.id, live.title, project.id, seriesId, live.changedAt, null);
         assertThat(articles.linkSources(null)).contains(metadata).allMatch(source -> source.body() == null);
