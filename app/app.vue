@@ -1,7 +1,6 @@
 <script setup lang="ts">
 const { site } = usePortfolio()
 const route = useRoute()
-const studio = computed(() => route.path.startsWith('/admin'))
 // 客户端切换页面或撤回内容时，公开页的 head 被移除，要恢复默认限制。
 if (import.meta.client) useSeoMeta({ robots: 'noindex, nofollow' })
 useHead(() => {
@@ -15,7 +14,7 @@ useHead(() => {
 </script>
 
 <template>
-  <NuxtLoadingIndicator :color="studio ? '#10677a' : 'var(--accent)'" :height="2" />
+  <NuxtLoadingIndicator color="var(--accent)" :height="2" />
   <NuxtRouteAnnouncer />
   <NuxtLayout>
     <NuxtPage />

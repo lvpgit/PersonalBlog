@@ -30,8 +30,10 @@ test('reader follows the homepage, article chapters, project, tags and archive',
   await expect(page.locator('.article-heading img, .article-heading .artwork')).toHaveCount(0)
   const guide = (await page.locator('.reader-guide').boundingBox())!
   const prose = (await page.locator('.prose').boundingBox())!
-  expect(guide.x + guide.width).toBeLessThan(prose.x)
-  expect(guide.y).toBeCloseTo(prose.y, 0)
+  const heading = (await page.locator('.article-heading').boundingBox())!
+  expect(guide.x).toBeGreaterThan(prose.x + prose.width)
+  expect(guide.y).toBeCloseTo(heading.y, 0)
+  expect(heading.x).toBeCloseTo(prose.x, 0)
   await expect(page.locator('pre code')).toContainText('computeIfAbsent')
   await expect(page.locator('table tbody tr')).toHaveCount(3)
   await expect(page.getByRole('navigation', { name: '文章目录' })).toBeVisible()
@@ -96,7 +98,8 @@ test('homepage puts articles and public projects first, with the profile and res
   await expect(page).toHaveTitle('栈边 · 开发手记')
   await expect(page.locator('.site-mark img')).toHaveAttribute('src', '/stamp.svg')
   await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/stamp.svg')
-  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#f8fbfe')
+  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#ffffff')
+  await expect(page.locator('.public-site')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.locator('.public-site')).not.toContainText(/林舟|后端开发方向|hello@example/)
   await expect(page.locator('.contacts, .skills, a[download]')).toHaveCount(0)
   await expect(page.locator('.headline h2')).toHaveCSS('font-family', /Noto Serif SC/)

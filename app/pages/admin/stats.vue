@@ -145,7 +145,7 @@ watch(error, failure => {
 
 <style scoped>
 .dashboard { position: relative; container: stats / inline-size; padding-bottom: 60px; font-variant-numeric: tabular-nums; }
-.frame { width: min(1440px, 100% - var(--gutter) * 2); margin: auto; }
+.frame { width: min(var(--desk-width), 100% - var(--gutter) * 2); margin: auto; }
 header { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'crumb tools' 'title zone'; }
 .crumb, .tools, .zone, .period, .period div, .controls, .legend, .legend span, .compare, .profile dt { display: flex; align-items: center; }
 .crumb { grid-area: crumb; gap: 12px; height: 64px; font-size: 13px; color: var(--muted); }

@@ -49,8 +49,8 @@ const rows = computed(() => props.articles.map(post => {
 .tags a { display: inline-block; line-height: 36px; }
 .tags a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
-h2 { font-size: 24px; letter-spacing: 0; }
-p { color: var(--secondary); margin-top: 8px; font-size: 16px; line-height: 1.92; text-wrap: pretty; }
+h2 { font-size: 22px; letter-spacing: 0; }
+p { color: var(--secondary); margin-top: 8px; font-size: 16px; line-height: 1.8; text-wrap: pretty; }
 .entry { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 17px; min-height: 62px; padding-block: 15px; }
 .entry:not(:last-child) { border-bottom: 1px solid var(--hairline); }
 .entry span { font: 525 1em/1.7 var(--serif); text-wrap: balance; transition: transform .22s var(--ease); }
@@ -58,7 +58,7 @@ p { color: var(--secondary); margin-top: 8px; font-size: 16px; line-height: 1.92
 .entry:hover span { transform: translateX(3px); }
 time { font-size: 14px; white-space: nowrap; color: var(--muted); }
 @media (min-width: 1001px) {
-  .post-item { display: grid; grid-template-columns: 10% minmax(0, 1fr) 22%; gap: 4%; align-items: baseline; padding-block: 30px; }
+  .post-item { display: grid; grid-template-columns: 10% minmax(0, 1fr) 22%; gap: 4%; align-items: baseline; padding-block: 26px; }
   .post-item .post-link { grid-column: 2; grid-row: 1; }
   .details { display: contents; }
   .details time { grid-column: 1; grid-row: 1; font-size: 16px; }

@@ -103,10 +103,10 @@ svg { overflow: visible; color: var(--accent); }
 .date, i, output, .guide { position: absolute; }
 .date { top: calc(100% + 12px); translate: -50% 0; }
 i { translate: -50% -50%; width: 7px; height: 7px; border-radius: 50%; background: white; border: 2px solid var(--accent); }
-.active { width: 11px; height: 11px; background: var(--accent); border-color: white; box-shadow: 0 0 0 5px #10677a24; }
+.active { width: 11px; height: 11px; background: var(--accent); border-color: white; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 14%, transparent); }
 .reference { border-color: var(--reference); border-radius: 2px; }
 .reference.active { background: var(--reference); border-color: white; box-shadow: 0 0 0 4px #5d6fc421; }
-.guide { inset-block: 0; border-left: 1px dashed #8cabb5; }
+.guide { inset-block: 0; border-left: 1px dashed #97a8c0; }
 output { padding: 6px 10px; border-radius: 7px; background: var(--ink); color: white; translate: var(--offset) calc(-100% - 12px); width: max-content; max-width: 100%; overflow-wrap: anywhere; }
 output.below { translate: var(--offset) 12px; }
 input { margin: 0; opacity: 0; cursor: crosshair; }

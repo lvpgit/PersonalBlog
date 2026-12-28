@@ -1,7 +1,7 @@
 import type { InjectionKey, WritableComputedRef } from 'vue'
 
 export const themes = [
-  { id: 'cool', name: '冷白', paper: '#f8fbfe' },
+  { id: 'cool', name: '冷白', paper: '#ffffff' },
   { id: 'warm', name: '暖白', paper: '#fbf6ea' },
   { id: 'sage', name: '护眼', paper: '#e8efe3' },
   { id: 'night', name: '深色', paper: '#152332' },

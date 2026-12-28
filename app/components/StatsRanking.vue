@@ -69,7 +69,7 @@ a:is(:hover, :focus-visible) .order { opacity: 0; }
 .order { font-size: 12px; }
 .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .track { width: min(94%, 320px); height: 3px; margin-top: 7px; background: var(--paper); border-radius: 2px; }
-.track > div { background: var(--bar-color, #5495a0); border-radius: inherit; height: 100%; }
+.track > div { background: var(--bar-color, color-mix(in srgb, var(--accent) 76%, white)); border-radius: inherit; height: 100%; }
 .count { font-weight: 550; }
 .count + span { font-size: 13px; color: var(--muted); }
 .count + .up { color: #16725e; }

@@ -228,6 +228,10 @@ button:not(:disabled):hover { background-color: var(--pale); }
 .controls .focus-button { margin-inline: auto; padding-inline: 2px; }
 .resume { font-size: 13px; color: var(--accent); padding-inline: 6px; }
 .compact .controls button:not(.focus-button) { display: none; }
+@media (min-width: 1160px) {
+  .resume { padding-inline: 0; }
+  .resume svg { display: none; }
+}
 @media (min-width: 1001px) {
   .compact .controls { margin: 0; padding: 0; border: none; gap: 8px; }
   .compact .focus-button { padding-inline: 12px; background: var(--glass); border: 1px solid var(--hairline); }

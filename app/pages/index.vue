@@ -65,18 +65,18 @@ const heading = computed(() => {
 </template>
 
 <style scoped>
-.home { --columns: minmax(0, 1.6fr) minmax(0, 1fr); --gap: 8%; }
+.home { --columns: minmax(0, 1.6fr) minmax(0, 1fr); --gap: 6%; }
 .panels, .headline { display: grid; column-gap: var(--gap); }
 .panels { grid-template-columns: minmax(0, 1fr); padding-bottom: 32px; }
 .paired, .headline { grid-template-columns: var(--columns); }
 .opening { grid-column: 1 / -1; }
 .opening:has(~ section) { border-bottom: 1px solid var(--rule); }
-.headline, .intro { padding-block: clamp(42px, 4.6vw, 70px); overflow-wrap: anywhere; }
+.headline, .intro { padding-block: clamp(40px, 4.25vw, 64px); overflow-wrap: anywhere; }
 .headline { align-items: center; }
 .headline:not(:has(p)) { grid-template-columns: minmax(0, 1fr) auto; }
-.headline h2, .intro h1 { font: 650 clamp(32px, 3.25vw, 48px)/1.42 var(--serif); letter-spacing: .01em; text-wrap: balance; }
+.headline h2, .intro h1 { font: 650 clamp(32px, 3.05vw, 43px)/1.42 var(--serif); letter-spacing: .01em; text-wrap: balance; }
 .headline h2 { margin-top: 15px; }
-.headline p, .intro p { font: 500 17px/1.95 var(--serif); color: var(--secondary); text-wrap: pretty; }
+.headline p, .intro p { font: 470 17px/1.85 var(--serif); color: var(--secondary); text-wrap: pretty; }
 .intro p { margin-top: 12px; max-width: 38em; }
 .meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 15px; margin-top: 20px; font-size: 13px; color: var(--muted); }
 .meta time, .row time { font-size: 15px; white-space: nowrap; color: var(--muted); }
@@ -85,14 +85,13 @@ const heading = computed(() => {
 p + .read { margin-top: 20px; }
 .read svg, .row h3 { transition: transform .25s var(--ease); }
 .headline:hover .read svg, .row:hover h3 { transform: translateX(4px); }
-.recent, .projects { padding-top: 36px; }
+.recent, .projects { padding-top: 32px; }
 .row { display: flex; align-items: center; gap: 28px; min-height: 80px; padding-block: 18px; }
 .row:not(:last-child) { border-bottom: 1px solid var(--line); }
 .row h3 { min-width: 0; font-size: 18px; }
 .row svg { display: inline; margin-right: 8px; color: var(--accent); }
 .row span { font-size: 12.5px; margin-left: auto; max-width: 24%; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 1150px) {
-  .home { --gap: 6%; }
   .row { gap: 18px; }
   .row span { display: none; }
 }

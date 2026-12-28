@@ -112,7 +112,8 @@ onUnmounted(() => {
 
 <style scoped>
 .studio {
-  --gutter: clamp(24px, 3.1vw, 58px); --rail: clamp(192px, 15.85vw, 238px);
+  --gutter: clamp(24px, 4vw, 72px); --rail: clamp(192px, 15.5vw, 232px);
+  --desk-width: clamp(1060px, 73vw, 1180px);
   color: var(--ink); font-family: var(--sans); background: white; min-height: 100svh;
 }
 .workspace { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); align-items: start; }
@@ -129,8 +130,8 @@ main { min-width: 0; }
 .site-mark { font: 700 21px/1.2 var(--serif); }
 .site-mark :deep(img) { width: 32px; height: 32px; }
 .icon { flex: none; display: grid; place-items: center; width: 34px; height: 36px; border-radius: 7px; color: var(--secondary); }
-.icon:hover, .side-item:hover { background: #1937480d; color: var(--accent); }
-.sidebar { position: sticky; top: 0; height: 100dvh; color: var(--secondary); background: #f4f7f9; border-right: 1px solid var(--line); }
+.icon:hover, .side-item:hover { background: #2228380b; color: var(--accent); }
+.sidebar { position: sticky; top: 0; height: 100dvh; color: var(--secondary); background: var(--paper); border-right: 1px solid var(--line); }
 .side-content { min-height: 100%; max-height: 100%; overflow: auto; display: flex; flex-direction: column; padding: 0 14px 16px; }
 .side-head { min-height: 80px; padding: 0 5px 0 9px; gap: 6px; justify-content: space-between; }
 nav { display: flex; flex-direction: column; padding: 8px 0 36px; gap: 4px; }
@@ -143,7 +144,7 @@ nav small:not(:first-child) { margin-top: 28px; }
 .visit { margin-top: auto; font-size: 13px; }
 .account { border-top: 1px solid var(--line); margin-top: 14px; gap: 11px; padding: 17px 4px 0 9px; }
 .account b, .account img { flex: none; border-radius: 50%; width: 34px; height: 34px; object-fit: cover; }
-.account b { display: grid; place-items: center; font: 600 16px var(--serif); color: var(--accent); background: #dce9ef; }
+.account b { display: grid; place-items: center; font: 600 16px var(--serif); color: var(--accent); background: var(--pale); }
 .account div { flex: 1; min-width: 0; }
 .account strong { display: block; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .account small { display: block; font-size: 11px; color: var(--muted); }
@@ -177,13 +178,11 @@ nav small:not(:first-child) { margin-top: 28px; }
 
 <style>
 .studio, .image-dialog {
-  --ink: #182b3c; --secondary: #42596a; --muted: #607484; --accent: #10677a; --stamp: #095568;
-  --paper: #f5f8fa; --pale: #dfeff2; --line: #dce5eb; --hairline: #e6ecf0; --glass: #fff;
+  --paper: #f7f8fa;
   --sans: "Segoe UI", "Noto Sans SC Variable", var(--system-sans);
-  --panel: #fff;
 }
 .studio :where(button, a) svg { stroke-width: 1.75; }
-.studio .desk { width: min(1320px, 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 70px; }
+.studio .desk { width: min(var(--desk-width), 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 70px; }
 .studio .sheets { background: #fff; border-radius: 12px; border: 1px solid var(--line); }
 .studio .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .studio .row-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; border-radius: 8px; padding-inline: 9px; color: var(--secondary); font-size: 14px; white-space: nowrap; }

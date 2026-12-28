@@ -107,8 +107,8 @@ aside { min-width: 0; }
 .tab { margin-left: 13px; width: fit-content; max-width: calc(100% - 26px); gap: 9px; padding: 7px 18px; background: #f8fbff; border-radius: 9px 9px 0 0; color: var(--secondary); font-size: 13px; }
 .tab span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .tab img, strong img { flex-shrink: 0; }
-.cover { padding: 26px 24px; overflow-wrap: anywhere; background: #f8fbfe; }
-strong { gap: 10px; font: 700 24px/1.4 var(--serif); color: #172f42; }
+.cover { padding: 26px 24px; overflow-wrap: anywhere; background: var(--panel); }
+strong { gap: 10px; font: 700 24px/1.4 var(--serif); color: var(--ink); }
 strong span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cover p { text-wrap: pretty; font: 500 15px/1.85 var(--serif); color: var(--secondary); margin-top: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .account { margin-top: 37px; }

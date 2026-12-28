@@ -46,7 +46,7 @@ const filter = defineModel<string>('filter', { required: true })
 
 <style scoped>
 .desk-collection { position: relative; container: collection / inline-size; padding-bottom: 60px; }
-.collection-head, .collection-body { width: min(1440px, 100% - var(--gutter) * 2); margin: auto; }
+.collection-head, .collection-body { width: min(var(--desk-width), 100% - var(--gutter) * 2); margin: auto; }
 .collection-head {
   display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: 'crumb lookup' 'heading heading' 'tabs options';

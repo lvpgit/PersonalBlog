@@ -84,15 +84,15 @@ async function contentAction(event: MouseEvent) {
 
 <style scoped>
 article { min-width: 0; overflow-wrap: anywhere; }
-.article-heading { padding-bottom: 31px; margin-bottom: 38px; border-bottom: 1px solid var(--rule, var(--line)); }
-h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; text-wrap: balance; }
+.article-heading { padding-bottom: 21px; margin-bottom: 22px; border-bottom: 1px solid var(--rule, var(--line)); }
+h1 { font: 650 clamp(30px, 2.55vw, 36px)/1.38 var(--serif); letter-spacing: .01em; text-wrap: balance; }
 .meta, .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--muted); font-size: 13.5px; }
-.meta { margin-top: 18px; }
+.meta { margin-top: 13px; }
 .meta time { font-size: 15px; }
 .meta time::after { content: ''; display: inline-block; width: 19px; height: 1px; background: var(--rule, var(--line)); margin-left: 16px; vertical-align: middle; }
 .duration { display: inline-flex; align-items: center; gap: 6px; }
 .meta a:hover, .tags a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.article-heading p { color: var(--secondary); font: 500 16px/1.9 var(--serif); margin-top: 16px; max-width: 42em; text-wrap: pretty; }
+.article-heading p { color: var(--secondary); font: 450 16px/1.78 var(--serif); margin-top: 12px; text-wrap: pretty; }
 .tags { margin-top: 42px; }
 @media (max-width: 760px) {
   .meta { font-size: 12px; gap: 4px 11px; margin-top: 13px; }
@@ -106,13 +106,15 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 </style>
 
 <style>
-.prose { font: 500 calc(18px + var(--text-offset, 0px))/2 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.prose {
+  font: 450 calc(17px + var(--text-offset, 0px))/1.8 var(--serif); overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--ink) 65%, var(--secondary));
+}
 .prose ::highlight(article-match) { color: var(--panel); background-color: var(--accent); }
-.prose > * + * { margin-top: 1.15em; }
-.prose :is(h1, h2, h3, h4, h5, h6) { margin: 1.68em 0 .7em; font: 620 1.36em/1.6 var(--serif); color: var(--ink); }
-.prose h2 { position: relative; }
-.prose h2::before { content: ''; display: block; width: .29em; height: .29em; transform: rotate(45deg); position: absolute; left: -.68em; top: .66em; background: var(--accent); }
-.prose h3 { font-size: 1.18em; }
+.prose > * + * { margin-top: 1em; }
+.prose :is(h1, h2, h3, h4, h5, h6) { margin: 1.32em 0 .68em; font: 620 1.42em/1.48 var(--serif); color: var(--ink); }
+.prose h2 { padding-bottom: .26em; border-bottom: 1px solid var(--line); }
+.prose h3 { font-size: 1.21em; }
 .prose :is(h2, h3):has(.section-copy) { position: relative; padding-right: 40px; }
 .prose .section-copy {
   position: absolute; right: 0; top: 0; width: 38px; height: 1.6em; min-height: 36px;
@@ -133,7 +135,7 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
 .prose strong { color: var(--ink); }
 .prose ul, .prose ol { padding-inline-start: 1.45em; }
-.prose li + li { margin-top: .42em; }
+.prose li + li { margin-top: .2em; }
 .prose li::marker { color: var(--accent); }
 .prose li.task-item { position: relative; list-style: none; }
 .prose .task-item > input { position: absolute; top: .47em; left: -1.37em; margin: 0; width: 1em; height: 1em; }
@@ -191,12 +193,12 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose .table-scroll { overflow-x: auto; }
 .prose table { width: 100%; overflow-wrap: normal; border-collapse: collapse; font-size: .94em; text-align: left; }
 .prose th, .prose td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
-.prose th { font: 550 .93em/1.9 var(--sans); background: var(--pale); }
-.prose :not(pre) > code { padding: 2px 5px; color: var(--accent); background: var(--pale); border-radius: 4px; font: .91em var(--mono); }
+.prose th { font: 550 .93em/1.9 var(--sans); background: var(--code); }
+.prose :not(pre) > code { padding: 2px 5px; color: var(--ink); background: var(--code); border-radius: 4px; font: .91em var(--mono); }
 .prose pre { overflow: auto; margin: 0; tab-size: 4; }
 .prose .code-block {
-  --code-pad: 18px; --code-size: 14.5px; --row: 1.8em;
-  overflow: hidden; border-radius: 5px; background: var(--code, #f4f7fb); border: 1px solid var(--line);
+  --code-pad: 18px; --code-size: 14px; --row: 1.72em;
+  overflow: hidden; border-radius: 5px; background: var(--code); border: 1px solid var(--line);
   color: var(--ink); scroll-margin-top: var(--anchor-gap, 65px);
 }
 .prose .code-label { display: flex; align-items: center; padding: 4px var(--code-pad); gap: 18px; border-bottom: 1px solid var(--line); }
@@ -206,6 +208,9 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose .code-block button:is(:hover, [aria-pressed=true]) { color: var(--accent); }
 .prose .code-block pre { padding: 1em var(--code-pad); font: var(--code-size)/var(--row) var(--mono); }
 .prose pre code { display: block; position: relative; padding-left: calc(var(--digits) + 2ch); min-width: 100%; width: max-content; font: inherit; }
+.prose .code-block:not(.wrapped) pre code::before {
+  content: ''; position: absolute; inset: 0 auto 0 calc(var(--digits) + 1ch); border-left: 1px solid var(--line);
+}
 .prose .line-no::before { font-style: normal; font-weight: 400; content: attr(data-n); position: absolute; left: 0; width: var(--digits); white-space: nowrap; text-align: right; color: var(--muted); user-select: none; }
 .prose .wrapped code { white-space: pre-wrap; overflow-wrap: anywhere; width: auto; }
 .prose .folded pre > * { max-height: calc(12 * var(--row)); overflow: clip; }
@@ -216,9 +221,8 @@ h1 { font: 650 clamp(32px, 3vw, 42px)/1.45 var(--serif); letter-spacing: .01em; 
 .prose .hljs-comment { color: var(--muted); }
 .prose .hljs-type, .prose .hljs-string, .prose .hljs-built_in { color: var(--syntax-string); }
 @media (max-width: 760px) {
-  .prose { font-size: calc(16.5px + var(--text-offset, 0px)); line-height: 1.93; }
-  .prose h2 { font-size: 1.24em; padding-left: .68em; }
-  .prose h2::before { left: .03em; }
+  .prose { font-size: calc(16.5px + var(--text-offset, 0px)); }
+  .prose h2 { font-size: 1.28em; }
   .prose table { font-size: .92em; line-height: 1.65; }
   .prose th, .prose td { min-width: 4.25em; text-wrap: balance; padding: 9px 6px; }
   .prose th:first-child { min-width: 5em; }

@@ -109,7 +109,7 @@ watch([visible, showSeries, () => props.active, panel], () => {
 .progress div { height: 100%; transform-origin: left; background: var(--accent); }
 .guide-panel { --outline-height: clamp(100px, 100dvh - var(--nav-height) - 200px, var(--list-limit, 100dvh)); }
 .guide-title, h2, .switcher { display: flex; align-items: center; }
-.guide-title { justify-content: space-between; min-height: 36px; margin-top: 17px; gap: 8px; }
+.guide-title { justify-content: space-between; min-height: 36px; margin-top: 10px; gap: 8px; }
 h2 { color: var(--ink); font: 550 14px var(--sans); letter-spacing: .04em; gap: 9px; }
 h2 svg { color: var(--accent); }
 .percent { font: 13px var(--mono); color: var(--muted); }
@@ -117,12 +117,15 @@ h2 svg { color: var(--accent); }
 .switcher { gap: 14px; font-size: 14px; }
 .switcher button { min-height: 36px; border-bottom: 2px solid transparent; }
 .switcher button[aria-pressed=true] { font-weight: 560; color: var(--accent); border-color: currentColor; }
-.contents { position: relative; margin: 13px 0 20px; overflow-y: auto; max-height: var(--outline-height); scrollbar-width: thin; counter-reset: chapter; }
-.contents a { display: grid; grid-template-columns: 25px minmax(0, 1fr); align-items: baseline; padding: 9px 4px 9px 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.contents a:not(.sub)::before { counter-increment: chapter; content: counter(chapter, decimal-leading-zero); font: 12px var(--mono); }
+.contents { position: relative; margin: 6px 0 14px; overflow-y: auto; max-height: var(--outline-height); scrollbar-width: thin; }
+.contents a {
+  display: block; padding: 6px 6px 6px 14px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere;
+  color: var(--muted); border-left: 1px solid var(--line);
+}
 .contents a:focus-visible { outline-offset: -2px; }
-.contents .sub { display: block; padding: 7px 4px 7px 35px; font-size: 13px; }
-.contents a[aria-current] { font-weight: 560; color: var(--accent); }
+.contents .sub { padding-left: 29px; font-size: 13px; }
+.contents a:hover, .contents a[aria-current] { color: var(--accent); }
+.contents a[aria-current] { font-weight: 560; border-color: currentColor; box-shadow: inset 1px 0 currentColor; }
 @media (min-width: 1001px) {
   .compact { position: fixed; right: 18px; top: 20px; }
   .compact :is(.guide-panel, .progress) { display: none; }

@@ -442,7 +442,7 @@ async function apply(item: Item, action: keyof typeof labels) {
 
 <style scoped>
 .articles { position: relative; container: articles / inline-size; padding-bottom: 60px; }
-.article-head, .records { width: min(1440px, 100% - var(--gutter) * 2); margin: auto; }
+.article-head, .records { width: min(var(--desk-width), 100% - var(--gutter) * 2); margin: auto; }
 .article-head {
   display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: 'crumb lookup' 'heading heading' 'drafts drafts' 'tabs switches' 'filters filters';
@@ -477,14 +477,14 @@ async function apply(item: Item, action: keyof typeof labels) {
 .records { margin-top: 16px; }
 .retention { gap: 7px; color: var(--secondary); font-size: 13px; margin-bottom: 15px; }
 .retention svg { color: var(--accent); }
-.batch { position: sticky; top: 8px; z-index: 2; border: 1px solid #c0dbe0; background: #eaf5f7; border-radius: 9px; gap: 16px; padding: 8px 14px; font-size: 13px; color: var(--accent); margin-bottom: 12px; }
+.batch { position: sticky; top: 8px; z-index: 2; border: 1px solid var(--line); background: var(--pale); border-radius: 9px; gap: 16px; padding: 8px 14px; font-size: 13px; color: var(--accent); margin-bottom: 12px; }
 .batch label { gap: 7px; cursor: pointer; }
 .batch .hint { color: var(--secondary); font-size: 12px; }
 .batch .primary { margin-left: auto; padding: 5px 12px; min-height: 32px; font-size: 13px; }
 .cancel { padding: 7px; }
 input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 @media (forced-colors: none) {
-  input[type=checkbox]:not(:checked, :indeterminate) { appearance: none; border: 1px solid #b3c5d0; border-radius: 4px; background: white; }
+  input[type=checkbox]:not(:checked, :indeterminate) { appearance: none; border: 1px solid #adb6c3; border-radius: 4px; background: white; }
   input[type=checkbox]:hover { border-color: var(--accent); }
 }
 .grid {
@@ -499,8 +499,8 @@ input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(-
 .progress { display: flex; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .managed-post { border-top: 1px solid var(--hairline); min-height: 79px; }
 .managed-post:last-of-type { border-radius: 0 0 12px 12px; }
-.managed-post:hover, .managed-post:focus-within { background: #f8fafb; }
-.managed-post.checked { background: #eef7f9; }
+.managed-post:hover, .managed-post:focus-within { background: var(--paper); }
+.managed-post.checked { background: var(--pale); }
 .post-info, .state, .group { min-width: 0; }
 .post-info h2, .state > span, .views { display: flex; align-items: center; gap: 6px; }
 .post-info h2 { font-size: 15px; font-weight: 590; line-height: 1.55; }
