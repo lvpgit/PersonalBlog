@@ -121,6 +121,12 @@ onMounted(() => {
 .reading { padding-top: 14px; }
 .guide-column { display: contents; }
 @media (min-width: 1001px) {
+  /* 给两侧栏留出额外宽度，保持标题、正文和文末导航同列。 */
+  .reading:not(.focused) {
+    --inner-width: calc(var(--site-width) + 80px);
+    --gutter: 3.5vw;
+    --guide-gap: min(5vw, 76px);
+  }
   .reading:not(.focused) article {
     display: grid; grid-template-columns: minmax(0, 1fr) var(--guide-width); grid-template-rows: auto 1fr auto;
     column-gap: var(--guide-gap); align-items: start;

@@ -88,21 +88,23 @@ onUnmounted(() => {
     <a href="#content" class="skip-link">跳到主要内容</a>
     <header class="topbar">
       <div class="shell">
-        <SiteMark stamp />
-        <span v-if="site.headline" class="site-headline">{{ site.headline }}</span>
-        <div class="navigation">
+        <div class="site-brand">
+          <SiteMark stamp />
+          <span v-if="site.headline" class="site-headline">{{ site.headline }}</span>
+        </div>
+        <button ref="menuButton" class="menu-toggle" :disabled="!ready" aria-controls="main-nav" :aria-expanded="menuOpen"
+          :aria-label="menuOpen ? '关闭导航' : '打开导航'" @click="menuOpen = !menuOpen">
+          <component :is="menuOpen ? X : Menu" :size="20" />
+        </button>
+        <nav id="main-nav" :class="{ expanded: menuOpen }" aria-label="主导航">
+          <NuxtLink v-for="link in links" :key="link.to" :to="link.to"
+            :aria-current="link.current ? 'page' : undefined" @click="menuOpen = false">
+            {{ link.label }}
+          </NuxtLink>
+          <NuxtLink v-if="showStudio" class="mobile-studio" to="/admin">写作台 <ArrowUpRight :size="16" /></NuxtLink>
+        </nav>
+        <div class="site-tools">
           <NuxtLink class="quick-about" to="/about" :aria-current="path === '/about' ? 'page' : undefined" @click="menuOpen = false">{{ about }}</NuxtLink>
-          <button ref="menuButton" class="menu-toggle" :disabled="!ready" aria-controls="main-nav" :aria-expanded="menuOpen"
-            :aria-label="menuOpen ? '关闭导航' : '打开导航'" @click="menuOpen = !menuOpen">
-            <component :is="menuOpen ? X : Menu" :size="20" />
-          </button>
-          <nav id="main-nav" :class="{ expanded: menuOpen }" aria-label="主导航">
-            <NuxtLink v-for="link in links" :key="link.to" :to="link.to"
-              :aria-current="link.current ? 'page' : undefined" @click="menuOpen = false">
-              {{ link.label }}
-            </NuxtLink>
-            <NuxtLink v-if="showStudio" class="mobile-studio" to="/admin">写作台 <ArrowUpRight :size="16" /></NuxtLink>
-          </nav>
           <button class="search-button" :disabled="!ready || !!previewPath" :aria-label="series.length ? '搜索文章、专栏和项目' : '搜索文章和项目'" aria-keyshortcuts="Control+k Meta+k"
             :title="'搜索 (' + shortcut + ')'" @click="openSearch">
             <Search :size="18" :stroke-width="1.7" />
@@ -134,19 +136,24 @@ main { flex: 1; }
   background: color-mix(in srgb, var(--paper) 95%, transparent); backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--line);
 }
-.topbar .shell { height: 100%; display: flex; align-items: center; }
+.topbar .shell { position: relative; height: 100%; display: flex; align-items: center; }
+.site-brand, .site-tools, nav, .search-button { display: flex; align-items: center; }
+.site-brand { min-width: 0; }
+.site-tools { justify-content: flex-end; }
+@media (width > 760px) {
+  /* 两侧等宽，站名长度和专栏入口的显隐都不会让主导航偏离窗口中心。 */
+  .topbar .shell {
+    width: min(93%, 1840px); display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 3vw;
+  }
+}
 .topbar .site-mark { font: 740 25px/1.25 var(--serif); letter-spacing: .045em; gap: 10px; }
 .site-headline {
   font: 14px/1.3 var(--serif); letter-spacing: .16em; color: var(--muted); max-width: 21vw;
   margin-left: 13px; padding-left: 14px; border-left: 1px solid var(--line);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.navigation {
-  container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: flex-end;
-  flex: 1; min-width: 168px; height: 100%;
-}
-nav, .search-button { display: flex; align-items: center; }
-nav { gap: clamp(22px, 2.15vw, 34px); margin-left: 14px; font: 560 15px/1.6 var(--serif); }
+nav { gap: clamp(26px, 2.7vw, 44px); font: 560 15px/1.6 var(--serif); }
 nav a { position: relative; padding-block: 10px; white-space: nowrap; }
 nav a[aria-current], .quick-about[aria-current] { color: var(--accent); font-weight: 650; }
 nav a::after {
@@ -154,8 +161,8 @@ nav a::after {
   background: var(--accent); transform: scaleX(0); transition: transform .2s var(--ease);
 }
 nav a:is([aria-current], :hover)::after { transform: scaleX(1); }
-.search-button { width: 44px; height: 44px; justify-content: center; margin: 0 0 0 34px; color: var(--secondary); position: relative; }
-.search-button::before { content: ''; position: absolute; left: -12px; height: 20px; width: 1px; background: var(--line); }
+.search-button { width: 44px; height: 44px; justify-content: center; margin-right: 12px; color: var(--secondary); position: relative; }
+.search-button::after { content: ''; position: absolute; right: -6px; height: 20px; width: 1px; background: var(--line); }
 .menu-toggle, .mobile-studio, .quick-about { display: none; }
 .bottom {
   display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 18px;
@@ -169,17 +176,15 @@ nav a:is([aria-current], :hover)::after { transform: scaleX(1); }
 }
 @media (max-width: 760px) {
   .topbar .site-mark { font-size: 23px; gap: 9px; }
-  .navigation { max-width: 355px; margin-left: auto; }
+  .site-tools { container-type: inline-size; flex: 1; min-width: 147px; max-width: 310px; margin-left: auto; }
   .bottom { padding-block: 15px; font-size: 12px; gap: 10px; }
   .footer-links { gap: 13px; }
   .sample { display: inline-block; margin-left: 8px; padding-left: 8px; }
-}
-@container (max-width: 518px) {
   .menu-toggle, .quick-about { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
-  .menu-toggle { order: 1; width: 44px; }
+  .menu-toggle { order: 1; flex: none; width: 44px; }
   .quick-about { font: 560 14px/1.6 var(--serif); white-space: nowrap; }
   .search-button { margin: 0 0 0 5px; }
-  .search-button::before { display: none; }
+  .search-button::after { display: none; }
   nav {
     display: none; position: absolute; inset: calc(100% - 5px) 0 auto auto; width: min(232px, 82vw);
     background: var(--paper); border: 1px solid var(--line); padding: 7px;
@@ -192,7 +197,7 @@ nav a:is([aria-current], :hover)::after { transform: scaleX(1); }
   .mobile-studio { display: flex; align-items: center; gap: 6px; }
 }
 @media (max-width: 360px) {
-  .navigation { min-width: 158px; }
+  .site-tools { min-width: 135px; }
   .search-button, .menu-toggle { width: 37px; }
 }
 </style>

@@ -1,24 +1,31 @@
 import { test, expect } from '@playwright/test'
 import { checkWidth } from './studio'
 
-test('wide pages keep shared margins, an aligned reading column and a separate right outline', async ({ page }) => {
+test('wide pages center the navigation and leave equal space on both sides of the reading column', async ({ page }) => {
   await page.setViewportSize({ width: 1680, height: 800 })
   await page.goto('/articles')
   await expect(page.locator('.search-button')).toBeEnabled()
   const nav = page.locator('.topbar')
   const header = (await nav.locator('.shell').boundingBox())!
-  expect(header.width).toBeGreaterThanOrEqual(1160)
-  expect(header.width).toBeLessThanOrEqual(1240)
-  expect(header.x * 2 + header.width).toBeCloseTo(1680, 0)
+  const brand = (await nav.locator('.site-mark').boundingBox())!
+  const menu = (await nav.locator('#main-nav').boundingBox())!
+  const search = (await nav.locator('.search-button').boundingBox())!
+  const theme = (await nav.locator('.theme-toggle').boundingBox())!
   const list = (await page.locator('.post-list').boundingBox())!
-  expect(list.x).toBeCloseTo(header.x, 0)
-  expect(list.width).toBeCloseTo(header.width, 0)
+  expect(list.width).toBeGreaterThanOrEqual(1160)
+  expect(list.width).toBeLessThanOrEqual(1240)
+  expect(list.x * 2 + list.width).toBeCloseTo(1680, 0)
+  expect(header.x).toBeLessThan(list.x)
+  expect(brand.x).toBeCloseTo(header.x, 0)
+  expect(menu.x + menu.width / 2).toBeCloseTo(840, 0)
+  expect(search.x).toBeGreaterThan(menu.x + menu.width)
+  expect(theme.x + theme.width).toBeCloseTo(1680 - brand.x, 0)
   await page.evaluate(() => window.scrollTo(0, 350))
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(250)
   expect((await nav.boundingBox())!.y).toBe(0)
   await nav.getByRole('link', { name: '项目', exact: true }).click()
   await expect(page).toHaveURL(/\/projects$/)
-  expect((await page.locator('.work').first().boundingBox())!.x).toBeCloseTo(header.x, 0)
+  expect((await page.locator('.work').first().boundingBox())!.x).toBeCloseTo(list.x, 0)
 
   await page.goto('/articles/build-a-search-engine#section-2')
   await expect(page.locator('.contents [aria-current]')).toHaveAttribute('href', '#section-2')
@@ -26,15 +33,16 @@ test('wide pages keep shared margins, an aligned reading column and a separate r
   const body = (await page.locator('.prose').boundingBox())!
   const actions = (await page.locator('#reading-actions').boundingBox())!
   const heading = (await page.locator('.article-heading').boundingBox())!
-  expect(actions.x).toBeCloseTo(header.x, 0)
-  expect(actions.x + actions.width).toBeLessThan(body.x)
+  const leftGap = body.x - actions.x - actions.width
+  expect(actions.x).toBeGreaterThan(header.x)
+  expect(leftGap).toBeGreaterThanOrEqual(64)
   expect(heading.x).toBeCloseTo(body.x, 0)
   expect(heading.width).toBeCloseTo(body.width, 0)
   expect(body.width).toBeGreaterThanOrEqual(750)
   expect(body.width).toBeLessThanOrEqual(840)
   expect(Math.abs(body.x + body.width / 2 - 840)).toBeLessThan(48)
-  expect(body.x + body.width).toBeLessThan(guide.x)
-  expect(guide.x + guide.width).toBeCloseTo(header.x + header.width, 0)
+  expect(guide.x - body.x - body.width).toBeCloseTo(leftGap, 0)
+  expect(guide.x + guide.width).toBeCloseTo(1680 - actions.x, 0)
   await checkWidth(page)
 })
 
