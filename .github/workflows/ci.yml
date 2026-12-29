@@ -91,5 +91,5 @@ jobs:
       - *checkout
       - *node
       - *api-deps
-      - name: 在空站发布文章并重建四个容器
+      - name: 验证 Nginx 入口、空站发布与容器重建
         run: npm run test:docker

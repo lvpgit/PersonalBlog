@@ -29,6 +29,7 @@
 | 正文排版 | markdown-it、highlight.js、Mermaid、KaTeX |
 | 后端 | Java 21、Spring Boot 4、Spring Security、Spring Session、MyBatis-Plus、Actuator、Micrometer |
 | 数据存储 | MySQL 8、Flyway、Redis 8、本地文件系统 |
+| 容器入口 | Docker Compose、[NGINX 非 root 镜像](https://github.com/nginx/docker-nginx-unprivileged) |
 | 测试 | Node.js Test Runner、JUnit、ArchUnit、H2、Playwright |
 
 公开页面由 Nuxt 服务端渲染。浏览器通过同源的 `/api` 访问 Spring Boot，管理端使用会话认证。
@@ -50,8 +51,8 @@ npm run docker:up
 
 打开[博客首页](http://localhost:3100/)或[写作台](http://localhost:3100/admin)。首次启动会生成独立的 `.env.docker`，用其中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 登录。若希望从空站开始，先执行 `node scripts/init-env.mjs --docker`，在第一次启动前将 `BLOG_SEED_SAMPLES` 改为 `false`。
 
-- 只有 Nuxt 将端口映射到本机的 `127.0.0.1`。网页请求通过同源的 `/api` 到达 Spring Boot，MySQL、Redis 和管理端口均不对宿主机发布。
-- 首次启动会构建缺少的镜像，并等待四个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码或拉取新代码后，运行 `npm run docker:up -- --build` 重新构建，无需重新配置密码。
+- 只有 Nginx 对本机开放端口。它把请求转给 Nuxt，由 Nuxt 渲染页面、处理写作台专用接口并将其余同源 `/api` 请求转给 Spring Boot。数据库、Redis 和监测端口均不对外开放。
+- 首次启动会构建缺少的镜像，并等待五个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码、[Nginx 配置](nginx/default.conf)或拉取新代码后，运行 `npm run docker:up -- --build` 重新构建，无需重新配置密码。
 - 执行 `npm run docker:down` 停止并移除容器。MySQL 和上传文件分别保存在 `data` 和 `uploads` 命名卷中，再次启动时继续使用。Redis 不持久化，重建后需重新登录。
 - 整套容器与下方开发环境分开存储数据，两边不会自动同步文章或图片。若在同一个浏览器登录两套写作台，请用 `localhost:3100` 访问容器版，用 `127.0.0.1:3000` 访问开发版，避免同名会话 Cookie 相互覆盖。
 
@@ -61,6 +62,8 @@ npm run docker:up
 docker compose --env-file .env.docker -f compose.docker.yaml up -d --wait
 docker compose --env-file .env.docker -f compose.docker.yaml ps
 ```
+
+Nginx 只缓存 `/_nuxt/` 下带指纹的脚本、样式和字体。用浏览器的网络面板连续请求同一资源，响应头 `X-Asset-Cache` 会从 `MISS` 变为 `HIT`。测试时可在面板中停用浏览器缓存。版本清单、页面、API、上传文件和 RSS 都不使用这层缓存。
 
 ### 本机开发与热更新
 
@@ -100,7 +103,7 @@ npm run dev
 
 | 配置项 | 说明 |
 | --- | --- |
-| `BLOG_WEB_PORT` | 完整容器版的本机访问端口，默认 `3100` |
+| `BLOG_WEB_PORT` | 容器版 Nginx 绑定在 `127.0.0.1` 上的端口，默认 `3100` |
 | `MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD` | 博客数据库名称和连接凭据 |
 | `MYSQL_ROOT_PASSWORD`、`MYSQL_PORT` | MySQL 的 root 密码和本机映射端口，默认端口为 `13316` |
 | `REDIS_PORT`、`REDIS_PASSWORD` | 会话、登录限流与当日访客去重共用的 Redis 端口和密码，默认端口为 `16379`，密码由初始化脚本随机生成 |
@@ -228,6 +231,7 @@ npm run monitor -- "/api/articles/{id}"
 ```text
 app/               Nuxt 页面、组件与前端逻辑
 backend/           Spring Boot 应用、数据库迁移与后端测试
+nginx/             容器入口、请求转发和静态资源缓存
 public/            站点图标、插图与字体许可
 scripts/           初始化、预览与性能测试脚本
 server/            Nuxt 同源接口代理、RSS、站点地图与抓取规则
@@ -236,7 +240,7 @@ tests/             前端单元测试与浏览器测试
 Dockerfile         Nuxt 构建与运行镜像
 backend/Dockerfile  Spring Boot 构建与运行镜像
 compose.yaml        本机开发用的 MySQL 和 Redis
-compose.docker.yaml 完整站点的四个服务与持久卷
+compose.docker.yaml 完整站点的五个服务与持久卷
 ```
 
 ### 后端模块
@@ -271,7 +275,7 @@ compose.docker.yaml 完整站点的四个服务与持久卷
 | `npm run typecheck` | 检查前端类型 |
 | `npm test` | 运行前端单元测试 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
-| `npm run test:docker` | 在独立的 Compose 项目中从空站发布文章，移除并重建四个容器后验证内容和配图 |
+| `npm run test:docker` | 在独立的 Compose 项目中检查 Nginx 入口、静态资源缓存与文章发布，重建容器后核对内容和配图 |
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
@@ -288,7 +292,7 @@ compose.docker.yaml 完整站点的四个服务与持久卷
 
 - **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
 - **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
-- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建 Nuxt 和 Spring Boot 镜像，等待四个服务就绪。登录空站后填写个人资料、创建专栏并上传配图。检查草稿的访问限制，发布后以访客身份核对页面，重建容器后再次检查并比对原图字节。
+- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。
 
 要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。脚本使用随机项目名、端口和密码，结束时清理本次测试的容器、数据卷及应用镜像。已有开发站与容器版可同时运行。
 
