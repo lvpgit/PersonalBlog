@@ -71,7 +71,8 @@ jobs:
       - *java
       - name: 运行后端测试并打包
         run: mvn -B -ntp -f backend/pom.xml verify
-      - name: 安装接口测试依赖
+      - &api-deps
+        name: 安装接口测试依赖
         run: npm ci --ignore-scripts
       - name: 下载测试镜像
         run: |
@@ -81,3 +82,14 @@ jobs:
       - run: npm run test:schedule
       - run: npm run test:stats
       - run: npm run test:monitor
+
+  docker:
+    name: 容器构建与数据持久化测试
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - *api-deps
+      - name: 在空站发布文章并重建四个容器
+        run: npm run test:docker

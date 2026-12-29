@@ -12,7 +12,12 @@ export async function author(base, login) {
   const headers = await token()
   const { cookies } = await client.storageState()
   const cookie = cookies.map(c => c.name + '=' + c.value).join('; ')
-  return { read, cookie, put: (path, data) => client.put(path, { data, headers }), close: () => client.dispose() }
+  return {
+    read, cookie,
+    put: (path, data) => client.put(path, { data, headers }),
+    upload: file => client.post('admin/images', { multipart: { file }, headers }),
+    close: () => client.dispose(),
+  }
 }
 
 export async function measure(base, paths, concurrency, count, warmup, interval = 0, headers) {

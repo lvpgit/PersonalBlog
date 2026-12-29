@@ -271,6 +271,7 @@ compose.docker.yaml 完整站点的四个服务与持久卷
 | `npm run typecheck` | 检查前端类型 |
 | `npm test` | 运行前端单元测试 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
+| `npm run test:docker` | 在独立的 Compose 项目中从空站发布文章，移除并重建四个容器后验证内容和配图 |
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
@@ -283,10 +284,13 @@ compose.docker.yaml 完整站点的四个服务与持久卷
 
 ### 持续集成（CI）
 
-向 `main` 推送代码、提交或更新目标为 `main` 的拉取请求时，[GitHub Actions 工作流](.github/workflows/ci.yml)会在 Ubuntu 上并行运行两组检查。也可在仓库的 **Actions → CI → Run workflow** 手动运行。
+向 `main` 推送代码、提交或更新目标为 `main` 的拉取请求时，[GitHub Actions 工作流](.github/workflows/ci.yml)会在 Ubuntu 上并行运行三组检查。也可在仓库的 **Actions → CI → Run workflow** 手动运行。
 
 - **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
 - **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
+- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建 Nuxt 和 Spring Boot 镜像，等待四个服务就绪。登录空站后填写个人资料、创建专栏并上传配图。检查草稿的访问限制，发布后以访客身份核对页面，重建容器后再次检查并比对原图字节。
+
+要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。脚本使用随机项目名、端口和密码，结束时清理本次测试的容器、数据卷及应用镜像。已有开发站与容器版可同时运行。
 
 工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
 
