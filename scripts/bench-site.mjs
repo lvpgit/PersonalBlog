@@ -12,7 +12,7 @@ const host = '127.0.0.1'
 const local = port => 'http://' + host + ':' + port
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', windowsHide: true }).trim()
 
-async function freePort() {
+export async function freePort() {
   const server = createServer().listen(0, host)
   await once(server, 'listening')
   const { port } = server.address()

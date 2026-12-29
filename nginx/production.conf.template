@@ -1,0 +1,30 @@
+# 构建资源和就绪探针不占用页面、API 的访问额度。
+map $uri $visitor {
+    ~^/_nuxt/  "";
+    /api/ready "";
+    default    $binary_remote_addr;
+}
+limit_req_zone $visitor zone=visitors:10m rate=${BLOG_REQUEST_RATE}r/s;
+
+server {
+    listen 8080;
+    return 308 ${BLOG_ORIGIN}$request_uri;
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${BLOG_DOMAIN};
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    if ($host != "${BLOG_DOMAIN}") { return 421; }
+
+    limit_req zone=visitors burst=${BLOG_REQUEST_BURST} nodelay;
+    limit_req_status 429;
+    # 日常限流不写入包含访客 IP 和查询参数的错误日志。
+    limit_req_log_level notice;
+    error_log stderr warn;
+    include /etc/nginx/blog-proxy.inc;
+}

@@ -93,3 +93,5 @@ jobs:
       - *api-deps
       - name: 验证 Nginx 入口、空站发布与容器重建
         run: npm run test:docker
+      - name: 验证生产 HTTPS、会话、公开链接与请求限流
+        run: npm run test:production

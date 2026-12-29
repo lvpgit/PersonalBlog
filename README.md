@@ -52,7 +52,7 @@ npm run docker:up
 打开[博客首页](http://localhost:3100/)或[写作台](http://localhost:3100/admin)。首次启动会生成独立的 `.env.docker`，用其中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 登录。若希望从空站开始，先执行 `node scripts/init-env.mjs --docker`，在第一次启动前将 `BLOG_SEED_SAMPLES` 改为 `false`。
 
 - 只有 Nginx 对本机开放端口。它把请求转给 Nuxt，由 Nuxt 渲染页面、处理写作台专用接口并将其余同源 `/api` 请求转给 Spring Boot。数据库、Redis 和监测端口均不对外开放。
-- 首次启动会构建缺少的镜像，并等待五个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码、[Nginx 配置](nginx/default.conf)或拉取新代码后，运行 `npm run docker:up -- --build` 重新构建，无需重新配置密码。
+- 首次启动会构建缺少的镜像，并等待五个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码、[Nginx 配置](nginx/)或拉取新代码后，运行 `npm run docker:up -- --build` 重新构建，无需重新配置密码。
 - 执行 `npm run docker:down` 停止并移除容器。MySQL 和上传文件分别保存在 `data` 和 `uploads` 命名卷中，再次启动时继续使用。Redis 不持久化，重建后需重新登录。
 - 整套容器与下方开发环境分开存储数据，两边不会自动同步文章或图片。若在同一个浏览器登录两套写作台，请用 `localhost:3100` 访问容器版，用 `127.0.0.1:3000` 访问开发版，避免同名会话 Cookie 相互覆盖。
 
@@ -97,9 +97,28 @@ npm run dev
 - 访问 [写作台](http://127.0.0.1:3000/admin)，使用 `.env` 中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 首次登录。登录后可在「设置」中管理登录设备、查看近期活动和修改密码。
 - 初始化完成后，[启动检查](http://127.0.0.1:18086/api/ready)返回 HTTP 204。运行 `npm run monitor` 可查看依赖状态与本次启动后的请求指标。
 
+## Linux 生产环境
+
+[生产配置](compose.production.yaml)复用五个服务，通过 [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value) 替换预览端口，需要 [Docker Compose 2.24.4 或更高版本](https://docs.docker.com/desktop/features/vmm/performance-checks/compose-startup/)。项目名为 `personal-blog-production`，使用独立的数据库和上传卷。新库从空站开始，访问统计和搜索引擎收录默认关闭。
+
+1. 运行 `npm run prod:init` 生成 `.env.production` 和四个随机密码。重复执行会保留已有文件。也可手动复制[生产模板](.env.production.example)，为每个 `_PASSWORD` 填写不同的随机值。请在没有导出同名开发变量的终端操作，[终端变量优先于配置文件](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#ways-to-set-variables-with-interpolation)。
+2. 设置 `BLOG_DOMAIN=blog.example.com`，替换为证书对应的域名，只填主机名。把 `BLOG_TLS_DIR` 设为仓库外的证书目录绝对路径，放入 [`fullchain.pem` 和 `privkey.pem`](https://nginx.org/en/docs/http/configuring_https_servers.html)。目录以只读方式挂载。普通 Linux Docker 环境可将目录和私钥的属组设为 `101`，权限分别设为 `750` 和 `640`，让镜像中的 Nginx 用户可以读取。若使用符号链接，链接目标也须位于挂载目录内。
+3. 执行 `npm run prod:up -- --build`。默认只监听 `127.0.0.1` 的 `80` 和 `443`。在服务器本机将下方域名换成自己的域名后检查，第一条应返回 `308` 并保留路径，第二条应返回 `204`。
+
+```bash
+curl -I --resolve blog.example.com:80:127.0.0.1 http://blog.example.com/articles
+curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/ready
+```
+
+准备对外提供服务时，将域名解析到服务器，设置 `BLOG_BIND_ADDRESS=0.0.0.0`，重新执行 `npm run prod:up`。首次用自己的域名登录 `/admin` 后请修改初始密码。文章规范地址、分享链接、RSS 和站点地图统一使用配置的 HTTPS 地址。确认内容后可将 `NUXT_PUBLIC_INDEXABLE` 设为 `true`，重新运行 `npm run prod:up` 开放收录。
+
+- 自定义端口使用 `BLOG_HTTP_PORT` 和 `BLOG_HTTPS_PORT`。后者留空表示 `443`。没有安装 Node.js 时，可直接运行 `docker compose --env-file .env.production -f compose.docker.yaml -f compose.production.yaml up -d --wait --build`。
+- Nginx 终止 TLS。写作台会话带有 `Secure`、`HttpOnly` 和 `SameSite=Lax`。[入口限流](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)默认按直连 IP 每秒 20 次，允许额外突发 40 次，超额返回 `429`。可调整 `BLOG_REQUEST_RATE` 和 `BLOG_REQUEST_BURST`。`/_nuxt/` 和 `/api/ready` 不计入额度。若在前面增加 CDN 或负载均衡器，需先配置可信代理，避免所有访客共用同一额度。
+- 证书由站点维护者申请和续期。替换后执行 `docker compose --env-file .env.production -f compose.docker.yaml -f compose.production.yaml exec nginx nginx -t`，检查通过再将末尾的 `-t` 换成 `-s reload` 执行。`npm run prod:down` 停止站点并保留数据卷。
+
 ## 配置
 
-配置模板见 [`.env.example`](.env.example)。从旧版本升级时，`npm run backend` 会向已有 `.env` 补充缺少的 Redis 配置，保留其他设置。请妥善保存 `.env` 和 `.env.docker`，不要将它们或上传文件提交到 Git。
+配置模板见 [`.env.example`](.env.example)。从旧版本升级时，`npm run backend` 会向已有 `.env` 补充缺少的 Redis 配置，保留其他设置。请妥善保存 `.env`、`.env.docker` 和 `.env.production`，不要将它们、证书私钥或上传文件提交到 Git。
 
 | 配置项 | 说明 |
 | --- | --- |
@@ -108,7 +127,7 @@ npm run dev
 | `MYSQL_ROOT_PASSWORD`、`MYSQL_PORT` | MySQL 的 root 密码和本机映射端口，默认端口为 `13316` |
 | `REDIS_PORT`、`REDIS_PASSWORD` | 会话、登录限流与当日访客去重共用的 Redis 端口和密码，默认端口为 `16379`，密码由初始化脚本随机生成 |
 | `BLOG_ADMIN_USERNAME`、`BLOG_ADMIN_PASSWORD` | 仅在首次创建管理员账号时使用，之后以数据库中的账号为准 |
-| `BLOG_SEED_SAMPLES` | 控制初始示例内容，默认模板设为 `true` |
+| `BLOG_SEED_SAMPLES` | 开发和容器预览默认导入示例内容，生产环境强制关闭 |
 | `BLOG_UPLOADS` | 本机图片和简历目录，默认 `.data/uploads`。容器内固定使用 `/app/uploads` |
 | `BLOG_STATS_ENABLED` | 是否记录匿名访问和简历下载，默认 `false`。在正式环境设为 `true` 并重启后端后生效 |
 | `BLOG_MANAGEMENT_PORT` | 本机监测端口，默认 `18088`。完整容器版固定在后端容器内部使用 `18088` |
@@ -117,7 +136,7 @@ npm run dev
 | `NUXT_PUBLIC_SITE_URL` | 正式站点地址，例如 `https://blog.example`。留空时链接使用当前访问地址 |
 | `NUXT_PUBLIC_INDEXABLE` | 是否开放搜索引擎收录，默认为 `false` |
 
-正式上线时，将 `NUXT_PUBLIC_SITE_URL` 设为自己的站点地址（含协议，不含路径），确认公开内容后再设置 `NUXT_PUBLIC_INDEXABLE=true` 并重启 Nuxt。开发模式或站点地址留空时，全站禁止收录。开放收录后，`/robots.txt` 会指向自动生成的 `/sitemap.xml`。写作台、404 页面和文章筛选结果仍保留禁止收录的标记。
+生产容器会根据 `BLOG_DOMAIN` 和 HTTPS 端口生成 `NUXT_PUBLIC_SITE_URL`。自行部署 Nuxt 时请将它设为自己的站点地址（含协议，不含路径），确认公开内容后再设置 `NUXT_PUBLIC_INDEXABLE=true` 并重启 Nuxt。开发模式或站点地址留空时，全站禁止收录。开放收录后，`/robots.txt` 会指向自动生成的 `/sitemap.xml`。写作台、404 页面和文章筛选结果仍保留禁止收录的标记。
 
 ### 访问统计
 
@@ -241,6 +260,7 @@ Dockerfile         Nuxt 构建与运行镜像
 backend/Dockerfile  Spring Boot 构建与运行镜像
 compose.yaml        本机开发用的 MySQL 和 Redis
 compose.docker.yaml 完整站点的五个服务与持久卷
+compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 ```
 
 ### 后端模块
@@ -276,6 +296,7 @@ compose.docker.yaml 完整站点的五个服务与持久卷
 | `npm test` | 运行前端单元测试 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
 | `npm run test:docker` | 在独立的 Compose 项目中检查 Nginx 入口、静态资源缓存与文章发布，重建容器后核对内容和配图 |
+| `npm run test:production` | 以临时证书验证 HTTPS、会话 Cookie、域名跳转、收录开关与请求限流 |
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
@@ -292,9 +313,9 @@ compose.docker.yaml 完整站点的五个服务与持久卷
 
 - **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
 - **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
-- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。
+- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。随后在独立的生产测试环境中验证 HTTPS 和限流。
 
-要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。脚本使用随机项目名、端口和密码，结束时清理本次测试的容器、数据卷及应用镜像。已有开发站与容器版可同时运行。
+要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，执行 `npm run test:production`。临时证书只在测试进程和测试容器中受信任。两个脚本均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
 
 工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
 

@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import tls from 'node:tls'
 import { testGif } from '../tests/studio.ts'
 import { author } from './bench-http.mjs'
+import { freePort } from './bench-site.mjs'
 
-// 独立项目隔离容器、镜像和卷。只读配置模板，端口由 Docker 绑定时分配。
+// 独立项目隔离容器、镜像和卷。两个模式都只读配置模板。
+const production = process.argv.includes('--production')
 const project = 'personal-blog-check-' + randomUUID()
 const login = { username: 'test_author', password: randomUUID() }
 const env = {
@@ -15,10 +21,35 @@ const env = {
   NUXT_PUBLIC_SITE_URL: '', NUXT_PUBLIC_INDEXABLE: 'false',
 }
 
+const files = ['-f', 'compose.docker.yaml']
+if (production) {
+  files.push('-f', 'compose.production.yaml')
+  const dir = mkdtempSync(join(tmpdir(), 'personal-blog-https-'))
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
+  const certs = join(dir, 'tls')
+  mkdirSync(certs)
+  const key = join(certs, 'privkey.pem')
+  const cert = join(certs, 'fullchain.pem')
+  const config = join(dir, 'openssl.cnf')
+  writeFileSync(config, '[req]\ndistinguished_name=dn\n[dn]\n')
+  execFileSync('openssl', [
+    'req', '-config', config, '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert,
+  ], { windowsHide: true, encoding: 'utf8' })
+  // 父目录仅测试用户可进入。只挂载内层目录，让容器内非 root 的 Nginx 能读一次性密钥。
+  chmodSync(key, 0o644)
+  tls.setDefaultCACertificates([readFileSync(cert, 'utf8')])
+  Object.assign(env, {
+    BLOG_TLS_DIR: certs, BLOG_DOMAIN: 'localhost', BLOG_BIND_ADDRESS: '127.0.0.1',
+    BLOG_HTTP_PORT: '0', BLOG_HTTPS_PORT: String(await freePort()),
+    BLOG_SEED_SAMPLES: 'true', NUXT_PUBLIC_SITE_URL: 'http://dev.invalid',
+  })
+}
+
 function compose(command, ...args) {
   const stdout = command === 'ps' || command === 'port' ? 'pipe' : 'inherit'
-  return execFileSync('docker', ['compose', '-p', project, '--env-file', '.env.example',
-    '-f', 'compose.docker.yaml', command, ...args], {
+  const template = production ? '.env.production.example' : '.env.example'
+  return execFileSync('docker', ['compose', '-p', project, '--env-file', template, ...files, command, ...args], {
     env, windowsHide: true, encoding: 'utf8', stdio: ['ignore', stdout, 'inherit'],
   })?.trim()
 }
@@ -32,8 +63,12 @@ function start(...options) {
   assert.match(address, /^127\.0\.0\.1:\d+$/)
   const ports = compose('ps', '--format', '{{.Service}} {{.Ports}}')
   const published = ports.split(/\r?\n/).filter(line => line.includes('->'))
-  assert.deepEqual(published, ['nginx ' + address + '->8080/tcp'])
-  console.log('五个服务均已就绪，唯一入口', address)
+  const bindings = [address + '->8080/tcp']
+  if (production) bindings.push('127.0.0.1:' + env.BLOG_HTTPS_PORT + '->8443/tcp')
+  assert.equal(published.length, 1)
+  assert.match(published[0], /^nginx /)
+  assert.deepEqual(published[0].replace(/^nginx /, '').split(', ').sort(), bindings.sort())
+  console.log('五个服务均已就绪，仅 Nginx 对本机开放', bindings.join(', '))
   return 'http://' + address
 }
 
@@ -68,6 +103,7 @@ async function checkEntry(base) {
   assert.match(rss.headers.get('cache-control'), /no-store/)
   assert.ok((await rss.text()).includes('<link>' + base + '/</link>'))
   console.log('Nginx 入口、静态资源缓存和 RSS 原始地址检查通过')
+  return asset
 }
 
 // 只检查服务端渲染的页面，避免把 Nuxt 注入的 JSON 数据当成访客可见内容。
@@ -95,6 +131,8 @@ async function publish(base) {
     return res.json()
   }
   try {
+    const session = writer.cookies.find(c => c.name === 'PERSONAL_BLOG_SESSION')
+    assert.ok(session?.httpOnly && session.sameSite === 'Lax' && session.secure === production, '登录会话属性异常')
     await put('profile', { revision: site.revision, profile })
     const series = await put('series', { name: '部署笔记', summary: '' })
     const upload = await writer.upload({ name: 'volume.gif', mimeType: 'image/gif', buffer: image })
@@ -140,18 +178,81 @@ async function checkPublic(base, { article, url }) {
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), image)
 }
 
+async function checkHttps(http) {
+  const base = 'https://localhost:' + env.BLOG_HTTPS_PORT
+  const path = '/articles/first-post?from=a%2Fb&view=full'
+  const redirect = await visit(http, path, 308, { 'X-Forwarded-Host': 'example.invalid' })
+  assert.equal(redirect.headers.get('location'), base + path)
+  assert.equal(redirect.headers.has('set-cookie'), false)
+  await visit(base.replace('localhost', '127.0.0.1'), '/', 421)
+
+  const session = await visit(base, '/api/session')
+  const cookie = session.headers.getSetCookie().find(value => value.startsWith('PERSONAL_BLOG_SESSION='))
+  for (const flag of ['Secure', 'HttpOnly', 'SameSite=Lax']) {
+    assert.ok(cookie?.split(/;\s*/).includes(flag), '会话 Cookie 缺少 ' + flag)
+  }
+  console.log('HTTPS 证书、固定域名跳转、未知主机和会话属性检查通过')
+  return base
+}
+
+async function checkProduction(base, article, asset) {
+  const path = '/articles/' + article.id
+  const url = base + path
+  const html = await page(base, path)
+  assert.ok(html.includes('rel="canonical" href="' + url + '"'))
+  assert.ok(html.includes('href="' + base + '/rss.xml"'))
+  assert.ok(html.includes('property="og:url" content="' + url + '"'))
+  assert.ok(html.includes('content="noindex, nofollow"'))
+  const rss = await visit(base, '/rss.xml')
+  const sitemap = await visit(base, '/sitemap.xml')
+  const rules = await visit(base, '/robots.txt')
+  assert.ok((await rss.text()).includes('<link>' + url + '</link>'))
+  assert.ok((await sitemap.text()).includes('<loc>' + url + '</loc>'))
+  assert.match(await rules.text(), /Disallow: \//)
+
+  // 开启收录并调低测试阈值。换用新端口，避免复用重建前的长连接。
+  Object.assign(env, {
+    BLOG_HTTPS_PORT: String(await freePort()), NUXT_PUBLIC_INDEXABLE: 'true',
+    BLOG_REQUEST_RATE: '1', BLOG_REQUEST_BURST: '3',
+  })
+  const live = await checkHttps(start('--no-build'))
+  const robots = await visit(live, '/robots.txt')
+  assert.ok((await robots.text()).includes('Sitemap: ' + live + '/sitemap.xml'))
+  const indexed = await page(live, path)
+  assert.ok(indexed.includes('content="index, follow"') && indexed.includes('href="' + live + path + '"'))
+  console.log('文章规范地址、分享链接、RSS、站点地图和收录开关检查通过')
+
+  const statuses = await Promise.all(Array.from({ length: 8 }, async (_, i) => {
+    const res = await fetch(live + '/api/portfolio', {
+      headers: { 'X-Forwarded-For': '192.0.2.' + i }, signal: AbortSignal.timeout(15_000),
+    })
+    await res.arrayBuffer()
+    return res.status
+  }))
+  assert.deepEqual([...new Set(statuses)].sort(), [200, 429])
+  await visit(live, '/api/ready', 204)
+  await visit(live, asset)
+  console.log('超额请求返回 429，健康检查和静态资源仍可用')
+}
+
 try {
-  const base = start('--build')
-  await checkEntry(base)
+  const http = start('--build')
+  const base = production ? await checkHttps(http) : http
+  if (production) compose('exec', '-T', 'nginx', 'nginx', '-t')
+  const asset = await checkEntry(base)
   const post = await publish(base)
   await checkPublic(base, post)
   console.log('访客可查看个人资料、专栏、文章和原图')
 
-  // 移除所有容器及匿名卷，保留 MySQL 和上传文件所在的命名卷。
-  compose('rm', '--stop', '--force', '--volumes')
-  assert.equal(compose('ps', '--all', '--quiet'), '')
-  await checkPublic(start(), post)
-  console.log('重建后资料、专栏、文章和配图完整，原图字节一致')
+  if (production) {
+    await checkProduction(base, post.article, asset)
+  } else {
+    // 移除所有容器及匿名卷，保留 MySQL 和上传文件所在的命名卷。
+    compose('rm', '--stop', '--force', '--volumes')
+    assert.equal(compose('ps', '--all', '--quiet'), '')
+    await checkPublic(start(), post)
+    console.log('重建后资料、专栏、文章和配图完整，原图字节一致')
+  }
 } catch (error) {
   compose('logs', '--tail=40', 'backend', 'frontend', 'nginx')
   throw error

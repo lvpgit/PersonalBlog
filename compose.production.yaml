@@ -1,0 +1,31 @@
+name: personal-blog-production
+services:
+  backend:
+    environment:
+      BLOG_SEED_SAMPLES: "false"
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+
+  frontend:
+    environment:
+      NUXT_PUBLIC_SITE_URL: &origin https://${BLOG_DOMAIN:?Set BLOG_DOMAIN in .env.production}${BLOG_HTTPS_PORT:+:${BLOG_HTTPS_PORT}}
+
+  nginx:
+    build:
+      target: production
+    ports: !override
+      - "${BLOG_BIND_ADDRESS:-127.0.0.1}:${BLOG_HTTP_PORT:-80}:8080"
+      - "${BLOG_BIND_ADDRESS:-127.0.0.1}:${BLOG_HTTPS_PORT:-443}:8443"
+    environment:
+      BLOG_DOMAIN: ${BLOG_DOMAIN}
+      BLOG_ORIGIN: *origin
+      BLOG_REQUEST_RATE: ${BLOG_REQUEST_RATE:-20}
+      BLOG_REQUEST_BURST: ${BLOG_REQUEST_BURST:-40}
+    volumes:
+      - type: bind
+        source: ${BLOG_TLS_DIR:?Set BLOG_TLS_DIR in .env.production}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/etc/nginx/tls/fullchain.pem", "--resolve", "${BLOG_DOMAIN}:8443:127.0.0.1", "https://${BLOG_DOMAIN}:8443/api/ready"]

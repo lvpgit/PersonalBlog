@@ -13,7 +13,7 @@ export async function author(base, login) {
   const { cookies } = await client.storageState()
   const cookie = cookies.map(c => c.name + '=' + c.value).join('; ')
   return {
-    read, cookie,
+    read, cookie, cookies,
     put: (path, data) => client.put(path, { data, headers }),
     upload: file => client.post('admin/images', { multipart: { file }, headers }),
     close: () => client.dispose(),
