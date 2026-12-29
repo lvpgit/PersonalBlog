@@ -6,6 +6,9 @@ backend/target/
 .cache/
 .nitro/
 .local/
+personal-blog-backup-*/
+database.sql.gz
+uploads.tar.gz
 /docs/
 /.codex/
 /.agents/

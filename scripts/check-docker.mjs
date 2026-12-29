@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
+import {
+  appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import tls from 'node:tls'
 import { testGif } from '../tests/studio.ts'
 import { author } from './bench-http.mjs'
@@ -11,7 +13,8 @@ import { freePort } from './bench-site.mjs'
 
 // 独立项目隔离容器、镜像和卷。两个模式都只读配置模板。
 const production = process.argv.includes('--production')
-const project = 'personal-blog-check-' + randomUUID()
+const template = production ? '.env.production.example' : '.env.example'
+let project = 'personal-blog-check-' + randomUUID()
 const login = { username: 'test_author', password: randomUUID() }
 const env = {
   ...process.env, BLOG_WEB_PORT: '0', BLOG_SEED_SAMPLES: 'false', BLOG_STATS_ENABLED: 'false',
@@ -48,7 +51,6 @@ if (production) {
 
 function compose(command, ...args) {
   const stdout = command === 'ps' || command === 'port' ? 'pipe' : 'inherit'
-  const template = production ? '.env.production.example' : '.env.example'
   return execFileSync('docker', ['compose', '-p', project, '--env-file', template, ...files, command, ...args], {
     env, windowsHide: true, encoding: 'utf8', stdio: ['ignore', stdout, 'inherit'],
   })?.trim()
@@ -235,6 +237,95 @@ async function checkProduction(base, article, asset) {
   console.log('超额请求返回 429，健康检查和静态资源仍可用')
 }
 
+async function checkBackup(base, post) {
+  const root = mkdtempSync(join(tmpdir(), 'personal-blog-restore 演练-'))
+  process.on('exit', () => rmSync(root, { recursive: true, force: true }))
+  const command = (action, path, failure) => {
+    const result = spawnSync(process.execPath, [
+      'scripts/backup.mjs', action, production ? 'prod' : 'docker', path, '--env-file', template,
+    ], {
+      env: { ...env, COMPOSE_PROJECT_NAME: project }, windowsHide: true, encoding: 'utf8',
+      stdio: failure ? 'pipe' : 'inherit',
+    })
+    if (result.error) throw result.error
+    if (!failure) return assert.equal(result.status, 0, action + ' 执行失败')
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, failure)
+  }
+
+  // 随机填充让压缩包超过 1 MiB，覆盖二进制流被命令输出缓冲区截断的情况。
+  const privateImage = Buffer.concat([testGif(), randomBytes(2 * 1024 * 1024)])
+  const writer = await author(base, login)
+  const draft = { id: 'private-post', title: '私有草稿', body: '' }
+  let url
+  try {
+    const upload = await writer.upload({ name: 'draft.gif', mimeType: 'image/gif', buffer: privateImage })
+    assert.equal(upload.status(), 200)
+    url = (await upload.json()).url
+    draft.body = '仅作者可见 🔒\n\n![草稿图](' + url + ')'
+    assert.equal((await writer.put('admin/articles', { article: draft, publish: false })).status(), 200)
+  } finally {
+    await writer.close()
+  }
+
+  // 仅在一次性测试项目中让原图不可读，验证导出失败也会把后端拉起。
+  const access = mode => compose('exec', '-T', 'backend', 'chmod', mode, '/app/uploads/' + basename(url))
+  const backend = compose('ps', '-q', 'backend')
+  access('000')
+  command('backup', root, /Permission denied/)
+  assert.equal(compose('ps', '-q', 'backend'), backend)
+  access('600')
+  assert.deepEqual(readdirSync(root), [])
+  await visit(base, '/api/ready', 204)
+  console.log('模拟原图读取失败，后端已恢复，未留下半成品')
+
+  command('backup', root)
+  assert.equal(compose('ps', '-q', 'backend'), backend)
+  await checkPublic(base, post)
+  const [folder] = readdirSync(root)
+  const backup = join(root, folder)
+  console.log('原后端容器已重新就绪，源站公开内容和图片一致')
+  assert.ok(statSync(join(backup, 'uploads.tar.gz')).size > 1024 * 1024)
+  assert.deepEqual(readdirSync(backup).sort(), ['database.sql.gz', 'manifest.json', 'uploads.tar.gz'])
+  compose('rm', '--stop', '--force', '--volumes')
+  command('restore', backup, /已有容器或数据卷/)
+  compose('down', '--volumes', '--rmi', 'local')
+
+  // 销毁源站后，在新项目中使用不同的数据库名、连接密码和登录初始值。
+  project = 'personal-blog-check-' + randomUUID()
+  Object.assign(env, {
+    MYSQL_DATABASE: 'restored_blog', MYSQL_PASSWORD: randomUUID(), MYSQL_ROOT_PASSWORD: randomUUID(),
+    REDIS_PASSWORD: randomUUID(), BLOG_ADMIN_PASSWORD: randomUUID(), BLOG_HTTPS_PORT: String(await freePort()),
+  })
+  for (const name of ['database.sql.gz', 'uploads.tar.gz']) {
+    const file = join(backup, name)
+    const size = statSync(file).size
+    appendFileSync(file, 'corrupt')
+    command('restore', backup, /校验失败/)
+    truncateSync(file, size)
+  }
+  assert.equal(compose('ps', '--all', '--quiet'), '')
+  console.log('拒绝覆盖已有数据卷，两份文件损坏时均在启动前拦截')
+
+  command('restore', backup)
+  assert.equal(compose('ps', '--services', '--status', 'running'), 'mysql')
+  const http = start('--build')
+  const restored = production ? await checkHttps(http) : http
+  await checkPublic(restored, post)
+  await visit(restored, '/api/admin/portfolio', 401, { Cookie: writer.cookie })
+  await visit(restored, '/api/articles/' + draft.id, 404)
+  await visit(restored, url, 404)
+  const owner = await author(restored, login)
+  try {
+    assert.equal((await owner.read('admin/articles/' + draft.id)).draft.body, draft.body)
+    const original = await visit(restored, url, 200, { Cookie: owner.cookie })
+    assert.ok(Buffer.from(await original.arrayBuffer()).equals(privateImage), '草稿原图内容不一致')
+  } finally {
+    await owner.close()
+  }
+  console.log('全新环境恢复后，账号、资料、专栏、文章、草稿及原图一致，旧会话无效')
+}
+
 try {
   const http = start('--build')
   const base = production ? await checkHttps(http) : http
@@ -244,7 +335,9 @@ try {
   await checkPublic(base, post)
   console.log('访客可查看个人资料、专栏、文章和原图')
 
-  if (production) {
+  if (process.argv.includes('--backup')) {
+    await checkBackup(base, post)
+  } else if (production) {
     await checkProduction(base, post.article, asset)
   } else {
     // 移除所有容器及匿名卷，保留 MySQL 和上传文件所在的命名卷。

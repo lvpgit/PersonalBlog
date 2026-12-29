@@ -116,6 +116,30 @@ curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/re
 - Nginx 终止 TLS。写作台会话带有 `Secure`、`HttpOnly` 和 `SameSite=Lax`。[入口限流](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)默认按直连 IP 每秒 20 次，允许额外突发 40 次，超额返回 `429`。可调整 `BLOG_REQUEST_RATE` 和 `BLOG_REQUEST_BURST`。`/_nuxt/` 和 `/api/ready` 不计入额度。若在前面增加 CDN 或负载均衡器，需先配置可信代理，避免所有访客共用同一额度。
 - 证书由站点维护者申请和续期。替换后执行 `docker compose --env-file .env.production -f compose.docker.yaml -f compose.production.yaml exec nginx nginx -t`，检查通过再将末尾的 `-t` 换成 `-s reload` 执行。`npm run prod:down` 停止站点并保留数据卷。
 
+## 整站备份与恢复
+
+在仓库根目录使用 Node.js 24 和 Docker Compose。下列命令管理完整的容器站点。`npm run backend` 启动的本机开发站使用单独的数据库和宿主机上传目录，不在这些命令的操作范围内。
+
+| 操作 | 生产环境 | 容器预览 |
+| --- | --- | --- |
+| 备份当前站点 | `npm run prod:backup` | `npm run docker:backup` |
+| 恢复到全新环境 | `npm run prod:restore -- <备份目录>` | `npm run docker:restore -- <备份目录>` |
+
+### 创建备份
+
+选择访问较少的时段，在站点运行时执行备份。脚本会短暂停止后端，期间动态页面、上传和写作台不可用。它用 [mysqldump](https://dev.mysql.com/doc/refman/8.0/en/mysqldump.html) 导出应用数据库，并归档原图、回收站文件和 PDF。导出成功或报错后，脚本都会[启动原后端容器并等待就绪](https://docs.docker.com/reference/cli/docker/compose/up/)。如果手动中断命令或电脑断电，请用对应的 `prod:up` 或 `docker:up` 启动站点并检查 `/api/ready`。
+
+默认写入 `.local/backups/` 下的独立目录。传入父目录可以改到其他磁盘，例如 `npm run prod:backup -- /mnt/backups`。请把命令输出的整个目录一起复制到另一台设备，包括 `database.sql.gz`、`uploads.tar.gz` 和 `manifest.json`。
+
+**备份未经加密**，包含个人资料、账号密码哈希、草稿和历史版本。请限制访问并加密保存。SHA-256 校验用于发现损坏，恢复时只用自己信任的副本。环境配置文件、TLS 证书、Redis 会话和可以重新生成的缩略图不随备份迁移。
+
+### 换机恢复
+
+1. 在目标机器上使用备份时的代码版本。首次启动站点前运行 `npm run prod:init`，配置新环境的域名、证书目录和独立密码。容器预览版改用 `node scripts/init-env.mjs --docker`。
+2. 把完整的备份目录传给恢复命令。脚本会先核对两份文件，再检查目标项目。**只允许恢复到没有容器和数据卷的新项目**。执行过 `down` 的站点仍可能保留数据卷，请勿为通过检查而删除原卷。
+3. 恢复后仅 MySQL 运行。保持回环地址绑定，确认设置后执行 `npm run prod:up -- --build` 或 `npm run docker:up -- --build`。启动后到期的预约会继续发布。请用原站的写作台账号和密码重新登录，核对资料、文章、专栏、草稿和配图。
+4. 核对通过后再切换对外访问。若导入中途失败，请保留原站和备份，排除错误后换用全新项目重试。
+
 ## 配置
 
 配置模板见 [`.env.example`](.env.example)。从旧版本升级时，`npm run backend` 会向已有 `.env` 补充缺少的 Redis 配置，保留其他设置。请妥善保存 `.env`、`.env.docker` 和 `.env.production`，不要将它们、证书私钥或上传文件提交到 Git。
@@ -252,7 +276,7 @@ app/               Nuxt 页面、组件与前端逻辑
 backend/           Spring Boot 应用、数据库迁移与后端测试
 nginx/             容器入口、请求转发和静态资源缓存
 public/            站点图标、插图与字体许可
-scripts/           初始化、预览与性能测试脚本
+scripts/           初始化、预览、整站备份恢复与性能测试脚本
 server/            Nuxt 同源接口代理、RSS、站点地图与抓取规则
 shared/            页面和服务端共用的公开站点地址与收录配置
 tests/             前端单元测试与浏览器测试
@@ -297,6 +321,7 @@ compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
 | `npm run test:docker` | 在独立的 Compose 项目中检查 Nginx 入口、静态资源缓存与文章发布，重建容器后核对内容和配图 |
 | `npm run test:production` | 以临时证书验证 HTTPS、会话 Cookie、域名跳转、收录开关与请求限流 |
+| `npm run test:backup` | 在临时站点模拟备份失败，销毁源站并在新卷恢复，核对账号、内容、权限和原图 |
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
@@ -313,9 +338,9 @@ compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 
 - **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
 - **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
-- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。随后在独立的生产测试环境中验证 HTTPS 和限流。
+- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。随后在独立环境中验证 HTTPS 和限流，执行整站迁移测试并检查损坏备份和已有数据卷会被拒绝。
 
-要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，执行 `npm run test:production`。临时证书只在测试进程和测试容器中受信任。两个脚本均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
+要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，执行 `npm run test:production` 和 `npm run test:backup`。临时证书只在测试进程和测试容器中受信任。三项容器测试均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
 
 工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
 

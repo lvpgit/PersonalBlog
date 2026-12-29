@@ -95,3 +95,5 @@ jobs:
         run: npm run test:docker
       - name: 验证生产 HTTPS、会话、公开链接与请求限流
         run: npm run test:production
+      - name: 验证整站备份与全新环境恢复
+        run: npm run test:backup
