@@ -1,0 +1,83 @@
+name: personal-blog-docker
+services:
+  mysql:
+    image: mysql:8.0.46
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run npm run backend or npm run docker:up}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run npm run backend or npm run docker:up}
+      TZ: Asia/Shanghai
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8.2.6
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD or run the initialization script}
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDISCLI_AUTH" --save ""']
+    healthcheck:
+      test: ["CMD", "redis-cli", "-e", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      BLOG_ADMIN_USERNAME: ${BLOG_ADMIN_USERNAME:-}
+      BLOG_ADMIN_PASSWORD: ${BLOG_ADMIN_PASSWORD:-}
+      BLOG_SEED_SAMPLES: ${BLOG_SEED_SAMPLES:-false}
+      BLOG_STATS_ENABLED: ${BLOG_STATS_ENABLED:-false}
+      BLOG_SLOW_REQUEST: ${BLOG_SLOW_REQUEST:-1s}
+      BLOG_UPLOADS: /app/uploads
+      TZ: Asia/Shanghai
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18088/actuator/health/readiness"]
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: .
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NUXT_API_BASE: http://backend:18086
+      NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-}
+      NUXT_PUBLIC_INDEXABLE: ${NUXT_PUBLIC_INDEXABLE:-false}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${BLOG_WEB_PORT:-3100}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/ready').then(r => process.exit(r.status === 204 ? 0 : 1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  data:
+  uploads:

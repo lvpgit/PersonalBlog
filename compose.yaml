@@ -1,35 +1,18 @@
 name: personal-blog
 services:
   mysql:
-    image: mysql:8.0.46
-    environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run node scripts/init-env.mjs}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run node scripts/init-env.mjs}
-      TZ: Asia/Shanghai
+    extends:
+      file: compose.docker.yaml
+      service: mysql
     ports:
       - "127.0.0.1:${MYSQL_PORT}:3306"
-    volumes:
-      - data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
 
   redis:
-    image: redis:8.2.6
-    environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env or run node scripts/init-env.mjs}
-    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDISCLI_AUTH" --save ""']
+    extends:
+      file: compose.docker.yaml
+      service: redis
     ports:
       - "127.0.0.1:${REDIS_PORT:-16379}:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "-e", "ping"]
-      interval: 3s
-      timeout: 3s
-      retries: 10
 
 volumes:
   data:

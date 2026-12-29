@@ -35,17 +35,44 @@
 
 ## 快速开始
 
-准备 Node.js 24、npm、JDK 21、Maven 3.9 和带 Compose 的 Docker。请先启动 Docker，并确保本机的 `3000`、`18086`、`18088`、`13316` 和 `16379` 端口可用。
-
-### 1. 克隆并安装依赖
-
 ```bash
 git clone https://github.com/lvpgit/PersonalBlog.git
 cd PersonalBlog
+```
+
+### 用 Docker 体验完整站点
+
+准备带 Compose 的 Docker、Node.js 24 和 npm。在仓库根目录运行以下命令，宿主机无需安装 Java、Maven 或前端依赖。
+
+```bash
+npm run docker:up
+```
+
+打开[博客首页](http://localhost:3100/)或[写作台](http://localhost:3100/admin)。首次启动会生成独立的 `.env.docker`，用其中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 登录。若希望从空站开始，先执行 `node scripts/init-env.mjs --docker`，在第一次启动前将 `BLOG_SEED_SAMPLES` 改为 `false`。
+
+- 只有 Nuxt 将端口映射到本机的 `127.0.0.1`。网页请求通过同源的 `/api` 到达 Spring Boot，MySQL、Redis 和管理端口均不对宿主机发布。
+- 首次启动会构建缺少的镜像，并等待四个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码或拉取新代码后，运行 `npm run docker:up -- --build` 重新构建，无需重新配置密码。
+- 执行 `npm run docker:down` 停止并移除容器。MySQL 和上传文件分别保存在 `data` 和 `uploads` 命名卷中，再次启动时继续使用。Redis 不持久化，重建后需重新登录。
+- 整套容器与下方开发环境分开存储数据，两边不会自动同步文章或图片。若在同一个浏览器登录两套写作台，请用 `localhost:3100` 访问容器版，用 `127.0.0.1:3000` 访问开发版，避免同名会话 Cookie 相互覆盖。
+
+只安装了 Docker 和 Compose 时，可以复制 `.env.example` 为 `.env.docker`，分别为四个以 `_PASSWORD` 结尾的配置项填写不同的随机密码，随后执行以下命令。
+
+```bash
+docker compose --env-file .env.docker -f compose.docker.yaml up -d --wait
+docker compose --env-file .env.docker -f compose.docker.yaml ps
+```
+
+### 本机开发与热更新
+
+准备 Node.js 24、npm、JDK 21、Maven 3.9 和带 Compose 的 Docker。启动 Docker，并确保本机的 `3000`、`18086`、`18088`、`13316` 和 `16379` 端口可用。
+
+#### 1. 安装前端依赖
+
+```bash
 npm ci
 ```
 
-### 2. 启动数据库和后端
+#### 2. 启动数据库和后端
 
 默认导入示例文章和项目。若想从空站开始，请在首次启动前运行 `node scripts/init-env.mjs`，将生成的 `.env` 中的 `BLOG_SEED_SAMPLES` 改为 `false`。已有数据不会被这个开关清除。
 
@@ -55,7 +82,7 @@ npm run backend
 
 启动脚本会在缺少 `.env` 时自动创建该文件并生成随机密码，随后启动 MySQL 和 Redis 容器，使用 Maven 测试并打包后端，最后启动 Spring Boot。Flyway 会在启动时初始化新库或升级已有表结构。
 
-### 3. 启动前端
+#### 3. 启动前端
 
 保持后端运行，在项目根目录打开第二个终端。
 
@@ -69,18 +96,19 @@ npm run dev
 
 ## 配置
 
-配置模板见 [`.env.example`](.env.example)。从旧版本升级时，`npm run backend` 会向已有 `.env` 补充缺少的 Redis 配置，保留其他设置。请勿提交本机密码或上传文件。
+配置模板见 [`.env.example`](.env.example)。从旧版本升级时，`npm run backend` 会向已有 `.env` 补充缺少的 Redis 配置，保留其他设置。请妥善保存 `.env` 和 `.env.docker`，不要将它们或上传文件提交到 Git。
 
 | 配置项 | 说明 |
 | --- | --- |
+| `BLOG_WEB_PORT` | 完整容器版的本机访问端口，默认 `3100` |
 | `MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD` | 博客数据库名称和连接凭据 |
 | `MYSQL_ROOT_PASSWORD`、`MYSQL_PORT` | MySQL 的 root 密码和本机映射端口，默认端口为 `13316` |
 | `REDIS_PORT`、`REDIS_PASSWORD` | 会话、登录限流与当日访客去重共用的 Redis 端口和密码，默认端口为 `16379`，密码由初始化脚本随机生成 |
 | `BLOG_ADMIN_USERNAME`、`BLOG_ADMIN_PASSWORD` | 仅在首次创建管理员账号时使用，之后以数据库中的账号为准 |
 | `BLOG_SEED_SAMPLES` | 控制初始示例内容，默认模板设为 `true` |
-| `BLOG_UPLOADS` | 图片和简历存储目录，默认为 `.data/uploads` |
+| `BLOG_UPLOADS` | 本机图片和简历目录，默认 `.data/uploads`。容器内固定使用 `/app/uploads` |
 | `BLOG_STATS_ENABLED` | 是否记录匿名访问和简历下载，默认 `false`。在正式环境设为 `true` 并重启后端后生效 |
-| `BLOG_MANAGEMENT_PORT` | 本机监测端口，默认 `18088`。同机多实例需各用独立端口 |
+| `BLOG_MANAGEMENT_PORT` | 本机监测端口，默认 `18088`。完整容器版固定在后端容器内部使用 `18088` |
 | `BLOG_SLOW_REQUEST` | 慢请求日志阈值，默认 `1s`，也可写 `500ms` |
 | `NUXT_API_BASE` | Nuxt 访问后端的地址，默认为 `http://127.0.0.1:18086` |
 | `NUXT_PUBLIC_SITE_URL` | 正式站点地址，例如 `https://blog.example`。留空时链接使用当前访问地址 |
@@ -205,7 +233,10 @@ scripts/           初始化、预览与性能测试脚本
 server/            Nuxt 同源接口代理、RSS、站点地图与抓取规则
 shared/            页面和服务端共用的公开站点地址与收录配置
 tests/             前端单元测试与浏览器测试
-compose.yaml       本机 MySQL 和 Redis 服务
+Dockerfile         Nuxt 构建与运行镜像
+backend/Dockerfile  Spring Boot 构建与运行镜像
+compose.yaml        本机开发用的 MySQL 和 Redis
+compose.docker.yaml 完整站点的四个服务与持久卷
 ```
 
 ### 后端模块

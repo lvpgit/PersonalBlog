@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "docker:up": "node scripts/init-env.mjs --docker && docker compose --env-file .env.docker -f compose.docker.yaml up -d --wait",
+    "docker:down": "docker compose --env-file .env.docker -f compose.docker.yaml down",
     "backend": "node scripts/init-env.mjs && docker compose up -d --wait mysql redis && mvn -f backend/pom.xml -q package && java -jar backend/target/blog.jar",
     "dev": "node scripts/wait-api.mjs && nuxt dev --host 127.0.0.1 --port 3000",
     "build": "nuxt build",
