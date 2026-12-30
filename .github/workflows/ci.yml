@@ -6,13 +6,18 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_images:
+        description: 在 main 通过全部测试后发布生产镜像到 GHCR
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.publish_images && 'images' || 'tests' }}
+  cancel-in-progress: ${{ !inputs.publish_images }}
 
 env:
   TZ: Asia/Shanghai
@@ -86,7 +91,7 @@ jobs:
   docker:
     name: 容器构建与数据持久化测试
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - *checkout
       - *node
@@ -99,3 +104,33 @@ jobs:
         run: npm run test:backup
       - name: 验证应用发布、故障恢复与回滚
         run: npm run test:release
+      - name: 验证按摘要部署、镜像恢复及离线回滚
+        run: npm run test:images
+
+  images:
+    name: 发布生产镜像到 GHCR
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_images
+    needs: [web, backend, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *checkout
+      - *node
+      - name: 登录 GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: 构建并推送 Linux x86-64 生产镜像
+        run: node scripts/publish-images.mjs "$RUNNER_TEMP/blog-images.json"
+      - name: 上传本次提交的镜像清单
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blog-images-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/blog-images.json
+          if-no-files-found: error
+      - name: 退出镜像仓库
+        if: always()
+        run: docker logout ghcr.io

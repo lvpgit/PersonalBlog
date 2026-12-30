@@ -4,8 +4,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { docker, siteCommand } from './compose.mjs'
+import { pullImages, readManifest, tagImages } from './images.mjs'
 
-const { action, target, argument: directory, stack, compose, inspect, config, run } = siteCommand()
+const { action, target, argument: directory, imageFile, stack, compose, inspect, config, empty, run } = siteCommand()
 
 // 通过容器内的管道传递应用库密码，命令行和导出文件均不包含连接凭据。
 const mysqlOptions = String.raw`--defaults-extra-file=<(printf '[client]\npassword="%s"\n' "$(printf '%s' "$MYSQL_PASSWORD" | sed 's/["\\]/\\&/g')") -u "$MYSQL_USER" --default-character-set=utf8mb4`
@@ -76,18 +77,15 @@ async function restore(folder) {
     if (manifest.sha256?.[name] !== sum) throw Error(name + ' 校验失败，未开始恢复。')
   }
 
-  // 即使之前执行过 compose down，命名卷也可能仍然保存着文章或文件。
-  const { name, volumes } = config
-  const existing = docker(['volume', 'ls', '-q'], { stdout: 'pipe' }).split(/\r?\n/)
-  if (inspect('ps', '--all', '--quiet') || Object.values(volumes).some(volume => existing.includes(volume.name))) {
-    throw Error('目标项目 ' + name + ' 已有容器或数据卷，请使用全新环境。')
-  }
+  if (!empty()) throw Error('目标项目 ' + config.name + ' 已有容器或数据卷，请使用全新环境。')
 
-  console.log('校验通过，正在恢复到新项目', name)
-  compose('build', 'backend')
+  console.log('校验通过，正在恢复到新项目', config.name)
+  if (imageFile !== undefined) tagImages(config.name, pullImages(readManifest(imageFile)), 'latest')
+  else compose('build', 'backend')
   compose('up', '-d', '--wait', '--wait-timeout', '180', 'mysql')
   transfer(folder, 'restore')
-  console.log('恢复完成，网站尚未启动。核对域名和公开范围后运行 npm run ' + target + ':up -- --build。')
+  const flag = imageFile !== undefined ? '--no-build' : '--build'
+  console.log('恢复完成，网站尚未启动。核对域名和公开范围后运行 npm run ' + target + ':up -- ' + flag + '。')
 }
 
 await run(() => {

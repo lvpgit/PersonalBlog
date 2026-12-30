@@ -47,15 +47,19 @@ export async function testSite(production) {
 }
 
 // 所有迁移、入口与资源限制实验都只修改临时副本。
-export function releaseCopy(template) {
+export function releaseCopy(template, serverOnly = false) {
   const cwd = mkdtempSync(join(tmpdir(), 'personal-blog-release-'))
   process.on('exit', () => rmSync(cwd, { recursive: true, force: true }))
-  for (const path of [
-    template, 'compose.docker.yaml', 'compose.production.yaml', 'scripts/compose.mjs', 'scripts/release.mjs',
-    'Dockerfile', '.dockerignore', 'app', 'public', 'shared', 'server', 'package.json', 'package-lock.json',
-    'nuxt.config.ts', 'tsconfig.json', 'backend/Dockerfile', 'backend/.dockerignore', 'backend/pom.xml',
-    'backend/src/main', 'nginx',
-  ]) cpSync(path, join(cwd, path), { recursive: true })
+  const runtime = [
+    template, 'compose.docker.yaml', 'compose.production.yaml', 'package.json',
+    'scripts/compose.mjs', 'scripts/release.mjs', 'scripts/images.mjs', 'scripts/backup.mjs',
+  ]
+  const source = [
+    'scripts/publish-images.mjs', 'Dockerfile', '.dockerignore', 'app', 'public', 'shared', 'server',
+    'package-lock.json', 'nuxt.config.ts', 'tsconfig.json', 'backend/Dockerfile', 'backend/.dockerignore',
+    'backend/pom.xml', 'backend/src/main', 'nginx',
+  ]
+  for (const path of serverOnly ? runtime : [...runtime, ...source]) cpSync(path, join(cwd, path), { recursive: true })
   return cwd
 }
 

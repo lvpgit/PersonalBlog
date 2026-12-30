@@ -103,7 +103,7 @@ npm run dev
 
 1. 运行 `npm run prod:init` 生成 `.env.production` 和四个随机密码。重复执行会保留已有文件。也可手动复制[生产模板](.env.production.example)，为每个 `_PASSWORD` 填写不同的随机值。请在没有导出同名开发变量的终端操作，[终端变量优先于配置文件](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#ways-to-set-variables-with-interpolation)。
 2. 设置 `BLOG_DOMAIN=blog.example.com`，替换为证书对应的域名，只填主机名。把 `BLOG_TLS_DIR` 设为仓库外的证书目录绝对路径，放入 [`fullchain.pem` 和 `privkey.pem`](https://nginx.org/en/docs/http/configuring_https_servers.html)。目录以只读方式挂载。普通 Linux Docker 环境可将目录和私钥的属组设为 `101`，权限分别设为 `750` 和 `640`，让镜像中的 Nginx 用户可以读取。若使用符号链接，链接目标也须位于挂载目录内。
-3. 执行 `npm run prod:up -- --build`。默认只监听 `127.0.0.1` 的 `80` 和 `443`。在服务器本机将下方域名换成自己的域名后检查，第一条应返回 `308` 并保留路径，第二条应返回 `204`。
+3. 选择[预构建镜像部署](#预构建镜像部署)，或运行 `npm run prod:up -- --build` 在本机编译并启动。默认只监听 `127.0.0.1` 的 `80` 和 `443`。在服务器本机将下方域名换成自己的域名后检查，第一条应返回 `308` 并保留路径，第二条应返回 `204`。
 
 ```bash
 curl -I --resolve blog.example.com:80:127.0.0.1 http://blog.example.com/articles
@@ -116,19 +116,38 @@ curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/re
 - Nginx 终止 TLS。写作台会话带有 `Secure`、`HttpOnly` 和 `SameSite=Lax`。[入口限流](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)默认按直连 IP 每秒 20 次，允许额外突发 40 次，超额返回 `429`。可调整 `BLOG_REQUEST_RATE` 和 `BLOG_REQUEST_BURST`。`/_nuxt/` 和 `/api/ready` 不计入额度。若在前面增加 CDN 或负载均衡器，需先配置可信代理，避免所有访客共用同一额度。
 - 证书由站点维护者申请和续期。替换后执行 `docker compose --env-file .env.production -f compose.docker.yaml -f compose.production.yaml exec nginx nginx -t`，检查通过再将末尾的 `-t` 换成 `-s reload` 执行。`npm run prod:down` 停止站点并保留数据卷。
 
+### 预构建镜像部署
+
+适用于 Linux x86-64 服务器。准备 Docker Compose、Node.js 24 和 npm，在原部署目录使用对应提交的 Compose 配置和管理脚本，保留 `.env.production`、证书和 `.local/`。服务器无需执行 `npm ci`、打包 Java 或编译 Nuxt。
+
+1. 在仓库打开 [Actions → CI](.github/workflows/ci.yml)，[手动运行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)时选择 `main` 并勾选发布生产镜像。三组测试全部通过后，工作流才会将后端、前端和生产版 Nginx [发布到 GHCR](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)。不会连接部署服务器。
+2. 从该次运行的 [Artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) 下载并解压 `blog-images-<提交号>-<尝试次数>`。核对提交号，把可信的 `blog-images.json` 放到服务器的 `.local/` 下。请随版本保留清单，便于换机恢复。
+3. 首次发布的包默认私有。若镜像未公开，请使用有读取权限的账号在服务器运行 `docker login ghcr.io -u 你的GitHub用户名`，按提示输入具备 `read:packages` 权限的[经典个人访问令牌](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。不要将令牌写入项目文件。
+4. 完成上面的生产配置后，在全新环境或五个服务均健康的原站执行以下命令。
+
+```bash
+npm run prod:deploy -- .local/blog-images.json
+npm run prod:status
+```
+
+[发布脚本](scripts/release.mjs)默认只接受以 `ghcr.io/lvpgit/personalblog` 为前缀、分别以 `-backend`、`-frontend` 和 `-nginx` 结尾的三个包。使用自己的仓库时，在运行命令的终端设置 `BLOG_IMAGE_REPOSITORY=ghcr.io/账号/仓库名`，全部小写。脚本[按内容摘要拉取](https://docs.docker.com/reference/cli/docker/image/pull/)，核对每个镜像的服务名和完整提交号。拉取失败、版本混用或升级时数据库校验失败都会在替换旧站前停止。
+
+首次部署要求项目没有容器或命名卷。已有数据的站点若执行过 `prod:down`，先用原有镜像运行 `npm run prod:up -- --no-build` 再升级。升级仍有短暂中断，可按下节回滚。只修改配置时也可用 `--no-build` 复用已部署镜像。
+
 ## 版本发布与回滚
 
-适用于同一台主机上已经运行的容器站点。使用 Node.js 24 和 Docker Compose，在原部署目录切换到待发布的源码，保留原有环境文件和项目名。首次启动仍用上面的 `up` 命令。
+升级与回滚适用于同一台主机上已经运行的容器站点。使用 Node.js 24 和 Docker Compose，在原部署目录操作，保留原有环境文件和项目名。使用源码构建时，先切换到待发布的代码。
 
 | 操作 | 生产环境 | 容器预览 |
 | --- | --- | --- |
 | 查看当前版本与可回滚版本 | `npm run prod:status` | `npm run docker:status` |
+| 部署预构建镜像 | `npm run prod:deploy -- .local/blog-images.json` | 仅生产 HTTPS 环境 |
 | 发布当前目录的代码 | `npm run prod:release -- v0.54.0` | `npm run docker:release -- v0.54.0` |
 | 回到上一个可用版本 | `npm run prod:rollback` | `npm run docker:rollback` |
 
-版本号由你指定，也可以使用 Git 短提交号。命令不会拉取代码或切换 Git 分支。建议在访问较少时发布，重建应用期间可能短暂中断访问。同一目录内，同一站点一次只能执行一项备份、恢复、发布或回滚操作。
+预构建镜像使用完整 Git 提交号。源码发布的版本号由你指定，也可以使用 Git 短提交号。命令不会拉取代码或切换 Git 分支。建议在访问较少时发布，重建应用期间可能短暂中断访问。同一目录内，同一站点一次只能执行一项备份、恢复、发布或回滚操作。
 
-1. [发布脚本](scripts/release.mjs)核对运行配置，用单独的标签构建后端、前端和 Nginx。当前站点继续服务。构建失败或[数据库迁移校验](https://documentation.red-gate.com/flyway/reference/commands/validate)失败时停止，保留原版。
+1. [发布脚本](scripts/release.mjs)核对运行配置，拉取预构建镜像或用单独的标签构建后端、前端和 Nginx。此时原站继续服务。镜像准备失败或[数据库迁移校验](https://documentation.red-gate.com/flyway/reference/commands/validate)失败时停止，保留原版。
 2. [只替换三个应用容器](https://docs.docker.com/reference/cli/docker/compose/up/)，等待它们就绪，再通过 Nginx 请求 `/api/ready`、首页和 `/api/feed`。检查失败会尝试恢复原镜像，命令仍以失败结束。页面内容或业务逻辑有误时，可主动回滚一次。
 3. 回滚复用当前数据库、上传卷和 Redis。升级后新写的文章和上传的原图仍在。请保留 `.local/releases/` 和本机的回滚镜像。直接执行 `up -- --build` 会绕过版本记录，无法保证仍可回滚。
 
@@ -143,7 +162,8 @@ curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/re
 | 操作 | 生产环境 | 容器预览 |
 | --- | --- | --- |
 | 备份当前站点 | `npm run prod:backup` | `npm run docker:backup` |
-| 恢复到全新环境 | `npm run prod:restore -- <备份目录>` | `npm run docker:restore -- <备份目录>` |
+| 使用预构建镜像恢复 | `npm run prod:restore -- <备份目录> --images .local/blog-images.json` | 仅生产 HTTPS 环境 |
+| 从源码恢复 | `npm run prod:restore -- <备份目录>` | `npm run docker:restore -- <备份目录>` |
 
 ### 创建备份
 
@@ -156,8 +176,8 @@ curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/re
 ### 换机恢复
 
 1. 在目标机器上使用备份时的代码版本。首次启动站点前运行 `npm run prod:init`，配置新环境的域名、证书目录和独立密码。容器预览版改用 `node scripts/init-env.mjs --docker`。
-2. 把完整的备份目录传给恢复命令。脚本会先核对两份文件，再检查目标项目。**只允许恢复到没有容器和数据卷的新项目**。执行过 `down` 的站点仍可能保留数据卷，请勿为通过检查而删除原卷。
-3. 恢复后仅 MySQL 运行。保持回环地址绑定，确认设置后执行 `npm run prod:up -- --build` 或 `npm run docker:up -- --build`。启动后到期的预约会继续发布。请用原站的写作台账号和密码重新登录，核对资料、文章、专栏、草稿和配图。
+2. 根据部署方式选择表中的一条恢复命令，传入完整的备份目录。使用预构建镜像时，提供与备份版本对应的清单，并确认可以读取镜像仓库。脚本会先核对两份文件，再检查目标项目。**只允许恢复到没有容器和数据卷的新项目**。执行过 `down` 的站点仍可能保留数据卷，请勿为通过检查而删除原卷。
+3. 恢复后仅 MySQL 运行。保持回环地址绑定，核对设置。使用预构建镜像时，执行 `npm run prod:up -- --no-build`。从源码恢复时，启动命令为 `npm run prod:up -- --build` 或 `npm run docker:up -- --build`。启动后到期的预约会继续发布。请用原站的写作台账号和密码重新登录，核对资料、文章、专栏、草稿和配图。
 4. 核对通过后再切换对外访问。若导入中途失败，请保留原站和备份，排除错误后换用全新项目重试。
 
 ## 配置
@@ -337,12 +357,13 @@ compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 | 命令 | 用途 |
 | --- | --- |
 | `npm run typecheck` | 检查前端类型 |
-| `npm test` | 运行前端单元测试 |
+| `npm test` | 运行单元测试，覆盖前端逻辑、容量统计和镜像清单检查 |
 | `mvn -f backend/pom.xml test` | 运行后端测试，包括模块依赖检查 |
 | `npm run test:docker` | 在独立的 Compose 项目中检查 Nginx 入口、静态资源缓存与文章发布，重建容器后核对内容和配图 |
 | `npm run test:production` | 以临时证书验证 HTTPS、会话 Cookie、域名跳转、收录开关与请求限流 |
 | `npm run test:backup` | 在临时站点模拟备份失败，销毁源站并在新卷恢复，核对账号、内容、权限和原图 |
 | `npm run test:release` | 在临时 HTTPS 站点验证迁移拦截、应用升级、首页故障自动恢复和主动回滚 |
+| `npm run test:images` | 用本机临时镜像仓库验证按摘要部署、混合版本拦截、换机恢复和离线回滚 |
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
@@ -361,9 +382,9 @@ compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 - **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
 - **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。随后在独立环境验证 HTTPS、限流、备份恢复和版本切换。测试还会引入待执行的迁移和首页故障，检查发布能否及时停止、恢复后文章与原图是否完整。
 
-要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，分别执行 `npm run test:production`、`npm run test:backup` 和 `npm run test:release`。临时证书只在测试进程和测试容器中受信任。四项容器测试均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
+要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，分别执行 `npm run test:production`、`npm run test:backup` 和 `npm run test:release`。在使用 Linux x86-64 容器的 Docker 环境下，`npm run test:images` 还需 Buildx 及 `registry:3`，测试仓库只监听 Docker 引擎的回环地址。临时证书只在测试进程和测试容器中受信任。五项容器测试均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
 
-工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
+测试使用随机凭据，无需配置站点密码。普通推送和拉取请求不会发布生产镜像。只有在 `main` 手动勾选[预构建镜像部署](#预构建镜像部署)中的发布选项时，额外的发布任务才会使用 `GITHUB_TOKEN` 写入包仓库。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
 
 ### 验证共享会话、登录限流与运行监测
 
