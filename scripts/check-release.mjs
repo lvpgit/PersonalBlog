@@ -1,27 +1,19 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import {
-  cpSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, unlinkSync, unwatchFile, watchFile, writeFileSync,
+  mkdirSync, readFileSync, rmdirSync, unlinkSync, unwatchFile, watchFile, writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { testGif } from '../tests/studio.ts'
 import { author } from './bench-http.mjs'
+import { releaseCopy } from './test-compose.mjs'
 
 const execute = promisify(execFile)
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', windowsHide: true }).trim()
 
 export async function checkRelease({ project, env, template, compose, base, login, visit }) {
-  const cwd = mkdtempSync(join(tmpdir(), 'personal-blog-release-'))
-  process.on('exit', () => rmSync(cwd, { recursive: true, force: true }))
-  // 只改临时副本中的迁移和页面入口，原站及工作区源码保持不动。
-  for (const path of [
-    template, 'compose.docker.yaml', 'compose.production.yaml', 'scripts/compose.mjs', 'scripts/release.mjs',
-    'Dockerfile', '.dockerignore', 'app', 'public', 'shared', 'server', 'package.json', 'package-lock.json',
-    'nuxt.config.ts', 'tsconfig.json', 'backend/Dockerfile', 'backend/.dockerignore', 'backend/pom.xml',
-    'backend/src/main', 'nginx',
-  ]) cpSync(path, join(cwd, path), { recursive: true })
+  const cwd = releaseCopy(template)
 
   async function run(action, version, expectedFailure, overrides) {
     const args = ['scripts/release.mjs', action, template.includes('production') ? 'prod' : 'docker',
@@ -123,11 +115,4 @@ export async function checkRelease({ project, env, template, compose, base, logi
   assert.deepEqual(Buffer.from(await (await visit(base, url)).arrayBuffer()), image)
   assert.match(await run('status'), /可回滚版本 无/)
   console.log('主动回滚复用了原始镜像，保留新文章、配图与登录会话')
-}
-
-export function cleanReleaseImages(project) {
-  assert.match(project, /^personal-blog-check-[0-9a-f-]{36}$/)
-  const names = docker('image', 'ls', '--format', '{{.Repository}}:{{.Tag}}').split(/\r?\n/)
-  const own = names.filter(name => name.startsWith(project + '-') && /:(candidate|rollback-[ab])$/.test(name))
-  if (own.length) docker('image', 'rm', ...own)
 }

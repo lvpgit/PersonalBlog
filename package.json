@@ -35,6 +35,7 @@
     "test:release": "node scripts/check-docker.mjs --production --release",
     "monitor": "node scripts/monitor.mjs",
     "bench": "node scripts/benchmark.mjs",
+    "bench:capacity": "node scripts/bench-capacity.mjs",
     "bench:api": "node scripts/bench-api.mjs",
     "bench:studio": "node scripts/bench-api.mjs --studio",
     "bench:browser": "node scripts/measure-browser.mjs",

@@ -2,55 +2,22 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import {
-  appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync,
+  appendFileSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import tls from 'node:tls'
 import { testGif } from '../tests/studio.ts'
 import { author } from './bench-http.mjs'
 import { freePort } from './bench-site.mjs'
-import { checkRelease, cleanReleaseImages } from './check-release.mjs'
+import { checkRelease } from './check-release.mjs'
+import { cleanReleaseImages, testSite } from './test-compose.mjs'
 
 // 独立项目隔离容器、镜像和卷。两个模式都只读配置模板。
 const production = process.argv.includes('--production')
 const release = process.argv.includes('--release')
-const template = production ? '.env.production.example' : '.env.example'
+const { template, env, files, login } = await testSite(production)
 let project = 'personal-blog-check-' + randomUUID()
-const login = { username: 'test_author', password: randomUUID() }
-const env = {
-  ...process.env, BLOG_WEB_PORT: '0', BLOG_SEED_SAMPLES: 'false', BLOG_STATS_ENABLED: 'false',
-  MYSQL_DATABASE: 'blog_test', MYSQL_USER: 'blog', MYSQL_PASSWORD: randomUUID(),
-  MYSQL_ROOT_PASSWORD: randomUUID(), REDIS_PASSWORD: randomUUID(),
-  BLOG_ADMIN_USERNAME: login.username, BLOG_ADMIN_PASSWORD: login.password,
-  NUXT_PUBLIC_SITE_URL: '', NUXT_PUBLIC_INDEXABLE: 'false',
-}
-
 if (release && !production) env.BLOG_WEB_PORT = String(await freePort())
-const files = ['-f', 'compose.docker.yaml']
-if (production) {
-  files.push('-f', 'compose.production.yaml')
-  const dir = mkdtempSync(join(tmpdir(), 'personal-blog-https-'))
-  process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
-  const certs = join(dir, 'tls')
-  mkdirSync(certs)
-  const key = join(certs, 'privkey.pem')
-  const cert = join(certs, 'fullchain.pem')
-  const config = join(dir, 'openssl.cnf')
-  writeFileSync(config, '[req]\ndistinguished_name=dn\n[dn]\n')
-  execFileSync('openssl', [
-    'req', '-config', config, '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert,
-  ], { windowsHide: true, encoding: 'utf8' })
-  // 父目录仅测试用户可进入。只挂载内层目录，让容器内非 root 的 Nginx 能读一次性密钥。
-  chmodSync(key, 0o644)
-  tls.setDefaultCACertificates([readFileSync(cert, 'utf8')])
-  Object.assign(env, {
-    BLOG_TLS_DIR: certs, BLOG_DOMAIN: 'localhost', BLOG_BIND_ADDRESS: '127.0.0.1',
-    BLOG_HTTP_PORT: '0', BLOG_HTTPS_PORT: String(await freePort()),
-    BLOG_SEED_SAMPLES: 'true', NUXT_PUBLIC_SITE_URL: 'http://dev.invalid',
-  })
-}
 
 function compose(command, ...args) {
   const stdout = command === 'ps' || command === 'port' ? 'pipe' : 'inherit'

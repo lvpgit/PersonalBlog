@@ -381,6 +381,23 @@ npm run test:monitor
 
 [监测测试](scripts/check-monitor.mjs)仅暂停、恢复自己创建的 MySQL 和 Redis 容器，需要 Docker 支持 `pause`。测试会主动触发两次服务故障，成功恢复后自动清理测试容器。
 
+### 整站容量与升级压测
+
+[容量脚本](scripts/bench-capacity.mjs)通过临时 HTTPS 站点测试从 Nginx 到 Nuxt、Spring Boot、MySQL 和 Redis 的完整请求链路。准备 Node.js 24.5+、项目依赖、OpenSSL 3，以及使用 [cgroup v2](https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html) 的 Linux 容器和 Docker Compose。压测会持续占用两个逻辑核，建议单独运行。
+
+```bash
+npm run bench:capacity
+npm run bench:capacity -- --gib=2 --cpus=0,2 --seconds=5
+```
+
+第一条依次测试 2 GiB 和 4 GiB，每档并发持续 30 秒。第二条为简短试跑，需确保指定的两个逻辑核可用。默认绑定 `0,1`，也可根据本机拓扑选两个不同物理核上的逻辑核。两档都给系统和 Docker 预留四分之一内存，其余按服务[分配上限并禁用容器交换空间](https://docs.docker.com/engine/containers/resource_constraints/)。
+
+- 脚本创建随机项目、独立数据卷和一次性证书，生成 200 篇测试文章及一张约 128 KiB 的原图。先测默认单 IP 限流，再只在临时站提高阈值，模拟多个访客。不会压测现有站点。
+- [访客与写作负载](scripts/capacity-load.mjs)按 10、30、50、50、30、10 并发连续请求首页、文章、搜索接口和图片。另以每秒 10 次请求模拟有间隔的阅读，并在间隔访问和 50 并发连续访问时保存草稿、发布修订。输出成功请求的耗时分位数和每秒完成量，另列返回码及内容校验错误。
+- [资源采样](scripts/capacity-stats.mjs)每半秒读取一次容器计数，CPU 的 100% 表示占满一个逻辑核。`peakMiB` 按同一时段合计并[扣除非活跃文件缓存](https://docs.docker.com/reference/cli/docker/container/stats/)，`chargedMiB` 包含这部分缓存。结果写入 `.local/capacity/` 下的 JSON 文件。
+
+升级演练会重新编译应用，每 250 毫秒从容器外请求首页，记录最长连续中断。编译步骤与站点共用两个逻辑核，构建进程单独计量，**不受五个服务的内存上限约束**。合计峰值可能超过目标预算，不含 Docker 守护进程和宿主系统。选型时请在目标主机上复测。
+
 ### 本机压测
 
 压测使用上述镜像，每次新建临时 MySQL 和 Redis，结束后自动移除。请先打包后端，尽量单独运行每项压测。
