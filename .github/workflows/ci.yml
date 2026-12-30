@@ -97,3 +97,5 @@ jobs:
         run: npm run test:production
       - name: 验证整站备份与全新环境恢复
         run: npm run test:backup
+      - name: 验证应用发布、故障恢复与回滚
+        run: npm run test:release

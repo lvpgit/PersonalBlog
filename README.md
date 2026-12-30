@@ -52,7 +52,7 @@ npm run docker:up
 打开[博客首页](http://localhost:3100/)或[写作台](http://localhost:3100/admin)。首次启动会生成独立的 `.env.docker`，用其中的 `BLOG_ADMIN_USERNAME` 和 `BLOG_ADMIN_PASSWORD` 登录。若希望从空站开始，先执行 `node scripts/init-env.mjs --docker`，在第一次启动前将 `BLOG_SEED_SAMPLES` 改为 `false`。
 
 - 只有 Nginx 对本机开放端口。它把请求转给 Nuxt，由 Nuxt 渲染页面、处理写作台专用接口并将其余同源 `/api` 请求转给 Spring Boot。数据库、Redis 和监测端口均不对外开放。
-- 首次启动会构建缺少的镜像，并等待五个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码、[Nginx 配置](nginx/)或拉取新代码后，运行 `npm run docker:up -- --build` 重新构建，无需重新配置密码。
+- 首次启动会构建缺少的镜像，并等待五个服务就绪。之后直接运行 `npm run docker:up` 会复用镜像并应用配置变更。修改源码、[Nginx 配置](nginx/)或拉取新代码后，可运行 `npm run docker:up -- --build` 直接重建。需要保留上一版时，改用[版本发布与回滚](#版本发布与回滚)。
 - 执行 `npm run docker:down` 停止并移除容器。MySQL 和上传文件分别保存在 `data` 和 `uploads` 命名卷中，再次启动时继续使用。Redis 不持久化，重建后需重新登录。
 - 整套容器与下方开发环境分开存储数据，两边不会自动同步文章或图片。若在同一个浏览器登录两套写作台，请用 `localhost:3100` 访问容器版，用 `127.0.0.1:3000` 访问开发版，避免同名会话 Cookie 相互覆盖。
 
@@ -115,6 +115,26 @@ curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/re
 - 自定义端口使用 `BLOG_HTTP_PORT` 和 `BLOG_HTTPS_PORT`。后者留空表示 `443`。没有安装 Node.js 时，可直接运行 `docker compose --env-file .env.production -f compose.docker.yaml -f compose.production.yaml up -d --wait --build`。
 - Nginx 终止 TLS。写作台会话带有 `Secure`、`HttpOnly` 和 `SameSite=Lax`。[入口限流](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)默认按直连 IP 每秒 20 次，允许额外突发 40 次，超额返回 `429`。可调整 `BLOG_REQUEST_RATE` 和 `BLOG_REQUEST_BURST`。`/_nuxt/` 和 `/api/ready` 不计入额度。若在前面增加 CDN 或负载均衡器，需先配置可信代理，避免所有访客共用同一额度。
 - 证书由站点维护者申请和续期。替换后执行 `docker compose --env-file .env.production -f compose.docker.yaml -f compose.production.yaml exec nginx nginx -t`，检查通过再将末尾的 `-t` 换成 `-s reload` 执行。`npm run prod:down` 停止站点并保留数据卷。
+
+## 版本发布与回滚
+
+适用于同一台主机上已经运行的容器站点。使用 Node.js 24 和 Docker Compose，在原部署目录切换到待发布的源码，保留原有环境文件和项目名。首次启动仍用上面的 `up` 命令。
+
+| 操作 | 生产环境 | 容器预览 |
+| --- | --- | --- |
+| 查看当前版本与可回滚版本 | `npm run prod:status` | `npm run docker:status` |
+| 发布当前目录的代码 | `npm run prod:release -- v0.54.0` | `npm run docker:release -- v0.54.0` |
+| 回到上一个可用版本 | `npm run prod:rollback` | `npm run docker:rollback` |
+
+版本号由你指定，也可以使用 Git 短提交号。命令不会拉取代码或切换 Git 分支。建议在访问较少时发布，重建应用期间可能短暂中断访问。同一目录内，同一站点一次只能执行一项备份、恢复、发布或回滚操作。
+
+1. [发布脚本](scripts/release.mjs)核对运行配置，用单独的标签构建后端、前端和 Nginx。当前站点继续服务。构建失败或[数据库迁移校验](https://documentation.red-gate.com/flyway/reference/commands/validate)失败时停止，保留原版。
+2. [只替换三个应用容器](https://docs.docker.com/reference/cli/docker/compose/up/)，等待它们就绪，再通过 Nginx 请求 `/api/ready`、首页和 `/api/feed`。检查失败会尝试恢复原镜像，命令仍以失败结束。页面内容或业务逻辑有误时，可主动回滚一次。
+3. 回滚复用当前数据库、上传卷和 Redis。升级后新写的文章和上传的原图仍在。请保留 `.local/releases/` 和本机的回滚镜像。直接执行 `up -- --build` 会绕过版本记录，无法保证仍可回滚。
+
+**如果切换被中断**，先执行对应的 `status`。若提示切换未完成，保留当时的配置和镜像，执行 `rollback` 恢复中断前的版本。进程被强制终止时可能残留 `.local/<项目名>.lock` 空目录。先确认没有同一项目的操作仍在运行，再移除对应的空锁目录并重试。
+
+**涉及数据库迁移时单独升级。** 脚本会拒绝待执行、缺失或已改动的迁移，也会检查[数据库版本超前](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-ignore-migration-patterns-setting)的情况。先按下节备份，恢复到独立环境验证迁移和内容，再安排正式切换。应用回滚不会撤销数据库迁移或恢复已删除的数据。
 
 ## 整站备份与恢复
 
@@ -276,7 +296,7 @@ app/               Nuxt 页面、组件与前端逻辑
 backend/           Spring Boot 应用、数据库迁移与后端测试
 nginx/             容器入口、请求转发和静态资源缓存
 public/            站点图标、插图与字体许可
-scripts/           初始化、预览、整站备份恢复与性能测试脚本
+scripts/           初始化、预览、发布回滚、备份恢复与性能测试脚本
 server/            Nuxt 同源接口代理、RSS、站点地图与抓取规则
 shared/            页面和服务端共用的公开站点地址与收录配置
 tests/             前端单元测试与浏览器测试
@@ -322,6 +342,7 @@ compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 | `npm run test:docker` | 在独立的 Compose 项目中检查 Nginx 入口、静态资源缓存与文章发布，重建容器后核对内容和配图 |
 | `npm run test:production` | 以临时证书验证 HTTPS、会话 Cookie、域名跳转、收录开关与请求限流 |
 | `npm run test:backup` | 在临时站点模拟备份失败，销毁源站并在新卷恢复，核对账号、内容、权限和原图 |
+| `npm run test:release` | 在临时 HTTPS 站点验证迁移拦截、应用升级、首页故障自动恢复和主动回滚 |
 | `npm run test:monitor` | 在临时容器中验证监测端口隔离、健康检查、依赖故障恢复与 5xx 错误率 |
 | `npm run test:sessions` | 用临时 MySQL、Redis 和两个 Java 实例验证共享会话、远程退出、登录限流和近期活动 |
 | `npm run test:schedule` | 在临时 MySQL 和 Redis 中验证双实例并发取消、改期和到期只发布一次 |
@@ -338,9 +359,9 @@ compose.production.yaml 生产环境的 HTTPS 入口、域名与会话设置
 
 - **前端与浏览器**　检查 TypeScript 类型，运行单元测试并构建 Nuxt。随后用无头 Chromium 分别验证带示例数据的博客和空站。测试失败时，可在该次运行的产物中下载失败截图，保留 5 天。
 - **后端与数据库**　运行 Maven 测试、架构检查和打包，再用临时 MySQL 和 Redis 验证双实例会话、登录限流、定时发布、访问统计、监测和故障恢复。
-- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。随后在独立环境中验证 HTTPS 和限流，执行整站迁移测试并检查损坏备份和已有数据卷会被拒绝。
+- **容器构建与数据持久化**　使用 [Compose 配置](compose.docker.yaml) 构建并启动整站，核对唯一入口、静态资源缓存和 RSS 地址。登录空站后填写个人资料、创建专栏、上传配图并检查草稿权限。发布后以访客身份核对页面，重建五个容器后再次检查正文和原图字节。随后在独立环境验证 HTTPS、限流、备份恢复和版本切换。测试还会引入待执行的迁移和首页故障，检查发布能否及时停止、恢复后文章与原图是否完整。
 
-要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，执行 `npm run test:production` 和 `npm run test:backup`。临时证书只在测试进程和测试容器中受信任。三项容器测试均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
+要在本机单独验证容器，启动 Docker 后运行 `npm ci --ignore-scripts` 和 `npm run test:docker`。如果已运行过 `npm ci`，可直接执行测试。验证生产环境需使用 [Node.js 24.5 或更高版本](https://nodejs.org/api/tls.html#tlssetdefaultcacertificatescerts) 和 OpenSSL 3，分别执行 `npm run test:production`、`npm run test:backup` 和 `npm run test:release`。临时证书只在测试进程和测试容器中受信任。四项容器测试均使用随机项目名、端口和密码，结束后清理各自的容器、数据卷及应用镜像。
 
 工作流使用测试数据和随机凭据，无需配置站点密码，也不会部署网站。要在本机复现空站测试，请先构建前端，再为这次 `npm run test:e2e` 设置环境变量 `BLOG_TEST_EMPTY=true`。
 

@@ -1,27 +1,11 @@
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   closeSync, createReadStream, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { parseArgs } from 'node:util'
+import { docker, siteCommand } from './compose.mjs'
 
-const { values, positionals: [action, target, directory] } = parseArgs({
-  allowPositionals: true, options: { 'env-file': { type: 'string' } },
-})
-const production = target === 'prod'
-const envFile = values['env-file'] ?? (production ? '.env.production' : '.env.docker')
-const stack = ['compose', '--env-file', envFile, '-f', 'compose.docker.yaml']
-if (production) stack.push('-f', 'compose.production.yaml')
-
-function docker(args, input = 'ignore', output = 'inherit') {
-  return execFileSync('docker', args, {
-    encoding: 'utf8', windowsHide: true, stdio: [input, output, 'inherit'],
-  })?.trim()
-}
-
-const compose = (...args) => docker([...stack, ...args])
-const inspect = (...args) => docker([...stack, ...args], 'ignore', 'pipe')
+const { action, target, argument: directory, stack, compose, inspect, config, run } = siteCommand()
 
 // 通过容器内的管道传递应用库密码，命令行和导出文件均不包含连接凭据。
 const mysqlOptions = String.raw`--defaults-extra-file=<(printf '[client]\npassword="%s"\n' "$(printf '%s' "$MYSQL_PASSWORD" | sed 's/["\\]/\\&/g')") -u "$MYSQL_USER" --default-character-set=utf8mb4`
@@ -44,7 +28,7 @@ function transfer(folder, operation) {
   for (const [name, commands] of Object.entries(files)) {
     const fd = openSync(join(folder, name), saving ? 'wx' : 'r', 0o600)
     try {
-      docker([...stack, ...commands[operation]], saving ? 'ignore' : fd, saving ? fd : 'inherit')
+      docker([...stack, ...commands[operation]], saving ? { stdout: fd } : { stdin: fd })
     } finally {
       closeSync(fd)
     }
@@ -93,8 +77,8 @@ async function restore(folder) {
   }
 
   // 即使之前执行过 compose down，命名卷也可能仍然保存着文章或文件。
-  const { name, volumes } = JSON.parse(inspect('config', '--format', 'json'))
-  const existing = docker(['volume', 'ls', '-q'], 'ignore', 'pipe').split(/\r?\n/)
+  const { name, volumes } = config
+  const existing = docker(['volume', 'ls', '-q'], { stdout: 'pipe' }).split(/\r?\n/)
   if (inspect('ps', '--all', '--quiet') || Object.values(volumes).some(volume => existing.includes(volume.name))) {
     throw Error('目标项目 ' + name + ' 已有容器或数据卷，请使用全新环境。')
   }
@@ -106,12 +90,8 @@ async function restore(folder) {
   console.log('恢复完成，网站尚未启动。核对域名和公开范围后运行 npm run ' + target + ':up -- --build。')
 }
 
-try {
-  if (!['docker', 'prod'].includes(target)) throw Error('请选择 docker 或 prod 环境。')
-  if (action === 'backup') await backup(directory)
-  else if (action === 'restore') await restore(directory)
-  else throw Error('请选择 backup 或 restore。')
-} catch (error) {
-  console.error(error.message)
-  process.exitCode = 1
-}
+await run(() => {
+  if (action === 'backup') return backup(directory)
+  if (action === 'restore') return restore(directory)
+  throw Error('请选择 backup 或 restore。')
+})

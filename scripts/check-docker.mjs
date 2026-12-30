@@ -10,9 +10,11 @@ import tls from 'node:tls'
 import { testGif } from '../tests/studio.ts'
 import { author } from './bench-http.mjs'
 import { freePort } from './bench-site.mjs'
+import { checkRelease, cleanReleaseImages } from './check-release.mjs'
 
 // 独立项目隔离容器、镜像和卷。两个模式都只读配置模板。
 const production = process.argv.includes('--production')
+const release = process.argv.includes('--release')
 const template = production ? '.env.production.example' : '.env.example'
 let project = 'personal-blog-check-' + randomUUID()
 const login = { username: 'test_author', password: randomUUID() }
@@ -24,6 +26,7 @@ const env = {
   NUXT_PUBLIC_SITE_URL: '', NUXT_PUBLIC_INDEXABLE: 'false',
 }
 
+if (release && !production) env.BLOG_WEB_PORT = String(await freePort())
 const files = ['-f', 'compose.docker.yaml']
 if (production) {
   files.push('-f', 'compose.production.yaml')
@@ -335,7 +338,10 @@ try {
   await checkPublic(base, post)
   console.log('访客可查看个人资料、专栏、文章和原图')
 
-  if (process.argv.includes('--backup')) {
+  if (release) {
+    await checkRelease({ project, env, template, compose, base, login, visit })
+    await checkPublic(base, post)
+  } else if (process.argv.includes('--backup')) {
     await checkBackup(base, post)
   } else if (production) {
     await checkProduction(base, post.article, asset)
@@ -351,4 +357,5 @@ try {
   throw error
 } finally {
   compose('down', '--volumes', '--rmi', 'local')
+  if (release) cleanReleaseImages(project)
 }
