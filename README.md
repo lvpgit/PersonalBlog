@@ -120,9 +120,11 @@ curl -i --resolve blog.example.com:443:127.0.0.1 https://blog.example.com/api/re
 
 适用于 Linux x86-64 服务器。准备 Docker Compose、Node.js 24 和 npm，在原部署目录使用对应提交的 Compose 配置和管理脚本，保留 `.env.production`、证书和 `.local/`。服务器无需执行 `npm ci`、打包 Java 或编译 Nuxt。
 
-1. 在仓库打开 [Actions → CI](.github/workflows/ci.yml)，[手动运行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)时选择 `main` 并勾选发布生产镜像。三组测试全部通过后，工作流才会将后端、前端和生产版 Nginx [发布到 GHCR](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)。不会连接部署服务器。
-2. 从该次运行的 [Artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) 下载并解压 `blog-images-<提交号>-<尝试次数>`。核对提交号，把可信的 `blog-images.json` 放到服务器的 `.local/` 下。请随版本保留清单，便于换机恢复。
-3. 首次发布的包默认私有。若镜像未公开，请使用有读取权限的账号在服务器运行 `docker login ghcr.io -u 你的GitHub用户名`，按提示输入具备 `read:packages` 权限的[经典个人访问令牌](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。不要将令牌写入项目文件。
+发布前请核对 [GitHub Packages 的可见性](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。本仓库的三个 GHCR 镜像可公开拉取，包一旦公开就不能直接改回私有。工作流不更改包的可见性。
+
+1. 在仓库打开 [Actions → CI](.github/workflows/ci.yml)，[手动运行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)时选择 `main` 并勾选发布生产镜像。三组测试全部通过后，工作流才会将后端、前端和生产版 Nginx [发布到 GHCR](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)。随后，GitHub 会在另一台临时主机上用只读权限下载清单、核对提交号并按摘要拉取镜像，启动 HTTPS 站点测试登录、文章发布和配图访问。整个流程不会连接部署服务器。
+2. 确认“拉取已发布镜像并验收临时 HTTPS 站点”通过后，从该次运行的 [Artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) 下载并解压 `blog-images-<提交号>-<尝试次数>`。核对提交号，把可信的 `blog-images.json` 放到服务器的 `.local/` 下。请随版本保留清单，便于换机恢复。
+3. 公开镜像可直接拉取。若使用自己的私有包，请使用有读取权限的账号在服务器运行 `docker login ghcr.io -u 你的GitHub用户名`，按提示输入具备 `read:packages` 权限的[经典个人访问令牌](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。不要将令牌写入项目文件。
 4. 完成上面的生产配置后，在全新环境或五个服务均健康的原站执行以下命令。
 
 ```bash

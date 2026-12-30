@@ -5,29 +5,51 @@ import {
   appendFileSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { testGif } from '../tests/studio.ts'
 import { author } from './bench-http.mjs'
 import { freePort } from './bench-site.mjs'
 import { checkRelease } from './check-release.mjs'
-import { cleanReleaseImages, testSite } from './test-compose.mjs'
+import { readManifest } from './images.mjs'
+import { cleanReleaseImages, releaseCopy, testSite } from './test-compose.mjs'
 
 // 独立项目隔离容器、镜像和卷。两个模式都只读配置模板。
-const production = process.argv.includes('--production')
-const release = process.argv.includes('--release')
+const { values: { production = false, release, backup, images } } = parseArgs({
+  options: {
+    production: { type: 'boolean' }, release: { type: 'boolean' }, backup: { type: 'boolean' },
+    images: { type: 'string' },
+  },
+})
+if (images !== undefined) {
+  assert.ok(production && !release && !backup, '--images 仅用于生产镜像验收')
+  assert.equal(readManifest(images).revision, process.env.GITHUB_SHA, '镜像清单与本次提交不符')
+}
 const { template, env, files, login } = await testSite(production)
+const cwd = images ? releaseCopy(template, true) : undefined
 let project = 'personal-blog-check-' + randomUUID()
 if (release && !production) env.BLOG_WEB_PORT = String(await freePort())
 
 function compose(command, ...args) {
   const stdout = command === 'ps' || command === 'port' ? 'pipe' : 'inherit'
   return execFileSync('docker', ['compose', '-p', project, '--env-file', template, ...files, command, ...args], {
-    env, windowsHide: true, encoding: 'utf8', stdio: ['ignore', stdout, 'inherit'],
+    cwd, env, windowsHide: true, encoding: 'utf8', stdio: ['ignore', stdout, 'inherit'],
   })?.trim()
 }
 
 function start(...options) {
   compose('up', '-d', '--wait', '--wait-timeout', '240', ...options)
+  return entry()
+}
+
+function deploy(manifest) {
+  execFileSync(process.execPath, [
+    'scripts/release.mjs', 'deploy', 'prod', resolve(manifest), '--env-file', template,
+  ], { cwd, env: { ...env, COMPOSE_PROJECT_NAME: project }, windowsHide: true, stdio: 'inherit' })
+  return entry()
+}
+
+function entry() {
   const services = compose('ps', '--format', '{{.Service}} {{.Health}}').split(/\r?\n/).sort()
   const expected = ['backend', 'frontend', 'mysql', 'nginx', 'redis']
   assert.deepEqual(services, expected.map(name => name + ' healthy'))
@@ -297,7 +319,7 @@ async function checkBackup(base, post) {
 }
 
 try {
-  const http = start('--build')
+  const http = images ? deploy(images) : start('--build')
   const base = production ? await checkHttps(http) : http
   if (production) compose('exec', '-T', 'nginx', 'nginx', '-t')
   const asset = await checkEntry(base)
@@ -308,7 +330,7 @@ try {
   if (release) {
     await checkRelease({ project, env, template, compose, base, login, visit })
     await checkPublic(base, post)
-  } else if (process.argv.includes('--backup')) {
+  } else if (backup) {
     await checkBackup(base, post)
   } else if (production) {
     await checkProduction(base, post.article, asset)

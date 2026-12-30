@@ -113,24 +113,53 @@ jobs:
     needs: [web, backend, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      manifest-id: ${{ steps.manifest.outputs.artifact-id }}
     permissions:
       contents: read
       packages: write
     steps:
       - *checkout
       - *node
-      - name: 登录 GitHub Container Registry
+      - &ghcr-login
+        name: 登录 GitHub Container Registry
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       - name: 构建并推送 Linux x86-64 生产镜像
         run: node scripts/publish-images.mjs "$RUNNER_TEMP/blog-images.json"
       - name: 上传本次提交的镜像清单
+        id: manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blog-images-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/blog-images.json
           if-no-files-found: error
-      - name: 退出镜像仓库
+      - &ghcr-logout
+        name: 退出镜像仓库
         if: always()
         run: docker logout ghcr.io
+
+  verify-images:
+    name: 拉取已发布镜像并验收临时 HTTPS 站点
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - *checkout
+      - *node
+      - *api-deps
+      - name: 下载发布任务生成的镜像清单
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.images.outputs.manifest-id }}
+          path: ${{ runner.temp }}/release
+      - *ghcr-login
+      - name: 按摘要拉取镜像并验证公开访问、写作与配图
+        run: |
+          export BLOG_IMAGE_REPOSITORY="ghcr.io/${GITHUB_REPOSITORY,,}"
+          npm run test:production -- --images "$RUNNER_TEMP/release/blog-images.json"
+      - *ghcr-logout
